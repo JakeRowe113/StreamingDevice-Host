@@ -120,6 +120,7 @@ PKG_POLKIT="$(pick_pkg polkitd policykit-1 || true)"
 PKG_UNCLUTTER="$(pick_pkg unclutter-xfixes unclutter || true)"
 PKG_XCVT="$(pick_pkg xcvt || true)"
 PKG_YARU_SOUND="$(pick_pkg yaru-theme-sound || true)"
+PKG_WIRELESS="$(pick_pkg iw wireless-tools || true)"
 
 PACKAGES=(
     # Core utilities
@@ -178,7 +179,7 @@ PACKAGES=(
     # Networking (nmcli Wi-Fi management)
     network-manager
     wpasupplicant
-    wireless-tools
+    iw
     rfkill
     # Bluetooth & Gamepad support
     bluez
