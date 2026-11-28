@@ -966,9 +966,196 @@
             border-color: var(--danger-color);
             color: var(--danger-color);
         }
+
+        /* ==========================================
+           STARTUP SPLASH ANIMATION
+           ========================================== */
+        body.boot-intro-active {
+            overflow: hidden;
+        }
+        body.boot-intro-active header,
+        body.boot-intro-active .hero-banner,
+        body.boot-intro-active .content-container {
+            opacity: 0;
+            transform: translateY(48px) scale(0.96);
+            will-change: opacity, transform;
+        }
+        body.boot-intro-reveal header,
+        body.boot-intro-reveal .hero-banner,
+        body.boot-intro-reveal .content-container {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+            transition: opacity 0.6s ease-out,
+                        transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        #startup-splash {
+            position: fixed;
+            inset: 0;
+            z-index: 2147483640;
+            background: #000000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            pointer-events: auto;
+            will-change: transform, opacity;
+            transition: transform 0.65s cubic-bezier(0.7, 0, 0.2, 1),
+                        opacity 0.55s ease;
+        }
+        #startup-splash.active {
+            display: flex;
+        }
+        #startup-splash.exit {
+            transform: translateY(-100%);
+            pointer-events: none;
+        }
+        #startup-splash.exit .splash-logo-wrap {
+            transform: translateY(-60px) scale(1.22);
+            opacity: 0;
+            transition: transform 0.45s cubic-bezier(0.5, 0, 0.75, 0),
+                        opacity 0.35s ease;
+        }
+
+        /* Bold sweeping gold band across the background */
+        .splash-sweep {
+            position: absolute;
+            top: 0;
+            left: -60%;
+            width: 45%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 215, 0, 0.22), transparent);
+            transform: skewX(-18deg);
+            animation: splashBgSweep 1.15s cubic-bezier(0.22, 1, 0.36, 1) 0.25s forwards;
+            pointer-events: none;
+        }
+
+        /* Bottom gold accent edge on the rising curtain */
+        #startup-splash::after {
+            content: '';
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: 4px;
+            background: #ffd700;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+        }
+        #startup-splash.exit::after {
+            opacity: 1;
+        }
+
+        .splash-logo-wrap {
+            position: relative;
+            z-index: 2;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            will-change: transform, opacity;
+        }
+        .splash-logo {
+            height: clamp(120px, 20vh, 200px);
+            width: auto;
+            max-width: 72vw;
+            object-fit: contain;
+            display: block;
+            opacity: 0;
+            transform: translateY(110px) scale(0.45);
+            animation: splashLogoPunch 1.05s cubic-bezier(0.16, 1, 0.3, 1) 0.08s forwards;
+        }
+        .splash-logo-fallback {
+            display: none;
+            font-size: clamp(4.5rem, 11vw, 8rem);
+            font-weight: 900;
+            letter-spacing: 0.18em;
+            color: #ffffff;
+            opacity: 0;
+            transform: translateY(110px) scale(0.45);
+            animation: splashLogoPunch 1.05s cubic-bezier(0.16, 1, 0.3, 1) 0.08s forwards;
+        }
+
+        @keyframes splashLogoPunch {
+            0% {
+                opacity: 0;
+                transform: translateY(110px) scale(0.45);
+            }
+            60% {
+                opacity: 1;
+                transform: translateY(-14px) scale(1.1);
+            }
+            82% {
+                transform: translateY(4px) scale(0.97);
+            }
+            100% {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+        @keyframes splashBgSweep {
+            0% { left: -60%; }
+            100% { left: 135%; }
+        }
     </style>
 </head>
 <body>
+    <!-- BOOT SPLASH ANIMATION -->
+    <div id="startup-splash" aria-hidden="true">
+        <div class="splash-sweep"></div>
+        <div class="splash-logo-wrap">
+            <img src="https://resources.jakerowe.me/logos/rowe/logo-white.png" alt="Rowe Logo" class="splash-logo"
+                 onerror="this.style.display='none'; document.getElementById('splash-logo-fallback').style.display='block';">
+            <div id="splash-logo-fallback" class="splash-logo-fallback">ROWE</div>
+        </div>
+    </div>
+    <script>
+        (function() {
+            let shouldPlayIntro = false;
+            try {
+                const { ipcRenderer } = require('electron');
+                shouldPlayIntro = !!ipcRenderer.sendSync('consume-startup-boot');
+            } catch (e) {
+                if (!sessionStorage.getItem('startup_intro_played')) {
+                    sessionStorage.setItem('startup_intro_played', '1');
+                    shouldPlayIntro = true;
+                }
+            }
+
+            const splash = document.getElementById('startup-splash');
+            if (!shouldPlayIntro || !splash) {
+                if (splash) splash.remove();
+                return;
+            }
+
+            document.body.classList.add('boot-intro-active');
+            splash.classList.add('active');
+
+            let finished = false;
+            function finishIntro() {
+                if (finished) return;
+                finished = true;
+                splash.classList.add('exit');
+                document.body.classList.add('boot-intro-reveal');
+                setTimeout(() => {
+                    document.body.classList.remove('boot-intro-active', 'boot-intro-reveal');
+                    if (splash && splash.parentNode) splash.remove();
+                }, 760);
+            }
+
+            const autoTimer = setTimeout(finishIntro, 1650);
+
+            const skipEarly = () => {
+                clearTimeout(autoTimer);
+                finishIntro();
+                window.removeEventListener('keydown', skipEarly, true);
+                splash.removeEventListener('click', skipEarly);
+            };
+            splash.addEventListener('click', skipEarly);
+            setTimeout(() => {
+                if (!finished) window.addEventListener('keydown', skipEarly, true);
+            }, 350);
+        })();
+    </script>
 
     <header>
         <div class="header-left">

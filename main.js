@@ -193,9 +193,19 @@ async function applySavedDisplaySettings() {
 }
 
 let startupSoundPlayed = false;
+let startupBootConsumed = false;
 
 app.whenReady().then(async () => {
   if (!gotSingleInstanceLock) return;
+
+  ipcMain.on('consume-startup-boot', (event) => {
+    if (startupBootConsumed) {
+      event.returnValue = false;
+      return;
+    }
+    startupBootConsumed = true;
+    event.returnValue = true;
+  });
 
   ipcMain.handle('consume-startup-sound', () => {
     if (startupSoundPlayed) return false;
