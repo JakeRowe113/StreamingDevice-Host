@@ -5,6 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Device Settings</title>
+    <script src="storage.js"></script>
     <script>
         (function() {
             const savedScale = localStorage.getItem('system_display_scale');
@@ -797,7 +798,7 @@
                 <div class="setting-row">
                     <div>
                         <span class="setting-label">GitHub Device Software Update</span>
-                        <span class="setting-sub" id="sys-update-sub">Pulls updates from JakeRowe113/StreamingDevice-Host</span>
+                        <span class="setting-sub" id="sys-update-sub">Pulls public updates directly from JakeRowe113/StreamingDevice-Host</span>
                     </div>
                     <span class="status-badge muted" id="sys-update-badge">Idle</span>
                 </div>
@@ -832,75 +833,18 @@
                     </label>
                 </div>
 
-                <div id="gh-changelog-box" style="display: none; background: #0c0c10; border: 1px solid #2d2d36; border-radius: 12px; padding: 14px 16px; font-size: 0.9rem; color: #ddd; line-height: 1.6;"></div>
-
-                <div style="display: flex; gap: 12px; flex-wrap: wrap; padding-top: 4px;">
-                    <button class="btn-mini primary" id="btn-check-updates" onclick="checkForSystemUpdates()">Check for GitHub Updates</button>
-                    <button class="btn-mini primary" id="btn-install-update" onclick="installGithubUpdate()" style="background: var(--accent-color); color: #000; font-weight: 800;">Pull Latest &amp; Restart App</button>
-                </div>
-            </div>
-
-            <!-- PRIVATE REPO AUTHENTICATION SETUP CARD -->
-            <div class="settings-card">
-                <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Private GitHub Repository Access</span>
-                        <span class="setting-sub">Configure read-only credentials for private repo JakeRowe113/StreamingDevice-Host</span>
-                    </div>
-                    <div style="display: flex; align-items: center; gap: 10px;">
-                        <span class="status-badge muted" id="gh-auth-badge">Not Tested</span>
-                        <button class="btn-mini" id="btn-test-gh-auth" onclick="testGithubRepoAuth()">Test Access</button>
-                    </div>
-                </div>
-
-                <div class="setting-row">
-                    <div>
-                        <span class="setting-label" style="font-size: 1.05rem;">Authentication Method</span>
-                        <span class="setting-sub">SSH Deploy Key is recommended (scoped strictly to this single repo, never expires)</span>
-                    </div>
-                    <select id="gh-auth-method" class="custom-select" aria-label="GitHub Authentication Method" onchange="onGithubAuthMethodChanged()">
-                        <option value="ssh">SSH Deploy Key (Recommended)</option>
-                        <option value="pat">Personal Access Token (HTTPS)</option>
-                        <option value="system">System Git Credentials</option>
-                    </select>
-                </div>
-
                 <div class="api-field-group">
-                    <label class="setting-sub" for="gh-repo-url" style="color: #ccc; font-weight: 600;">GitHub Repository URL</label>
+                    <label class="setting-sub" for="gh-repo-url" style="color: #ccc; font-weight: 600;">GitHub Repository URL (Public HTTPS)</label>
                     <div class="api-input-row">
                         <input type="url" id="gh-repo-url" class="api-input" value="https://github.com/JakeRowe113/StreamingDevice-Host.git" onchange="onGithubConfigChange()">
                     </div>
                 </div>
 
-                <!-- SSH DEPLOY KEY PANEL -->
-                <div id="gh-ssh-panel" style="display: flex; flex-direction: column; gap: 10px; padding-top: 4px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-                        <span class="setting-sub" style="color: #ccc; font-weight: 600;">Device SSH Public Key (Add as Read-Only Deploy Key in GitHub)</span>
-                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                            <button type="button" class="btn-mini primary" onclick="generateDeviceSshKey(false)">Generate Deploy Key</button>
-                            <button type="button" class="btn-mini" onclick="copyDeviceSshKey()">Copy Public Key</button>
-                            <a href="viewer.html?url=https%3A%2F%2Fgithub.com%2FJakeRowe113%2FStreamingDevice-Host%2Fsettings%2Fkeys" class="btn-mini" style="text-decoration: none;">Open GitHub Deploy Keys</a>
-                        </div>
-                    </div>
-                    <div id="gh-ssh-pubkey-box" style="background: #0b0b0e; border: 1px solid #2e2e36; border-radius: 10px; padding: 12px 14px; font-family: monospace; font-size: 0.85rem; color: #bbb; word-break: break-all; user-select: text; -webkit-user-select: text;">
-                        Click &ldquo;Generate Deploy Key&rdquo; to create an ed25519 key for this device.
-                    </div>
-                    <span class="setting-sub">
-                        On GitHub: Go to <b>Repo &rarr; Settings &rarr; Deploy keys &rarr; Add deploy key</b>, paste the key above, and leave &ldquo;Allow write access&rdquo; unchecked.
-                    </span>
-                </div>
+                <div id="gh-changelog-box" style="display: none; background: #0c0c10; border: 1px solid #2d2d36; border-radius: 12px; padding: 14px 16px; font-size: 0.9rem; color: #ddd; line-height: 1.6;"></div>
 
-                <!-- GITHUB PERSONAL ACCESS TOKEN PANEL -->
-                <div id="gh-pat-panel" style="display: none; flex-direction: column; gap: 10px; padding-top: 4px;">
-                    <label class="setting-sub" for="gh-pat-input" style="color: #ccc; font-weight: 600;">Fine-Grained Personal Access Token (Stored in ~/.config/streaming-device/updater.json, chmod 600)</label>
-                    <div class="api-input-row">
-                        <input type="password" id="gh-pat-input" class="api-input" placeholder="github_pat_... (Repository Contents: Read-only)" autocomplete="off">
-                        <button type="button" class="btn-mini" onclick="toggleSecretVisibility('gh-pat-input', this)">Show</button>
-                        <button type="button" class="btn-mini primary" onclick="saveGithubPat()">Save Token</button>
-                    </div>
-                    <span class="setting-sub">
-                        On GitHub: Go to <b>Settings &rarr; Developer settings &rarr; Personal access tokens &rarr; Fine-grained tokens</b>, scope to <b>StreamingDevice-Host</b>, and grant <b>Contents: Read-only</b>.
-                    </span>
+                <div style="display: flex; gap: 12px; flex-wrap: wrap; padding-top: 4px;">
+                    <button class="btn-mini primary" id="btn-check-updates" onclick="checkForSystemUpdates()">Check for GitHub Updates</button>
+                    <button class="btn-mini primary" id="btn-install-update" onclick="installGithubUpdate()" style="background: var(--accent-color); color: #000; font-weight: 800;">Pull Latest &amp; Restart App</button>
                 </div>
             </div>
 
@@ -1091,6 +1035,19 @@
                         <button class="btn-mini" onclick="refreshAudioDevices()">Refresh</button>
                     </div>
                 </div>
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Startup Sound (bass.mp3)</span>
+                        <span class="setting-sub" id="startup-sound-sub">Plays bass.mp3 from app root when device boots</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                        <button class="btn-mini" onclick="previewStartupSound()">Preview</button>
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="startup-sound-toggle" checked onchange="onStartupSoundToggle(this.checked)">
+                            <span class="toggle-slider"></span>
+                        </label>
+                    </div>
+                </div>
             </div>
 
             <div class="controls">
@@ -1127,20 +1084,38 @@
             <div class="settings-card">
                 <div class="setting-row">
                     <div>
+                        <span class="setting-label">Aspect Ratio</span>
+                        <span class="setting-sub">Filter and choose screen aspect ratio (includes 16:10 &amp; 16:9)</span>
+                    </div>
+                    <select id="aspect-ratio-select" class="custom-select" aria-label="Aspect Ratio" onchange="onAspectRatioChanged()">
+                        <option value="all">All Aspect Ratios</option>
+                        <option value="16:9">16:9 Widescreen (TV)</option>
+                        <option value="16:10">16:10 Widescreen (Tablet / Monitor)</option>
+                        <option value="21:9">21:9 UltraWide</option>
+                        <option value="4:3">4:3 Standard</option>
+                        <option value="5:4">5:4 Classic</option>
+                    </select>
+                </div>
+
+                <div class="setting-row">
+                    <div>
                         <span class="setting-label">Screen Resolution</span>
                         <span class="setting-sub">Resolution and calculated aspect ratio</span>
                     </div>
                     <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
                         <span id="aspect-ratio-pill" class="aspect-pill">16:9 Widescreen</span>
-                        <select id="resolution-select" class="custom-select" onchange="updateAspectPill()">
+                        <select id="resolution-select" class="custom-select" aria-label="Screen Resolution" onchange="updateAspectPill()">
                             <option value="3840x2160">3840 × 2160 (16:9 - 4K UHD)</option>
+                            <option value="2560x1600">2560 × 1600 (16:10 - WQXGA)</option>
                             <option value="2560x1440">2560 × 1440 (16:9 - 2K QHD)</option>
+                            <option value="1920x1200">1920 × 1200 (16:10 - WUXGA)</option>
                             <option value="1920x1080" selected>1920 × 1080 (16:9 - 1080p FHD - Recommended)</option>
                             <option value="1680x1050">1680 × 1050 (16:10 - WSXGA+)</option>
                             <option value="1600x900">1600 × 900 (16:9 - HD+)</option>
+                            <option value="1440x900">1440 × 900 (16:10 - WXGA+)</option>
                             <option value="1366x768">1366 × 768 (16:9 - WXGA)</option>
+                            <option value="1280x800">1280 × 800 (16:10 - WXGA)</option>
                             <option value="1280x720">1280 × 720 (16:9 - 720p HD)</option>
-                            <option value="1920x1200">1920 × 1200 (16:10 - WUXGA)</option>
                             <option value="2560x1080">2560 × 1080 (21:9 - UltraWide)</option>
                             <option value="3440x1440">3440 × 1440 (21:9 - UWQHD)</option>
                             <option value="1280x1024">1280 × 1024 (5:4 - SXGA)</option>
@@ -1736,9 +1711,7 @@
         async function refreshGithubUpdaterUi() {
             const cfg = updater.loadConfig();
             document.getElementById('gh-repo-url').value = cfg.repoUrl || updater.DEFAULT_REPO_URL;
-            document.getElementById('gh-auth-method').value = cfg.authMethod || 'ssh';
             document.getElementById('gh-auto-boot-toggle').checked = !!cfg.autoUpdateOnBoot;
-            document.getElementById('gh-pat-input').value = cfg.pat || '';
 
             const branchSelect = document.getElementById('gh-branch-select');
             if (cfg.branch && ![...branchSelect.options].some(o => o.value === cfg.branch)) {
@@ -1749,13 +1722,7 @@
             }
             branchSelect.value = cfg.branch || 'main';
 
-            onGithubAuthMethodChanged(false);
-
-            const [localInfo, sshInfo] = await Promise.all([
-                updater.getLocalRepoStatus(),
-                updater.getSshDeployKeyInfo()
-            ]);
-
+            const localInfo = await updater.getLocalRepoStatus();
             const verEl = document.getElementById('gh-local-version');
             const subEl = document.getElementById('gh-local-commit-sub');
             if (verEl) {
@@ -1765,125 +1732,18 @@
                 const msg = localInfo.commitSubject ? `"${localInfo.commitSubject}" (${localInfo.commitRelativeTime})` : 'Git repository active';
                 subEl.innerText = localInfo.isClean ? msg : `${msg} • ${localInfo.dirtyCount} local modified file(s)`;
             }
-
-            renderSshKeyBox(sshInfo);
-        }
-
-        function renderSshKeyBox(sshInfo) {
-            const box = document.getElementById('gh-ssh-pubkey-box');
-            if (!box) return;
-            if (sshInfo && sshInfo.exists && sshInfo.publicKey) {
-                box.style.color = '#ffd700';
-                box.innerText = sshInfo.publicKey;
-            } else {
-                box.style.color = '#888';
-                box.innerText = 'No device deploy key generated yet. Click "Generate Deploy Key" to create an ed25519 SSH key.';
-            }
-        }
-
-        function onGithubAuthMethodChanged(persist = true) {
-            const method = document.getElementById('gh-auth-method').value;
-            document.getElementById('gh-ssh-panel').style.display = method === 'ssh' ? 'flex' : 'none';
-            document.getElementById('gh-pat-panel').style.display = method === 'pat' ? 'flex' : 'none';
-            if (persist) onGithubConfigChange();
         }
 
         function onGithubConfigChange() {
             updater.saveConfig({
                 repoUrl: document.getElementById('gh-repo-url').value.trim() || updater.DEFAULT_REPO_URL,
                 branch: document.getElementById('gh-branch-select').value,
-                authMethod: document.getElementById('gh-auth-method').value,
                 autoUpdateOnBoot: document.getElementById('gh-auto-boot-toggle').checked
             });
         }
 
-        function saveGithubPat() {
-            const pat = document.getElementById('gh-pat-input').value.trim();
-            updater.saveConfig({
-                authMethod: 'pat',
-                pat
-            });
-            notifySettingToast('GitHub Token Saved', pat ? 'Saved securely to ~/.config/streaming-device/updater.json (0600).' : 'Cleared Personal Access Token.');
-        }
-
-        async function generateDeviceSshKey(overwrite = false) {
-            const existing = await updater.getSshDeployKeyInfo();
-            if (existing.exists && !overwrite) {
-                if (!confirm('An SSH Deploy Key already exists on this device. Generate a brand-new key (you will need to re-add it on GitHub)?')) {
-                    renderSshKeyBox(existing);
-                    return;
-                }
-                overwrite = true;
-            }
-            const res = await updater.generateSshDeployKey(overwrite);
-            if (res.ok) {
-                renderSshKeyBox(res);
-                notifySettingToast('SSH Deploy Key Ready', 'Copy the public key and add it to your GitHub repo Deploy Keys.');
-            } else {
-                notifySettingToast('Key Generation Failed', res.message || 'Could not run ssh-keygen.');
-            }
-        }
-
-        async function copyDeviceSshKey() {
-            const info = await updater.getSshDeployKeyInfo();
-            if (!info.exists || !info.publicKey) {
-                notifySettingToast('No SSH Key Yet', 'Click "Generate Deploy Key" first.');
-                return;
-            }
-            try {
-                await navigator.clipboard.writeText(info.publicKey);
-                notifySettingToast('Public Key Copied', 'Paste into GitHub → Repo Settings → Deploy keys.');
-            } catch (e) {
-                try {
-                    const { clipboard } = require('electron');
-                    clipboard.writeText(info.publicKey);
-                    notifySettingToast('Public Key Copied', 'Paste into GitHub → Repo Settings → Deploy keys.');
-                } catch (err) {
-                    notifySettingToast('Copy Key', 'Select the key text in the box to copy.');
-                }
-            }
-        }
-
-        async function testGithubRepoAuth() {
-            onGithubConfigChange();
-            if (document.getElementById('gh-auth-method').value === 'pat') {
-                updater.saveConfig({ pat: document.getElementById('gh-pat-input').value.trim() });
-            }
-            const btn = document.getElementById('btn-test-gh-auth');
-            if (btn) { btn.disabled = true; btn.innerText = 'Testing...'; }
-            setApiBadge('gh-auth-badge', 'Testing...', 'warn');
-
-            const res = await updater.testConnection();
-            if (btn) { btn.disabled = false; btn.innerText = 'Test Access'; }
-
-            if (res.ok) {
-                setApiBadge('gh-auth-badge', 'Authenticated ✓', null);
-                const branchSelect = document.getElementById('gh-branch-select');
-                const currentBranch = branchSelect.value;
-                if (res.branches && res.branches.length > 0) {
-                    res.branches.forEach(b => {
-                        if (![...branchSelect.options].some(o => o.value === b)) {
-                            const opt = document.createElement('option');
-                            opt.value = b;
-                            opt.innerText = b;
-                            branchSelect.appendChild(opt);
-                        }
-                    });
-                    branchSelect.value = currentBranch;
-                }
-                notifySettingToast('GitHub Connected', res.message);
-            } else {
-                setApiBadge('gh-auth-badge', 'Auth Required', 'error');
-                document.getElementById('sys-update-sub').innerText = res.message;
-                notifySettingToast('GitHub Auth Needed', res.message);
-            }
-        }
-
         async function checkForSystemUpdates() {
             onGithubConfigChange();
-            if (document.getElementById('gh-auth-method').value === 'pat') {
-                updater.saveConfig({ pat: document.getElementById('gh-pat-input').value.trim() });
-            }
             const btn = document.getElementById('btn-check-updates');
             const sub = document.getElementById('sys-update-sub');
             const logBox = document.getElementById('gh-changelog-box');
@@ -1894,15 +1754,27 @@
             if (btn) { btn.disabled = false; btn.innerText = 'Check for GitHub Updates'; }
 
             if (!res.ok) {
-                setApiBadge('sys-update-badge', 'Auth / Network', 'error');
-                setApiBadge('gh-auth-badge', 'Auth Required', 'error');
+                setApiBadge('sys-update-badge', 'Check Failed', 'error');
                 if (sub) sub.innerText = res.message;
                 if (logBox) logBox.style.display = 'none';
                 notifySettingToast('Update Check Failed', res.message);
                 return;
             }
 
-            setApiBadge('gh-auth-badge', 'Authenticated ✓', null);
+            if (res.branches && res.branches.length > 0) {
+                const branchSelect = document.getElementById('gh-branch-select');
+                const curBranch = branchSelect.value;
+                res.branches.forEach(b => {
+                    if (![...branchSelect.options].some(o => o.value === b)) {
+                        const opt = document.createElement('option');
+                        opt.value = b;
+                        opt.innerText = b;
+                        branchSelect.appendChild(opt);
+                    }
+                });
+                branchSelect.value = curBranch;
+            }
+
             await refreshGithubUpdaterUi();
 
             if (res.behindCount > 0) {
@@ -1928,9 +1800,6 @@
 
         async function installGithubUpdate(forceStashLocal = false) {
             onGithubConfigChange();
-            if (document.getElementById('gh-auth-method').value === 'pat') {
-                updater.saveConfig({ pat: document.getElementById('gh-pat-input').value.trim() });
-            }
             const btn = document.getElementById('btn-install-update');
             if (btn) { btn.disabled = true; btn.innerText = 'Updating...'; }
             setApiBadge('sys-update-badge', 'Updating...', 'warn');
@@ -2615,7 +2484,40 @@
         }
 
         async function initAudio() {
+            syncStartupSoundUi();
             await Promise.all([readSystemVolume(), refreshAudioDevices()]);
+        }
+
+        function syncStartupSoundUi() {
+            const toggle = document.getElementById('startup-sound-toggle');
+            const sub = document.getElementById('startup-sound-sub');
+            const enabled = localStorage.getItem('system_startup_sound') !== 'false';
+            if (toggle) toggle.checked = enabled;
+            if (sub) {
+                const bassPath = path.join(__dirname, 'bass.mp3');
+                const exists = fs.existsSync(bassPath);
+                sub.innerText = exists
+                    ? 'Plays bass.mp3 from app root on launch (file detected ✓)'
+                    : 'Place bass.mp3 in the app root folder to play on launch (file not found yet)';
+            }
+        }
+
+        function onStartupSoundToggle(enabled) {
+            localStorage.setItem('system_startup_sound', enabled ? 'true' : 'false');
+        }
+
+        async function previewStartupSound() {
+            const bassPath = path.join(__dirname, 'bass.mp3');
+            if (!fs.existsSync(bassPath)) {
+                notifySettingToast('bass.mp3 Not Found', `Add bass.mp3 to ${__dirname}`);
+                return;
+            }
+            try {
+                const audio = new Audio('bass.mp3');
+                await audio.play();
+            } catch (e) {
+                notifySettingToast('Playback Error', e.message || 'Could not play bass.mp3');
+            }
         }
 
         async function readSystemVolume() {
@@ -2837,26 +2739,43 @@
 
         const FALLBACK_MODES = [
             { res: '3840x2160', rates: ['60', '59.94', '50', '30'] },
+            { res: '2560x1600', rates: ['120', '60'] },
             { res: '2560x1440', rates: ['144', '120', '60'] },
-            { res: '1920x1080', rates: ['144', '120', '60', '59.94', '50'] },
             { res: '1920x1200', rates: ['60'] },
+            { res: '1920x1080', rates: ['144', '120', '60', '59.94', '50'] },
             { res: '1680x1050', rates: ['60'] },
             { res: '1600x900', rates: ['60'] },
+            { res: '1440x900', rates: ['60'] },
             { res: '1366x768', rates: ['60'] },
+            { res: '1280x800', rates: ['60'] },
             { res: '1280x720', rates: ['60', '59.94', '50'] },
+            { res: '3440x1440', rates: ['100', '60'] },
+            { res: '2560x1080', rates: ['75', '60'] },
+            { res: '1280x1024', rates: ['60'] },
             { res: '1024x768', rates: ['60'] }
         ];
+
+        function getAspectKey(w, h) {
+            if (!w || !h) return 'other';
+            const decimal = w / h;
+            if (Math.abs(decimal - (16 / 9)) < 0.025) return '16:9';
+            if (Math.abs(decimal - (16 / 10)) < 0.025) return '16:10';
+            if (Math.abs(decimal - (21 / 9)) < 0.06) return '21:9';
+            if (Math.abs(decimal - (4 / 3)) < 0.025) return '4:3';
+            if (Math.abs(decimal - (5 / 4)) < 0.025) return '5:4';
+            return 'other';
+        }
 
         function calculateAspectRatio(w, h) {
             function gcd(a, b) { return b === 0 ? a : gcd(b, a % b); }
             const divisor = gcd(w, h);
             const ratio = `${w / divisor}:${h / divisor}`;
-            const decimal = w / h;
-            if (Math.abs(decimal - (16 / 9)) < 0.02) return '16:9 Widescreen';
-            if (Math.abs(decimal - (16 / 10)) < 0.02) return '16:10';
-            if (Math.abs(decimal - (21 / 9)) < 0.05) return '21:9 UltraWide';
-            if (Math.abs(decimal - (4 / 3)) < 0.02) return '4:3 Standard';
-            if (Math.abs(decimal - (5 / 4)) < 0.02) return '5:4';
+            const key = getAspectKey(w, h);
+            if (key === '16:9') return '16:9 Widescreen';
+            if (key === '16:10') return '16:10 Widescreen';
+            if (key === '21:9') return '21:9 UltraWide';
+            if (key === '4:3') return '4:3 Standard';
+            if (key === '5:4') return '5:4 Classic';
             return ratio;
         }
 
@@ -2866,10 +2785,55 @@
             const aspect = calculateAspectRatio(w, h).split(' ')[0];
             let tier = '';
             if (w === 3840 && h === 2160) tier = ' - 4K UHD';
+            else if (w === 2560 && h === 1600) tier = ' - WQXGA';
             else if (w === 2560 && h === 1440) tier = ' - 2K QHD';
+            else if (w === 1920 && h === 1200) tier = ' - WUXGA';
             else if (w === 1920 && h === 1080) tier = ' - 1080p FHD';
+            else if (w === 1680 && h === 1050) tier = ' - WSXGA+';
+            else if (w === 1440 && h === 900) tier = ' - WXGA+';
+            else if (w === 1280 && h === 800) tier = ' - WXGA';
             else if (w === 1280 && h === 720) tier = ' - 720p HD';
             return `${w} × ${h} (${aspect}${tier})`;
+        }
+
+        function populateResolutionsForDisplay(disp, preferredRes = null) {
+            const resSelect = document.getElementById('resolution-select');
+            const aspectFilter = document.getElementById('aspect-ratio-select').value || 'all';
+            const rawModes = (disp && disp.modes && disp.modes.length > 0) ? disp.modes : FALLBACK_MODES;
+
+            let filtered = rawModes.filter(m => {
+                if (aspectFilter === 'all') return true;
+                const [w, h] = m.res.split('x').map(Number);
+                return getAspectKey(w, h) === aspectFilter;
+            });
+
+            // Always ensure standard resolutions for the selected aspect ratio (especially 16:10) are selectable
+            if (filtered.length === 0 && aspectFilter !== 'all') {
+                filtered = FALLBACK_MODES.filter(m => {
+                    const [w, h] = m.res.split('x').map(Number);
+                    return getAspectKey(w, h) === aspectFilter;
+                });
+            }
+
+            if (filtered.length === 0) filtered = rawModes;
+
+            resSelect.innerHTML = filtered.map(m => `<option value="${m.res}">${formatResolutionLabel(m.res)}</option>`).join('');
+
+            const targetRes = preferredRes || resSelect.value || filtered[0].res;
+            if ([...resSelect.options].some(o => o.value === targetRes)) {
+                resSelect.value = targetRes;
+            } else {
+                resSelect.value = filtered[0].res;
+            }
+            updateAspectPill();
+        }
+
+        function onAspectRatioChanged() {
+            const aspectVal = document.getElementById('aspect-ratio-select').value;
+            localStorage.setItem('system_display_aspect', aspectVal);
+            const dispName = document.getElementById('display-select').value;
+            const disp = detectedDisplaysCache.find(d => d.name === dispName) || detectedDisplaysCache[0];
+            populateResolutionsForDisplay(disp, null);
         }
 
         function updateAspectPill() {
@@ -3001,14 +2965,16 @@
             else if (!disp.realXrandr) ifaceText = 'System Display Compositor';
             document.getElementById('display-interface').innerText = `${ifaceText} (${dispName})`;
 
-            const resSelect = document.getElementById('resolution-select');
-            const modes = disp.modes && disp.modes.length > 0 ? disp.modes : FALLBACK_MODES;
-            resSelect.innerHTML = modes.map(m => `<option value="${m.res}">${formatResolutionLabel(m.res)}</option>`).join('');
-
-            const targetRes = disp.activeRes || localStorage.getItem('system_display_res') || modes[0].res;
-            if ([...resSelect.options].some(o => o.value === targetRes)) {
-                resSelect.value = targetRes;
+            const aspectSelect = document.getElementById('aspect-ratio-select');
+            const savedAspect = localStorage.getItem('system_display_aspect');
+            if (savedAspect && [...aspectSelect.options].some(o => o.value === savedAspect)) {
+                aspectSelect.value = savedAspect;
+            } else {
+                aspectSelect.value = 'all';
             }
+
+            const targetRes = disp.activeRes || localStorage.getItem('system_display_res') || (disp.modes[0] && disp.modes[0].res) || '1920x1080';
+            populateResolutionsForDisplay(disp, targetRes);
 
             const targetRate = disp.activeRate || localStorage.getItem('system_display_rate') || '60';
             populateRefreshRatesForSelectedMode(targetRate);
@@ -3016,7 +2982,6 @@
             const orientSelect = document.getElementById('orientation-select');
             orientSelect.value = disp.activeOrient || localStorage.getItem('system_display_orientation') || 'normal';
 
-            updateAspectPill();
             updateCurrentGeomDisplay(disp);
         }
 
@@ -3069,7 +3034,22 @@
                 return;
             }
 
-            const xrApply = await runFileAsync('xrandr', ['--output', display, '--mode', res, '--rate', rate, '--rotate', orient], 6000);
+            let xrApply = await runFileAsync('xrandr', ['--output', display, '--mode', res, '--rate', rate, '--rotate', orient], 6000);
+            if (!xrApply.ok) {
+                // If user selected a non-EDID mode (e.g. a 16:10 resolution via Aspect Ratio filter), attempt CVT modeline creation
+                const [w, h] = res.split('x').map(Number);
+                if (w && h) {
+                    const cvtRes = await runFileAsync('cvt', [String(w), String(h), String(Math.round(parseFloat(rate) || 60))], 4000);
+                    const mlMatch = cvtRes.ok && cvtRes.stdout.match(/Modeline\s+"([^"]+)"\s+(.+)/);
+                    if (mlMatch) {
+                        const modeName = mlMatch[1];
+                        const modeParams = mlMatch[2].trim().split(/\s+/);
+                        await runFileAsync('xrandr', ['--newmode', modeName, ...modeParams], 4000);
+                        await runFileAsync('xrandr', ['--addmode', display, modeName], 4000);
+                        xrApply = await runFileAsync('xrandr', ['--output', display, '--mode', modeName, '--rotate', orient], 6000);
+                    }
+                }
+            }
             if (!xrApply.ok) {
                 notifySettingToast('Display Mode Unsupported', xrApply.stderr.trim() || `Could not apply ${res} @ ${rate}Hz on ${display}.`);
                 return;

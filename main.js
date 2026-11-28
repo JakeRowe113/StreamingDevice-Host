@@ -53,7 +53,15 @@ function createWindow () {
   mainWindow.loadFile('index.html');
 }
 
+let startupSoundPlayed = false;
+
 app.whenReady().then(async () => {
+  ipcMain.handle('consume-startup-sound', () => {
+    if (startupSoundPlayed) return false;
+    startupSoundPlayed = true;
+    return true;
+  });
+
   ipcMain.handle('clear-app-cache', async () => {
     const ses = session.defaultSession;
     const beforeBytes = await ses.getCacheSize().catch(() => 0);

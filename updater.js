@@ -1,8 +1,8 @@
 /**
  * updater.js
- * Private GitHub Repository Self-Updater for StreamingDevice-Host
- * Supports Read-Only SSH Deploy Keys (ed25519) and Fine-Grained GitHub PATs (HTTPS)
- * without leaking credentials into .git/config or blocking on terminal prompts.
+ * GitHub Repository Self-Updater for StreamingDevice-Host (Public HTTPS)
+ * Pulls updates directly from https://github.com/JakeRowe113/StreamingDevice-Host.git
+ * with zero authentication required.
  */
 const fs = require('fs');
 const os = require('os');
@@ -12,15 +12,11 @@ const { execFile } = require('child_process');
 const REPO_DIR = __dirname;
 const CONFIG_DIR = path.join(os.homedir(), '.config', 'streaming-device');
 const CONFIG_FILE = path.join(CONFIG_DIR, 'updater.json');
-const DEFAULT_SSH_KEY_PATH = path.join(os.homedir(), '.ssh', 'streaming_device_deploy_ed25519');
 const DEFAULT_REPO_URL = 'https://github.com/JakeRowe113/StreamingDevice-Host.git';
 
 const DEFAULT_CONFIG = {
     repoUrl: DEFAULT_REPO_URL,
     branch: 'main',
-    authMethod: 'ssh',       // 'ssh' | 'pat' | 'system'
-    pat: '',
-    sshKeyPath: DEFAULT_SSH_KEY_PATH,
     autoUpdateOnBoot: false,
     lastCheckedAt: null
 };
@@ -29,7 +25,12 @@ function loadConfig() {
     try {
         if (fs.existsSync(CONFIG_FILE)) {
             const raw = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
-            return Object.assign({}, DEFAULT_CONFIG, raw);
+            return {
+                repoUrl: (raw.repoUrl || DEFAULT_REPO_URL).trim(),
+                branch: (raw.branch || 'main').trim(),
+                autoUpdateOnBoot: !!raw.autoUpdateOnBoot,
+                lastCheckedAt: raw.lastCheckedAt || null
+            };
         }
     } catch (e) {}
     return Object.assign({}, DEFAULT_CONFIG);
@@ -42,7 +43,6 @@ function saveConfig(partial) {
             fs.mkdirSync(CONFIG_DIR, { recursive: true, mode: 0o700 });
         }
         fs.writeFileSync(CONFIG_FILE, JSON.stringify(merged, null, 2), { mode: 0o600 });
-        try { fs.chmodSync(CONFIG_FILE, 0o600); } catch (e) {}
     } catch (e) {
         console.error('Failed to save updater config:', e);
     }
@@ -51,15 +51,14 @@ function saveConfig(partial) {
 
 function parseGithubRepo(repoUrl) {
     const raw = (repoUrl || DEFAULT_REPO_URL).trim();
-    const httpsMatch = raw.match(/github\.com[/:]([^/\s]+)\/([^/\s]+?)(?:\.git)?$/i);
-    if (httpsMatch) {
-        const owner = httpsMatch[1];
-        const repo = httpsMatch[2];
+    const match = raw.match(/github\.com[/:]([^/\s]+)\/([^/\s]+?)(?:\.git)?$/i);
+    if (match) {
+        const owner = match[1];
+        const repo = match[2];
         return {
             owner,
             repo,
             httpsUrl: `https://github.com/${owner}/${repo}.git`,
-            sshUrl: `git@github.com:${owner}/${repo}.git`,
             webUrl: `https://github.com/${owner}/${repo}`
         };
     }
@@ -67,12 +66,11 @@ function parseGithubRepo(repoUrl) {
         owner: 'JakeRowe113',
         repo: 'StreamingDevice-Host',
         httpsUrl: raw,
-        sshUrl: raw,
         webUrl: 'https://github.com/JakeRowe113/StreamingDevice-Host'
     };
 }
 
-function buildGitAuthContext(cfgOverride = null) {
+function buildGitContext(cfgOverride = null) {
     const cfg = cfgOverride || loadConfig();
     const parsed = parseGithubRepo(cfg.repoUrl);
     const env = Object.assign({}, process.env, {
@@ -80,33 +78,13 @@ function buildGitAuthContext(cfgOverride = null) {
         GCM_INTERACTIVE: 'never',
         LC_ALL: 'C'
     });
-    const argsPrefix = [];
-    let targetUrl = cfg.repoUrl || parsed.httpsUrl;
-
-    if (cfg.authMethod === 'ssh') {
-        targetUrl = parsed.sshUrl;
-        const keyPath = cfg.sshKeyPath || DEFAULT_SSH_KEY_PATH;
-        env.GIT_SSH_COMMAND = `ssh -i "${keyPath}" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=10`;
-    } else if (cfg.authMethod === 'pat') {
-        targetUrl = parsed.httpsUrl;
-        const token = (cfg.pat || '').trim();
-        if (token) {
-            const basic = Buffer.from(`x-access-token:${token}`, 'utf8').toString('base64');
-            argsPrefix.push('-c', `http.https://github.com/.extraheader=Authorization: Basic ${basic}`);
-        }
-    } else {
-        // 'system' credentials mode
-        env.GIT_SSH_COMMAND = 'ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10';
-    }
-
-    return { cfg, parsed, targetUrl, argsPrefix, env };
+    return { cfg, parsed, targetUrl: parsed.httpsUrl, env };
 }
 
 function execGit(gitArgs, ctx = null, timeout = 15000) {
-    const context = ctx || buildGitAuthContext();
-    const fullArgs = [...context.argsPrefix, ...gitArgs];
+    const context = ctx || buildGitContext();
     return new Promise((resolve) => {
-        execFile('git', fullArgs, { cwd: REPO_DIR, env: context.env, timeout }, (error, stdout, stderr) => {
+        execFile('git', gitArgs, { cwd: REPO_DIR, env: context.env, timeout }, (error, stdout, stderr) => {
             resolve({
                 ok: !error,
                 stdout: (stdout || '').toString(),
@@ -117,9 +95,9 @@ function execGit(gitArgs, ctx = null, timeout = 15000) {
     });
 }
 
-function execBin(bin, args, env = process.env, timeout = 10000) {
+function execBin(bin, args, timeout = 60000) {
     return new Promise((resolve) => {
-        execFile(bin, args, { cwd: REPO_DIR, env, timeout }, (error, stdout, stderr) => {
+        execFile(bin, args, { cwd: REPO_DIR, env: process.env, timeout }, (error, stdout, stderr) => {
             resolve({
                 ok: !error,
                 stdout: (stdout || '').toString(),
@@ -130,72 +108,15 @@ function execBin(bin, args, env = process.env, timeout = 10000) {
     });
 }
 
-function formatGitAuthError(stderr, authMethod, parsed) {
+function formatGitError(stderr) {
     const msg = (stderr || '').trim();
-    if (/Permission denied \(publickey\)/i.test(msg) || /Host key verification failed/i.test(msg)) {
-        return `SSH key not authorized yet. Copy your Device Deploy Key below and add it at ${parsed.webUrl}/settings/keys`;
-    }
-    if (/Authentication failed|403|401|could not read Username|terminal prompts disabled/i.test(msg)) {
-        if (authMethod === 'pat') {
-            return 'GitHub Personal Access Token was rejected or is empty. Ensure the Fine-Grained PAT has "Contents: Read-only" access to this repository.';
-        }
-        return 'Private repository requires authentication. Set up an SSH Deploy Key or Personal Access Token below.';
+    if (/Could not resolve host|Failed to connect|unable to access/i.test(msg)) {
+        return 'Could not reach GitHub. Check your internet connection and try again.';
     }
     if (/Repository not found/i.test(msg)) {
-        return 'Repository not found or credentials do not have read permission for this private repo.';
+        return 'Repository not found. Verify the GitHub repository URL.';
     }
-    return msg || 'Failed to reach GitHub repository.';
-}
-
-async function getSshDeployKeyInfo() {
-    const cfg = loadConfig();
-    const keyPath = cfg.sshKeyPath || DEFAULT_SSH_KEY_PATH;
-    const pubPath = `${keyPath}.pub`;
-    const exists = fs.existsSync(keyPath) && fs.existsSync(pubPath);
-    if (!exists) {
-        return { exists: false, keyPath, publicKey: '', fingerprint: '' };
-    }
-    let publicKey = '';
-    try { publicKey = fs.readFileSync(pubPath, 'utf8').trim(); } catch (e) {}
-    const fpRes = await execBin('ssh-keygen', ['-lf', pubPath]);
-    return {
-        exists: true,
-        keyPath,
-        publicKey,
-        fingerprint: fpRes.ok ? fpRes.stdout.trim() : ''
-    };
-}
-
-async function generateSshDeployKey(overwrite = false) {
-    const cfg = loadConfig();
-    const keyPath = cfg.sshKeyPath || DEFAULT_SSH_KEY_PATH;
-    const sshDir = path.dirname(keyPath);
-
-    try {
-        if (!fs.existsSync(sshDir)) {
-            fs.mkdirSync(sshDir, { recursive: true, mode: 0o700 });
-        }
-        try { fs.chmodSync(sshDir, 0o700); } catch (e) {}
-
-        if (overwrite) {
-            try { if (fs.existsSync(keyPath)) fs.unlinkSync(keyPath); } catch (e) {}
-            try { if (fs.existsSync(`${keyPath}.pub`)) fs.unlinkSync(`${keyPath}.pub`); } catch (e) {}
-        }
-
-        if (!fs.existsSync(keyPath) || !fs.existsSync(`${keyPath}.pub`)) {
-            const comment = `streaming-device@${os.hostname()}`;
-            const genRes = await execBin('ssh-keygen', ['-t', 'ed25519', '-N', '', '-f', keyPath, '-C', comment]);
-            if (!genRes.ok) {
-                return { ok: false, message: genRes.stderr.trim() || 'ssh-keygen failed' };
-            }
-            try { fs.chmodSync(keyPath, 0o600); } catch (e) {}
-        }
-
-        const info = await getSshDeployKeyInfo();
-        return Object.assign({ ok: true }, info);
-    } catch (e) {
-        return { ok: false, message: e.message };
-    }
+    return msg || 'Failed to communicate with GitHub.';
 }
 
 async function getLocalRepoStatus() {
@@ -218,34 +139,12 @@ async function getLocalRepoStatus() {
     };
 }
 
-async function testConnection(cfgOverride = null) {
-    const ctx = buildGitAuthContext(cfgOverride);
-    if (ctx.cfg.authMethod === 'ssh') {
-        const keyInfo = await getSshDeployKeyInfo();
-        if (!keyInfo.exists) {
-            return {
-                ok: false,
-                branches: [],
-                message: 'No SSH Deploy Key generated yet. Click "Generate SSH Deploy Key" first.'
-            };
-        }
-    } else if (ctx.cfg.authMethod === 'pat' && !(ctx.cfg.pat || '').trim()) {
-        return {
-            ok: false,
-            branches: [],
-            message: 'Enter a GitHub Personal Access Token first.'
-        };
-    }
-
-    const res = await execGit(['ls-remote', '--heads', ctx.targetUrl], ctx, 15000);
+async function listRemoteBranches(cfgOverride = null) {
+    const ctx = buildGitContext(cfgOverride);
+    const res = await execGit(['ls-remote', '--heads', ctx.targetUrl], ctx, 12000);
     if (!res.ok) {
-        return {
-            ok: false,
-            branches: [],
-            message: formatGitAuthError(res.stderr, ctx.cfg.authMethod, ctx.parsed)
-        };
+        return { ok: false, branches: [], message: formatGitError(res.stderr) };
     }
-
     const branches = res.stdout
         .split('\n')
         .map(l => {
@@ -253,16 +152,15 @@ async function testConnection(cfgOverride = null) {
             return m ? m[1].trim() : null;
         })
         .filter(Boolean);
-
     return {
         ok: true,
         branches,
-        message: `Authenticated with ${ctx.parsed.owner}/${ctx.parsed.repo} (${branches.length} branch${branches.length === 1 ? '' : 'es'} accessible)`
+        message: `Connected to ${ctx.parsed.owner}/${ctx.parsed.repo}`
     };
 }
 
 async function checkForUpdates(cfgOverride = null) {
-    const ctx = buildGitAuthContext(cfgOverride);
+    const ctx = buildGitContext(cfgOverride);
     const branch = (ctx.cfg.branch || 'main').trim();
     const localInfo = await getLocalRepoStatus();
 
@@ -277,16 +175,17 @@ async function checkForUpdates(cfgOverride = null) {
             ok: false,
             localInfo,
             branch,
-            message: formatGitAuthError(fetchRes.stderr, ctx.cfg.authMethod, ctx.parsed)
+            message: formatGitError(fetchRes.stderr)
         };
     }
 
     saveConfig({ lastCheckedAt: new Date().toISOString() });
 
-    const [countsRes, incomingRes, remoteHeadRes] = await Promise.all([
+    const [countsRes, incomingRes, remoteHeadRes, branchesRes] = await Promise.all([
         execGit(['rev-list', '--left-right', '--count', `HEAD...refs/remotes/origin/${branch}`], ctx),
         execGit(['log', `HEAD..refs/remotes/origin/${branch}`, '--format=%h — %s (%cr)', '-n', '8'], ctx),
-        execGit(['log', '-1', '--format=%h|%s|%cr', `refs/remotes/origin/${branch}`], ctx)
+        execGit(['log', '-1', '--format=%h|%s|%cr', `refs/remotes/origin/${branch}`], ctx),
+        listRemoteBranches(ctx.cfg)
     ]);
 
     let aheadCount = 0;
@@ -305,6 +204,7 @@ async function checkForUpdates(cfgOverride = null) {
     return {
         ok: true,
         branch,
+        branches: branchesRes.ok ? branchesRes.branches : [],
         localInfo,
         aheadCount,
         behindCount,
@@ -320,7 +220,7 @@ async function checkForUpdates(cfgOverride = null) {
 
 async function installUpdate(options = {}) {
     const forceStashLocal = !!options.forceStashLocal;
-    const ctx = buildGitAuthContext();
+    const ctx = buildGitContext();
     const branch = (ctx.cfg.branch || 'main').trim();
     const beforeInfo = await getLocalRepoStatus();
 
@@ -341,7 +241,7 @@ async function installUpdate(options = {}) {
     if (!fetchRes.ok) {
         return {
             ok: false,
-            message: formatGitAuthError(fetchRes.stderr, ctx.cfg.authMethod, ctx.parsed)
+            message: formatGitError(fetchRes.stderr)
         };
     }
 
@@ -376,11 +276,10 @@ async function installUpdate(options = {}) {
         };
     }
 
-    // If package.json exists and changed, install production dependencies automatically
     if (fs.existsSync(path.join(REPO_DIR, 'package.json')) && beforeInfo.commitHash !== 'unknown') {
         const diffPkg = await execGit(['diff', '--name-only', beforeInfo.commitHash, 'HEAD', '--', 'package.json'], ctx, 5000);
         if (diffPkg.ok && diffPkg.stdout.includes('package.json')) {
-            await execBin('npm', ['install', '--omit=dev'], process.env, 60000);
+            await execBin('npm', ['install', '--omit=dev'], 60000);
         }
     }
 
@@ -404,10 +303,8 @@ module.exports = {
     loadConfig,
     saveConfig,
     parseGithubRepo,
-    getSshDeployKeyInfo,
-    generateSshDeployKey,
     getLocalRepoStatus,
-    testConnection,
+    listRemoteBranches,
     checkForUpdates,
     installUpdate
 };

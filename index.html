@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Streaming Services & Apps</title>
+    <script src="storage.js"></script>
     <script>
         (function() {
             const savedScale = localStorage.getItem('system_display_scale');
@@ -1777,7 +1778,30 @@
             }
         }
 
+        async function playStartupSoundOnce() {
+            if (localStorage.getItem('system_startup_sound') === 'false') return;
+            let shouldPlay = false;
+            try {
+                const { ipcRenderer } = require('electron');
+                shouldPlay = await ipcRenderer.invoke('consume-startup-sound');
+            } catch (e) {
+                if (!sessionStorage.getItem('startup_sound_played')) {
+                    sessionStorage.setItem('startup_sound_played', '1');
+                    shouldPlay = true;
+                }
+            }
+            if (!shouldPlay) return;
+            try {
+                const startupAudio = new Audio('bass.mp3');
+                startupAudio.preload = 'auto';
+                await startupAudio.play();
+            } catch (e) {
+                console.warn('Startup sound (bass.mp3) skipped:', e.message);
+            }
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
+            playStartupSoundOnce();
             renderAppRows();
             initBanners();
         });
