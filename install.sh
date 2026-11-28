@@ -201,7 +201,7 @@ log_ok "System, X11, LightDM, audio, network, and Bluetooth packages installed"
 log_step "Ensuring Node.js 20 LTS is installed"
 
 NEED_NODE=true
-if command -v node >/dev/null 2>&1; then
+if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
     NODE_MAJOR="$(node -v | sed 's/^v//' | cut -d. -f1)"
     if [[ "${NODE_MAJOR}" -ge 18 ]]; then
         NEED_NODE=false
