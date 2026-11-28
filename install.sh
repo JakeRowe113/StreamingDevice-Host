@@ -394,8 +394,9 @@ log_ok "StreamingDevice-Host and Electron installed successfully"
 # ==============================================================================
 log_step "Configuring X11 kiosk session and LightDM autologin"
 
-# Enable PipeWire user sockets globally so audio works immediately on autologin
+# Enable PipeWire user sockets globally and linger for kiosk user so audio is always ready on boot
 systemctl --global enable pipewire.socket pipewire-pulse.socket wireplumber.service >/dev/null 2>&1 || true
+loginctl enable-linger "${KIOSK_USER}" >/dev/null 2>&1 || true
 
 # Minimal Openbox config (disables window borders & accidental desktop popups)
 OPENBOX_DIR="/home/${KIOSK_USER}/.config/openbox"
@@ -421,13 +422,21 @@ export HOME="/home/${KIOSK_USER}"
 export XDG_RUNTIME_DIR="\${XDG_RUNTIME_DIR:-/run/user/\$(id -u)}"
 cd "${APP_DIR}" || exit 1
 
-# Ensure D-Bus user session is active
-if [[ -z "\${DBUS_SESSION_BUS_ADDRESS:-}" ]] && command -v dbus-launch >/dev/null 2>&1; then
+# Prefer systemd's user D-Bus socket so systemctl --user and PipeWire work reliably
+if [[ -z "\${DBUS_SESSION_BUS_ADDRESS:-}" && -S "\${XDG_RUNTIME_DIR}/bus" ]]; then
+    export DBUS_SESSION_BUS_ADDRESS="unix:path=\${XDG_RUNTIME_DIR}/bus"
+elif [[ -z "\${DBUS_SESSION_BUS_ADDRESS:-}" ]] && command -v dbus-launch >/dev/null 2>&1; then
     eval "\$(dbus-launch --sh-syntax --exit-with-session)"
 fi
 
-# Start PipeWire audio services if not already started by systemd --user
-systemctl --user start pipewire.socket pipewire-pulse.socket wireplumber.service >/dev/null 2>&1 || true
+# Ensure PipeWire + PulseAudio compatibility layer + WirePlumber are running
+systemctl --user start pipewire.socket pipewire-pulse.socket pipewire.service pipewire-pulse.service wireplumber.service >/dev/null 2>&1 || true
+if ! pgrep -u "\$(id -u)" -x pipewire >/dev/null 2>&1 && command -v pipewire >/dev/null 2>&1; then
+    pipewire >/dev/null 2>&1 &
+    sleep 0.5
+    command -v pipewire-pulse >/dev/null 2>&1 && pipewire-pulse >/dev/null 2>&1 &
+    command -v wireplumber >/dev/null 2>&1 && wireplumber >/dev/null 2>&1 &
+fi
 
 # Prevent TV screen blanking, screensaver, and DPMS standby during playback
 xset s off || true

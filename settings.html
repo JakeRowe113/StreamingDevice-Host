@@ -2618,255 +2618,84 @@
             const sub = document.getElementById('audio-sink-sub');
             if (!select) return;
 
-            const [sinksJsonRes, defRes, cardsJsonRes] = await Promise.all([
+            const [jsonRes, defRes] = await Promise.all([
                 runAudioCmd('pactl', ['-f', 'json', 'list', 'sinks'], 4000),
-                runAudioCmd('pactl', ['get-default-sink'], 3000),
-                runAudioCmd('pactl', ['-f', 'json', 'list', 'cards'], 4000)
+                runAudioCmd('pactl', ['get-default-sink'], 3000)
             ]);
 
             const defaultSink = defRes.ok ? defRes.stdout.trim() : '';
-            const options = [];
-            const seenValues = new Set();
+            const sinks = [];
 
-            // 1. Active PulseAudio / PipeWire sinks (including available ports on each sink)
-            let parsedSinks = [];
-            if (sinksJsonRes.ok && sinksJsonRes.stdout.trim()) {
+            if (jsonRes.ok && jsonRes.stdout.trim()) {
                 try {
-                    const arr = JSON.parse(sinksJsonRes.stdout);
-                    if (Array.isArray(arr)) parsedSinks = arr;
-                } catch (e) {}
-            }
-
-            const hasRealSink = parsedSinks.some(s => s && s.name && s.name !== 'auto_null');
-            parsedSinks.forEach(s => {
-                if (!s || !s.name) return;
-                if (hasRealSink && s.name === 'auto_null') return;
-                const desc = s.description || (s.properties && (s.properties['device.description'] || s.properties['node.nick'])) || s.name;
-                const activePort = s.active_port || '';
-                const availablePorts = Array.isArray(s.ports)
-                    ? s.ports.filter(p => p && p.name && p.availability !== 'not available')
-                    : [];
-
-                if (availablePorts.length > 1) {
-                    availablePorts.forEach(p => {
-                        const val = `sink-port::${s.name}::${p.name}`;
-                        if (seenValues.has(val)) return;
-                        seenValues.add(val);
-                        const isSelected = (s.name === defaultSink) && (p.name === activePort);
-                        options.push({
-                            value: val,
-                            label: `${desc} — ${p.description || p.name}${isSelected ? ' • Active' : ''}`,
-                            selected: isSelected
-                        });
-                    });
-                } else {
-                    if (seenValues.has(s.name)) return;
-                    seenValues.add(s.name);
-                    const isSelected = s.name === defaultSink;
-                    options.push({
-                        value: s.name,
-                        label: `${desc}${isSelected ? ' • Active' : ''}`,
-                        selected: isSelected
-                    });
-                }
-            });
-
-            // Fallback to `pactl list short sinks` if JSON output wasn't supported
-            if (options.length === 0) {
-                const shortRes = await runAudioCmd('pactl', ['list', 'short', 'sinks'], 3000);
-                if (shortRes.ok && shortRes.stdout.trim()) {
-                    shortRes.stdout.trim().split('\n').forEach(line => {
-                        const parts = line.split(/\s+/);
-                        if (parts[1] && !seenValues.has(parts[1])) {
-                            seenValues.add(parts[1]);
-                            options.push({
-                                value: parts[1],
-                                label: parts[1],
-                                selected: parts[1] === defaultSink
-                            });
-                        }
-                    });
-                }
-            }
-
-            // 2. Discover inactive HDMI / DisplayPort / Analog card profiles (crucial on Linux when card defaults to Analog or Off!)
-            let profileCount = 0;
-            if (cardsJsonRes.ok && cardsJsonRes.stdout.trim()) {
-                try {
-                    const cards = JSON.parse(cardsJsonRes.stdout);
-                    if (Array.isArray(cards)) {
-                        cards.forEach(card => {
-                            if (!card || !card.name || !card.profiles) return;
-                            const cardDesc = (card.properties && (card.properties['device.description'] || card.properties['alsa.card_name'])) || card.name;
-                            const activeProf = card.active_profile || '';
-                            Object.entries(card.profiles).forEach(([profName, profInfo]) => {
-                                if (!profName || profName === 'off' || profName === activeProf) return;
-                                const sinksNum = Number(profInfo && profInfo.sinks);
-                                const isOutput = sinksNum > 0 || /output:/i.test(profName);
-                                if (!isOutput) return;
-                                // Skip profiles whose hardware output is definitely unplugged
-                                const avail = profInfo && profInfo.available;
-                                if (avail === false || avail === 'no') return;
-                                // Prefer HDMI/DP/Analog profiles over raw pro-audio unless it's the only one
-                                if (profName === 'pro-audio' && Object.keys(card.profiles).length > 2) return;
-
-                                const val = `card-profile::${card.name}::${profName}`;
-                                if (seenValues.has(val)) return;
-                                seenValues.add(val);
-                                profileCount++;
-                                const profLabel = (profInfo && profInfo.description) || profName;
-                                options.push({
-                                    value: val,
-                                    label: `${cardDesc} — ${profLabel} (Switch Profile)`,
-                                    selected: false
-                                });
-                            });
+                    const parsed = JSON.parse(jsonRes.stdout);
+                    if (Array.isArray(parsed)) {
+                        parsed.forEach(s => {
+                            if (!s || !s.name) return;
+                            const desc = s.description || (s.properties && (s.properties['device.description'] || s.properties['node.nick'])) || s.name;
+                            sinks.push({ name: s.name, label: desc });
                         });
                     }
                 } catch (e) {}
             }
 
-            select.innerHTML = '';
-            if (options.length > 0) {
-                options.forEach(o => {
-                    const opt = document.createElement('option');
-                    opt.value = o.value;
-                    opt.innerText = o.label;
-                    if (o.selected) opt.selected = true;
-                    select.appendChild(opt);
-                });
-                if (sub) {
-                    const extra = profileCount > 0 ? ` (includes ${profileCount} switchable HDMI/card profile${profileCount === 1 ? '' : 's'})` : '';
-                    sub.innerText = `${options.length} audio output(s) available${extra}`;
-                }
-            } else {
-                // Fallback: list ALSA playback devices via `aplay -l` or `/proc/asound/cards`
-                let alsaFound = false;
-                const aplayRes = await runAudioCmd('aplay', ['-l'], 3000);
-                if (aplayRes.ok && aplayRes.stdout.trim()) {
-                    aplayRes.stdout.split('\n').forEach(line => {
-                        const m = line.match(/^card\s+(\d+):\s*[^,]+,\s*device\s+(\d+):\s*([^\[]+)/i);
-                        if (m) {
-                            alsaFound = true;
-                            const opt = document.createElement('option');
-                            opt.value = `alsa:plughw:${m[1]},${m[2]}`;
-                            opt.innerText = `${m[3].trim()} (ALSA Card ${m[1]}, Dev ${m[2]})`;
-                            select.appendChild(opt);
-                        }
+            if (sinks.length === 0) {
+                const shortRes = await runAudioCmd('pactl', ['list', 'short', 'sinks'], 3000);
+                if (shortRes.ok && shortRes.stdout.trim()) {
+                    shortRes.stdout.trim().split('\n').forEach(line => {
+                        const parts = line.split(/\s+/);
+                        if (parts[1]) sinks.push({ name: parts[1], label: parts[1] });
                     });
                 }
-                if (!alsaFound) {
-                    try {
-                        if (fs.existsSync('/proc/asound/cards')) {
-                            const raw = fs.readFileSync('/proc/asound/cards', 'utf8');
-                            raw.split('\n').forEach(line => {
-                                const m = line.match(/^\s*(\d+)\s+\[([^\]]+)\]:\s*(.+)/);
-                                if (m) {
-                                    alsaFound = true;
-                                    const opt = document.createElement('option');
-                                    opt.value = `alsa:${m[1]}`;
-                                    opt.innerText = `${m[3].trim()} (Card ${m[1]})`;
-                                    select.appendChild(opt);
-                                }
-                            });
-                        }
-                    } catch (e) {}
-                }
+            }
+
+            select.innerHTML = '';
+            if (sinks.length > 0) {
+                sinks.forEach(s => {
+                    const opt = document.createElement('option');
+                    opt.value = s.name;
+                    opt.innerText = s.label;
+                    if (s.name === defaultSink) opt.selected = true;
+                    select.appendChild(opt);
+                });
+                if (sub) sub.innerText = `${sinks.length} audio output device(s) available`;
+            } else {
+                let alsaFound = false;
+                try {
+                    if (fs.existsSync('/proc/asound/cards')) {
+                        const raw = fs.readFileSync('/proc/asound/cards', 'utf8');
+                        raw.split('\n').forEach(line => {
+                            const m = line.match(/^\s*(\d+)\s+\[([^\]]+)\]:\s*(.+)/);
+                            if (m) {
+                                alsaFound = true;
+                                const opt = document.createElement('option');
+                                opt.value = `alsa:${m[1]}`;
+                                opt.innerText = `${m[3].trim()} (Card ${m[1]})`;
+                                select.appendChild(opt);
+                            }
+                        });
+                    }
+                } catch (e) {}
                 if (!alsaFound) {
                     const opt = document.createElement('option');
                     opt.value = 'default';
                     opt.innerText = 'System Default Audio Output';
                     select.appendChild(opt);
                 }
-                if (sub) {
-                    const errHint = (!sinksJsonRes.ok && sinksJsonRes.stderr.trim()) ? ` — ${sinksJsonRes.stderr.trim()}` : '';
-                    sub.innerText = alsaFound
-                        ? `ALSA Hardware Outputs (PipeWire/PulseAudio not connected${errHint})`
-                        : `Default system audio routing${errHint}`;
-                }
-            }
-        }
-
-        async function moveActiveStreamsToSink(sinkName) {
-            const inputsRes = await runAudioCmd('pactl', ['list', 'short', 'sink-inputs'], 3000);
-            if (inputsRes.ok && inputsRes.stdout.trim()) {
-                const moves = inputsRes.stdout.trim().split('\n').map(l => l.split(/\s+/)[0]).filter(Boolean);
-                await Promise.all(moves.map(id => runAudioCmd('pactl', ['move-sink-input', id, sinkName], 3000)));
+                if (sub) sub.innerText = alsaFound ? 'ALSA Hardware Sound Cards' : 'Default system audio routing';
             }
         }
 
         async function setAudioSource(sinkVal) {
-            if (!sinkVal || sinkVal === 'default') return;
-            if (sinkVal.startsWith('alsa:')) {
-                notifySettingToast('PipeWire / PulseAudio Needed', 'Live audio switching requires PipeWire or PulseAudio to be running.');
-                return;
-            }
+            if (!sinkVal || sinkVal === 'default' || sinkVal.startsWith('alsa:')) return;
 
-            // Case 1: Switching a card profile (e.g. Analog -> HDMI Stereo)
-            if (sinkVal.startsWith('card-profile::')) {
-                const parts = sinkVal.split('::');
-                const cardName = parts[1];
-                const profName = parts.slice(2).join('::');
-                const profRes = await runAudioCmd('pactl', ['set-card-profile', cardName, profName], 5000);
-                if (!profRes.ok) {
-                    notifySettingToast('Audio Profile Switch Failed', profRes.stderr.trim() || `Could not activate ${profName} on ${cardName}.`);
-                    return;
-                }
-                // Wait briefly for PipeWire/PulseAudio to create the new sink for this profile
-                await new Promise(r => setTimeout(r, 400));
-
-                const [cardsRes, sinksRes] = await Promise.all([
-                    runAudioCmd('pactl', ['-f', 'json', 'list', 'cards'], 4000),
-                    runAudioCmd('pactl', ['-f', 'json', 'list', 'sinks'], 4000)
-                ]);
-                let targetSink = null;
-                try {
-                    const cards = cardsRes.ok ? JSON.parse(cardsRes.stdout) : [];
-                    const sinks = sinksRes.ok ? JSON.parse(sinksRes.stdout) : [];
-                    const cardObj = cards.find(c => c && c.name === cardName);
-                    if (cardObj) {
-                        const match = sinks.find(s => s && s.card === cardObj.index);
-                        if (match) targetSink = match.name;
-                    }
-                    if (!targetSink && /hdmi/i.test(profName)) {
-                        const hdmiMatch = sinks.find(s => s && /hdmi/i.test(s.name || ''));
-                        if (hdmiMatch) targetSink = hdmiMatch.name;
-                    }
-                } catch (e) {}
-
-                if (targetSink) {
-                    await runAudioCmd('pactl', ['set-default-sink', targetSink], 4000);
-                    await moveActiveStreamsToSink(targetSink);
-                }
-                await refreshAudioDevices();
-                await readSystemVolume();
-                notifySettingToast('Audio Profile Activated', document.getElementById('audio-source').selectedOptions[0]?.text || profName);
-                return;
-            }
-
-            // Case 2: Switching port on an active sink (e.g. HDMI 1 vs HDMI 2 / Headphones)
-            if (sinkVal.startsWith('sink-port::')) {
-                const parts = sinkVal.split('::');
-                const sinkName = parts[1];
-                const portName = parts.slice(2).join('::');
-                const portRes = await runAudioCmd('pactl', ['set-sink-port', sinkName, portName], 4000);
-                if (!portRes.ok) {
-                    notifySettingToast('Audio Port Switch Failed', portRes.stderr.trim() || `Could not switch port to ${portName}.`);
-                    return;
-                }
-                await runAudioCmd('pactl', ['set-default-sink', sinkName], 4000);
-                await moveActiveStreamsToSink(sinkName);
-                await refreshAudioDevices();
-                await readSystemVolume();
-                notifySettingToast('Audio Output Switched', document.getElementById('audio-source').selectedOptions[0]?.text || portName);
-                return;
-            }
-
-            // Case 3: Standard sink switch
             const res = await runAudioCmd('pactl', ['set-default-sink', sinkVal], 4000);
             if (res.ok) {
-                await moveActiveStreamsToSink(sinkVal);
-                await refreshAudioDevices();
+                const inputsRes = await runAudioCmd('pactl', ['list', 'short', 'sink-inputs'], 3000);
+                if (inputsRes.ok && inputsRes.stdout.trim()) {
+                    const moves = inputsRes.stdout.trim().split('\n').map(l => l.split(/\s+/)[0]).filter(Boolean);
+                    await Promise.all(moves.map(id => runAudioCmd('pactl', ['move-sink-input', id, sinkVal], 3000)));
+                }
                 await readSystemVolume();
                 notifySettingToast('Audio Output Switched', document.getElementById('audio-source').selectedOptions[0]?.text || sinkVal);
             } else {
