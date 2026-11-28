@@ -1584,6 +1584,8 @@
             if (slide && !slide.classList.contains('active')) return false;
             // Inside non-edit mode on index.html, skip hidden delete/reorder buttons
             if (el.classList.contains('NoFocus')) return false;
+            // Skip mouse-only carousel scroll arrows (D-Pad/Remote Left/Right already auto-scrolls carousels)
+            if (el.classList.contains('nav-arrow')) return false;
             return true;
         });
     }
@@ -1671,6 +1673,17 @@
             // Avoid focusing tiny inner delete/reorder buttons when moving between cards unless already inside card
             if (!cur.contains(cand) && cand.closest('.app-wrapper') === cur && dir !== 'down') continue;
 
+            const candRow = cand.closest('.carousel-row, .tabs, .sidebar-lists, .gp-osk-row');
+
+            // Never move sideways within the same horizontal carousel row when pressing Up or Down!
+            if ((dir === 'up' || dir === 'down') && curRow && candRow === curRow && curRow.matches('.carousel-row, .gp-osk-row')) {
+                continue;
+            }
+            // Never move vertically within the same vertical tab/sidebar list when pressing Left or Right
+            if ((dir === 'left' || dir === 'right') && curRow && candRow === curRow && curRow.matches('.tabs, .sidebar-lists')) {
+                continue;
+            }
+
             const r = cand.getBoundingClientRect();
             const tx = r.left + r.width / 2;
             const ty = r.top + r.height / 2;
@@ -1679,6 +1692,8 @@
 
             let primary = 0;
             let secondary = 0;
+            const minVertStep = Math.max(20, Math.min(curRect.height, r.height) * 0.35);
+            const vertOverlapTol = Math.min(24, curRect.height * 0.25);
 
             if (dir === 'right') {
                 if (dx <= 4) continue;
@@ -1689,11 +1704,12 @@
                 primary = -dx;
                 secondary = Math.abs(dy);
             } else if (dir === 'down') {
-                if (dy <= 4) continue;
+                // Require candidate to actually be below the current row (prevents jumping left/right to taller/shorter neighbors)
+                if (dy < minVertStep || r.top < curRect.bottom - vertOverlapTol) continue;
                 primary = dy;
                 secondary = Math.abs(dx);
             } else if (dir === 'up') {
-                if (dy >= -4) continue;
+                if (-dy < minVertStep || r.bottom > curRect.top + vertOverlapTol) continue;
                 primary = -dy;
                 secondary = Math.abs(dx);
             }
@@ -1707,7 +1723,6 @@
             let score = primary + secondary * crossWeight;
 
             // Bonus for staying in the same horizontal carousel or vertical sidebar list along its axis
-            const candRow = cand.closest('.carousel-row, .tabs, .sidebar-lists, .gp-osk-row');
             if (curRow && candRow === curRow) {
                 if ((dir === 'left' || dir === 'right') && curRow.matches('.carousel-row, .gp-osk-row')) {
                     score *= 0.35;
@@ -1722,17 +1737,20 @@
             }
         }
 
-        // Fallback when moving Up from top category row on index.html -> jump to active banner button or header
+        // Fallback when moving Up/Down between rows with wide horizontal offset (still never same horizontal row!)
         if (!best && (dir === 'up' || dir === 'down')) {
+            const minVertStep = Math.max(20, curRect.height * 0.35);
             for (const cand of items) {
                 if (cand === cur) continue;
+                const candRow = cand.closest('.carousel-row, .tabs, .sidebar-lists, .gp-osk-row');
+                if (curRow && candRow === curRow && curRow.matches('.carousel-row, .gp-osk-row')) continue;
                 const r = cand.getBoundingClientRect();
                 const ty = r.top + r.height / 2;
                 const dy = ty - cy;
-                if (dir === 'up' && dy < -10) {
+                if (dir === 'up' && dy < -minVertStep) {
                     const dist = Math.hypot((r.left + r.width / 2) - cx, dy);
                     if (dist < bestScore) { bestScore = dist; best = cand; }
-                } else if (dir === 'down' && dy > 10) {
+                } else if (dir === 'down' && dy > minVertStep) {
                     const dist = Math.hypot((r.left + r.width / 2) - cx, dy);
                     if (dist < bestScore) { bestScore = dist; best = cand; }
                 }
@@ -2558,16 +2576,18 @@
             return;
         }
 
-        if (matchesRemoteKey(e, rmap.back, ['BrowserBack', 'GoBack', 'Backspace'])) {
+        if (matchesRemoteKey(e, rmap.back, ['Escape', 'BrowserBack', 'GoBack', 'XF86Back', 'Backspace']) || (e.altKey && key === 'ArrowLeft')) {
             e.preventDefault();
             handleBack();
             return;
         }
 
-        if (matchesRemoteKey(e, rmap.home, ['Home', 'GoHome', 'BrowserHome'])) {
+        if (matchesRemoteKey(e, rmap.home, ['Home', 'GoHome', 'BrowserHome', 'XF86HomePage', 'ACHome'])) {
             e.preventDefault();
             playUiTone('confirm');
-            window.location.href = 'index.html';
+            if (!window.location.pathname.endsWith('index.html')) {
+                window.location.href = 'index.html';
+            }
             return;
         }
 
@@ -2590,11 +2610,49 @@
         }
     }
 
+    function handleRemoteContextMenu(e) {
+        if (settings.remoteEnabled === false) return;
+        if (isEditableElementFocused()) return;
+        // Many 2.4GHz USB TV remotes (G20, MX3, WeChip, etc.) emit Right-Click for their physical Back button
+        e.preventDefault();
+        if (remoteRemapCaptureCallback) return;
+        emitEvent('remote-key', { key: 'MouseBack (Right-Click)', code: 'ContextMenu', timestamp: Date.now() });
+        handleBack();
+    }
+
+    function initMainRemoteIpc() {
+        try {
+            const { ipcRenderer } = require('electron');
+            ipcRenderer.on('remote-nav-action', (_event, action) => {
+                if (action === 'home') {
+                    if (settings.remoteEnabled === false) return;
+                    emitEvent('remote-key', { key: 'Home', code: 'BrowserHome', timestamp: Date.now() });
+                    playUiTone('confirm');
+                    if (!window.location.pathname.endsWith('index.html')) {
+                        window.location.href = 'index.html';
+                    }
+                } else if (action === 'back') {
+                    if (settings.remoteEnabled === false) return;
+                    emitEvent('remote-key', { key: 'Back', code: 'BrowserBack', timestamp: Date.now() });
+                    handleBack();
+                } else if (action === 'volume-up' && settings.remoteMediaKeys !== false) {
+                    adjustSystemVolumeFromRemote('up');
+                } else if (action === 'volume-down' && settings.remoteMediaKeys !== false) {
+                    adjustSystemVolumeFromRemote('down');
+                } else if (action === 'volume-mute' && settings.remoteMediaKeys !== false) {
+                    adjustSystemVolumeFromRemote('mute');
+                }
+            });
+        } catch (e) {}
+    }
+
     function init() {
         injectControllerUI();
         scanSystemControllers(true);
         syncLinuxJoydevFallback();
         window.addEventListener('keydown', handleRemoteKeyDown, true);
+        window.addEventListener('contextmenu', handleRemoteContextMenu, true);
+        initMainRemoteIpc();
 
         // Periodically check OS USB/Bluetooth input ports for newly plugged/paired Linux devices
         setInterval(() => {

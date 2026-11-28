@@ -62,8 +62,78 @@ function createWindow () {
     }
   });
 
+  function attachRemoteKeyIntercept(wc, isGuestWebview) {
+    if (!wc) return;
+    wc.on('before-input-event', (event, input) => {
+      if (input.type !== 'keyDown') return;
+      const key = input.key || '';
+      const code = input.code || '';
+
+      const isHomeKey =
+        key === 'BrowserHome' || code === 'BrowserHome' ||
+        key === 'GoHome' || key === 'XF86HomePage' || key === 'ACHome' ||
+        (key === 'Home' && (input.alt || isGuestWebview));
+
+      const isBackKey =
+        key === 'BrowserBack' || code === 'BrowserBack' ||
+        key === 'GoBack' || key === 'XF86Back' ||
+        (key === 'ArrowLeft' && input.alt);
+
+      if (isHomeKey) {
+        event.preventDefault();
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('remote-nav-action', 'home');
+        }
+        return;
+      }
+
+      if (isBackKey) {
+        event.preventDefault();
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('remote-nav-action', 'back');
+        }
+        return;
+      }
+
+      if (isGuestWebview) {
+        if (key === 'AudioVolumeUp' || code === 'AudioVolumeUp') {
+          event.preventDefault();
+          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('remote-nav-action', 'volume-up');
+        } else if (key === 'AudioVolumeDown' || code === 'AudioVolumeDown') {
+          event.preventDefault();
+          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('remote-nav-action', 'volume-down');
+        } else if (key === 'AudioVolumeMute' || code === 'AudioVolumeMute') {
+          event.preventDefault();
+          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('remote-nav-action', 'volume-mute');
+        }
+      }
+    });
+
+    if (isGuestWebview) {
+      // Many 2.4GHz USB TV remotes send Right-Click for the Back button
+      wc.on('context-menu', (event) => {
+        event.preventDefault();
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('remote-nav-action', 'back');
+        }
+      });
+    }
+  }
+
+  attachRemoteKeyIntercept(mainWindow.webContents, false);
+
+  mainWindow.on('app-command', (_event, cmd) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (cmd === 'browser-home') {
+      mainWindow.webContents.send('remote-nav-action', 'home');
+    } else if (cmd === 'browser-backward') {
+      mainWindow.webContents.send('remote-nav-action', 'back');
+    }
+  });
+
   mainWindow.webContents.on('did-attach-webview', (_event, wc) => {
     configurePermissions(wc.session);
+    attachRemoteKeyIntercept(wc, true);
   });
 
   mainWindow.on('closed', () => {
