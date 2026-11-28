@@ -1037,12 +1037,15 @@
                 </div>
                 <div class="setting-row">
                     <div>
-                        <span class="setting-label">Startup Sound (bass.mp3)</span>
-                        <span class="setting-sub" id="startup-sound-sub">Plays bass.mp3 from app root when device boots</span>
+                        <span class="setting-label">Startup Sound</span>
+                        <span class="setting-sub" id="startup-sound-sub">Choose a built-in Ubuntu chime to play on boot</span>
                     </div>
-                    <div style="display: flex; align-items: center; gap: 12px;">
+                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                        <select id="startup-sound-select" class="custom-select" aria-label="Startup Sound" onchange="onStartupSoundFileChange(this.value)">
+                            <option value="">Scanning Ubuntu sounds...</option>
+                        </select>
                         <button class="btn-mini" onclick="previewStartupSound()">Preview</button>
-                        <label class="toggle-switch">
+                        <label class="toggle-switch" title="Enable Startup Sound">
                             <input type="checkbox" id="startup-sound-toggle" checked onchange="onStartupSoundToggle(this.checked)">
                             <span class="toggle-slider"></span>
                         </label>
@@ -2460,35 +2463,127 @@
             await Promise.all([readSystemVolume(), refreshAudioDevices()]);
         }
 
+        let startupPreviewAudio = null;
+
+        function discoverBuiltInStartupSounds() {
+            const soundDirs = [
+                { dir: '/usr/share/sounds/Yaru/stereo', theme: 'Ubuntu Yaru' },
+                { dir: '/usr/share/sounds/ubuntu/stereo', theme: 'Ubuntu' },
+                { dir: '/usr/share/sounds/freedesktop/stereo', theme: 'Ubuntu / Freedesktop' },
+                { dir: '/usr/share/sounds/alsa', theme: 'ALSA' }
+            ];
+            const priorityNames = ['desktop-login', 'system-ready', 'service-login', 'complete', 'power-plug', 'message-new-instant', 'bell', 'message'];
+            const found = [];
+            const seen = new Set();
+
+            // Include local bass.mp3 if present
+            const bassPath = path.join(__dirname, 'bass.mp3');
+            if (fs.existsSync(bassPath)) {
+                found.push({ path: bassPath, label: 'Custom — bass.mp3', priority: 10 });
+                seen.add(bassPath);
+            }
+
+            soundDirs.forEach(({ dir, theme }) => {
+                try {
+                    if (!fs.existsSync(dir)) return;
+                    const files = fs.readdirSync(dir)
+                        .filter(f => /\.(oga|ogg|wav|mp3)$/i.test(f) && !/audio-channel-|audio-test-/i.test(f))
+                        .sort();
+                    files.forEach(file => {
+                        const fullPath = path.join(dir, file);
+                        if (seen.has(fullPath)) return;
+                        seen.add(fullPath);
+                        const base = file.replace(/\.(oga|ogg|wav|mp3)$/i, '');
+                        const pretty = base.replace(/[-_]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+                        const pIdx = priorityNames.indexOf(base.toLowerCase());
+                        found.push({
+                            path: fullPath,
+                            label: `${pretty} (${theme})`,
+                            priority: pIdx >= 0 ? pIdx : 50
+                        });
+                    });
+                } catch (e) {}
+            });
+
+            found.sort((a, b) => (a.priority - b.priority) || a.label.localeCompare(b.label));
+            return found;
+        }
+
         function syncStartupSoundUi() {
             const toggle = document.getElementById('startup-sound-toggle');
+            const select = document.getElementById('startup-sound-select');
             const sub = document.getElementById('startup-sound-sub');
             const enabled = localStorage.getItem('system_startup_sound') !== 'false';
             if (toggle) toggle.checked = enabled;
+
+            const sounds = discoverBuiltInStartupSounds();
+            if (select) {
+                select.innerHTML = '';
+                if (sounds.length === 0) {
+                    const opt = document.createElement('option');
+                    opt.value = '';
+                    opt.innerText = 'No built-in Ubuntu sounds found';
+                    select.appendChild(opt);
+                } else {
+                    sounds.forEach(s => {
+                        const opt = document.createElement('option');
+                        opt.value = s.path;
+                        opt.innerText = s.label;
+                        select.appendChild(opt);
+                    });
+                    const savedPath = localStorage.getItem('system_startup_sound_file');
+                    if (savedPath && sounds.some(s => s.path === savedPath)) {
+                        select.value = savedPath;
+                    } else {
+                        select.value = sounds[0].path;
+                        localStorage.setItem('system_startup_sound_file', sounds[0].path);
+                    }
+                }
+                select.disabled = !enabled || sounds.length === 0;
+            }
+
             if (sub) {
-                const bassPath = path.join(__dirname, 'bass.mp3');
-                const exists = fs.existsSync(bassPath);
-                sub.innerText = exists
-                    ? 'Plays bass.mp3 from app root on launch (file detected ✓)'
-                    : 'Place bass.mp3 in the app root folder to play on launch (file not found yet)';
+                if (sounds.length === 0) {
+                    sub.innerText = 'Install sound-theme-freedesktop or yaru-theme-sound for built-in chimes';
+                } else {
+                    sub.innerText = enabled
+                        ? `${sounds.length} built-in Ubuntu sound(s) available`
+                        : 'Startup sound disabled';
+                }
             }
         }
 
         function onStartupSoundToggle(enabled) {
             localStorage.setItem('system_startup_sound', enabled ? 'true' : 'false');
+            syncStartupSoundUi();
+        }
+
+        function onStartupSoundFileChange(filePath) {
+            if (!filePath) return;
+            localStorage.setItem('system_startup_sound_file', filePath);
+            previewStartupSound();
         }
 
         async function previewStartupSound() {
-            const bassPath = path.join(__dirname, 'bass.mp3');
-            if (!fs.existsSync(bassPath)) {
-                notifySettingToast('bass.mp3 Not Found', `Add bass.mp3 to ${__dirname}`);
+            const select = document.getElementById('startup-sound-select');
+            const filePath = (select && select.value) || localStorage.getItem('system_startup_sound_file') || '';
+            if (!filePath || !fs.existsSync(filePath)) {
+                notifySettingToast('Sound Not Found', 'Select an available built-in Ubuntu sound first.');
                 return;
             }
             try {
-                const audio = new Audio('bass.mp3');
-                await audio.play();
+                if (startupPreviewAudio) {
+                    startupPreviewAudio.pause();
+                    startupPreviewAudio = null;
+                }
+                const audioUrl = filePath.startsWith('/') ? `file://${encodeURI(filePath)}` : filePath;
+                startupPreviewAudio = new Audio(audioUrl);
+                await startupPreviewAudio.play();
             } catch (e) {
-                notifySettingToast('Playback Error', e.message || 'Could not play bass.mp3');
+                const r = await runAudioCmd('paplay', [filePath], 5000);
+                if (!r.ok) {
+                    notifySettingToast('Playback Error', e.message || 'Could not play selected startup sound.');
+                }
             }
         }
 

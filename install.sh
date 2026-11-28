@@ -119,6 +119,7 @@ PKG_CUPS="$(pick_pkg libcups2t64 libcups2 || true)"
 PKG_POLKIT="$(pick_pkg polkitd policykit-1 || true)"
 PKG_UNCLUTTER="$(pick_pkg unclutter-xfixes unclutter || true)"
 PKG_XCVT="$(pick_pkg xcvt || true)"
+PKG_YARU_SOUND="$(pick_pkg yaru-theme-sound || true)"
 
 PACKAGES=(
     # Core utilities
@@ -184,7 +185,7 @@ PACKAGES=(
     joystick
 )
 
-for opt_pkg in "$PKG_ASOUND" "$PKG_GTK3" "$PKG_ATK" "$PKG_ATK_BRIDGE" "$PKG_CUPS" "$PKG_POLKIT" "$PKG_UNCLUTTER" "$PKG_XCVT"; do
+for opt_pkg in "$PKG_ASOUND" "$PKG_GTK3" "$PKG_ATK" "$PKG_ATK_BRIDGE" "$PKG_CUPS" "$PKG_POLKIT" "$PKG_UNCLUTTER" "$PKG_XCVT" "$PKG_YARU_SOUND"; do
     if [[ -n "$opt_pkg" ]]; then
         PACKAGES+=("$opt_pkg")
     fi

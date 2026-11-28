@@ -1791,12 +1791,38 @@
                 }
             }
             if (!shouldPlay) return;
+
+            let soundPath = localStorage.getItem('system_startup_sound_file') || '';
             try {
-                const startupAudio = new Audio('bass.mp3');
+                const fs = require('fs');
+                const path = require('path');
+                if (!soundPath || !fs.existsSync(soundPath)) {
+                    const defaults = [
+                        '/usr/share/sounds/Yaru/stereo/desktop-login.oga',
+                        '/usr/share/sounds/ubuntu/stereo/desktop-login.ogg',
+                        '/usr/share/sounds/freedesktop/stereo/service-login.oga',
+                        '/usr/share/sounds/freedesktop/stereo/complete.oga',
+                        path.join(__dirname, 'bass.mp3')
+                    ];
+                    soundPath = defaults.find(p => fs.existsSync(p)) || '';
+                }
+            } catch (e) {
+                if (!soundPath) soundPath = 'bass.mp3';
+            }
+            if (!soundPath) return;
+
+            try {
+                const src = soundPath.startsWith('/') ? `file://${encodeURI(soundPath)}` : soundPath;
+                const startupAudio = new Audio(src);
                 startupAudio.preload = 'auto';
                 await startupAudio.play();
             } catch (e) {
-                console.warn('Startup sound (bass.mp3) skipped:', e.message);
+                try {
+                    const { execFile } = require('child_process');
+                    execFile('paplay', [soundPath], { timeout: 5000 }, () => {});
+                } catch (err) {
+                    console.warn('Startup sound skipped:', e.message);
+                }
             }
         }
 

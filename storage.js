@@ -44,7 +44,8 @@
         'system_display_output',
         'system_display_rate',
         'system_display_orientation',
-        'system_startup_sound'
+        'system_startup_sound',
+        'system_startup_sound_file'
     ]);
 
     function readDiskStore() {
