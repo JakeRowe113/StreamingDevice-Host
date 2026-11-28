@@ -1,0 +1,2351 @@
+/**
+ * controller.js
+ * Universal Gamepad, USB, 2.4GHz Wireless & Bluetooth Controller Engine
+ * Supports Web Gamepad API + Linux /dev/input/js* fallback + BlueZ bluetoothctl manager,
+ * 2D spatial TV navigation, virtual air-mouse cursor (with Electron <webview> input forwarding),
+ * controller-friendly <select> & On-Screen Keyboard overlays, haptic rumble, and button remapping.
+ */
+(function () {
+    'use strict';
+
+    if (window.ControllerManager) return;
+
+    // Optional Node.js integrations (available in Electron kiosk renderer)
+    let fs = null;
+    let path = null;
+    let childProcess = null;
+    try {
+        fs = require('fs');
+        path = require('path');
+        childProcess = require('child_process');
+    } catch (e) {
+        // Browser-only fallback mode
+    }
+
+    const STORAGE_KEY = 'streaming_controller_settings_v1';
+
+    const DEFAULT_BUTTON_MAP = {
+        confirm: 0,    // South: A (Xbox) / Cross (PS) / B (Switch)
+        back: 1,       // East:  B (Xbox) / Circle (PS) / A (Switch)
+        actionX: 2,    // West:  X (Xbox) / Square (PS) / Y (Switch)
+        actionY: 3,    // North: Y (Xbox) / Triangle (PS) / X (Switch)
+        lb: 4,         // L1 / LB
+        rb: 5,         // R1 / RB
+        lt: 6,         // L2 / LT
+        rt: 7,         // R2 / RT
+        select: 8,     // View / Share / Back / Minus
+        start: 9,      // Menu / Options / Start / Plus
+        l3: 10,        // Left Stick Press
+        r3: 11,        // Right Stick Press
+        dpadUp: 12,
+        dpadDown: 13,
+        dpadLeft: 14,
+        dpadRight: 15,
+        guide: 16      // Xbox / PS / Home Button
+    };
+
+    const DEFAULT_SETTINGS = {
+        enabled: true,
+        profile: 'auto',          // 'auto' | 'xbox' | 'playstation' | 'switch' | 'generic'
+        confirmLayout: 'auto',    // 'auto' | 'standard' | 'nintendo'
+        vibration: true,
+        vibrationIntensity: 70,   // 0 - 100
+        showHud: true,
+        uiSounds: true,
+        leftDeadzone: 18,         // 5 - 45 (%)
+        rightDeadzone: 15,        // 5 - 45 (%)
+        cursorMode: 'auto',       // 'auto' | 'toggle' | 'viewer_only' | 'off'
+        cursorSpeed: 100,         // 30 - 250 (%)
+        scrollSpeed: 100,         // 30 - 250 (%)
+        bluetoothControllersOnly: false,
+        buttonMap: Object.assign({}, DEFAULT_BUTTON_MAP)
+    };
+
+    const GLYPH_PROFILES = {
+        xbox: {
+            name: 'Xbox',
+            confirm: 'A', back: 'B', actionX: 'X', actionY: 'Y',
+            lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT',
+            select: 'View', start: 'Menu', l3: 'L3', r3: 'R3', guide: 'Xbox'
+        },
+        playstation: {
+            name: 'PlayStation',
+            confirm: '✕', back: '○', actionX: '□', actionY: '△',
+            lb: 'L1', rb: 'R1', lt: 'L2', rt: 'R2',
+            select: 'Share', start: 'Options', l3: 'L3', r3: 'R3', guide: 'PS'
+        },
+        switch: {
+            name: 'Nintendo Switch',
+            confirm: 'A', back: 'B', actionX: 'Y', actionY: 'X',
+            lb: 'L', rb: 'R', lt: 'ZL', rt: 'ZR',
+            select: '−', start: '+', l3: 'L3', r3: 'R3', guide: 'Home'
+        },
+        generic: {
+            name: 'Gamepad',
+            confirm: 'A', back: 'B', actionX: 'X', actionY: 'Y',
+            lb: 'L1', rb: 'R1', lt: 'L2', rt: 'R2',
+            select: 'Select', start: 'Start', l3: 'L3', r3: 'R3', guide: 'Home'
+        }
+    };
+
+    const CONTROLLER_KEYWORDS = [
+        'controller', 'gamepad', 'joystick', 'joypad', 'xbox', 'x-box',
+        'playstation', 'dualsense', 'dualshock', 'wireless controller',
+        'pro controller', 'joy-con', 'joycon', '8bitdo',
+        'stadia', 'luna', 'steam controller', 'steam deck', 'gamesir', 'gulikit',
+        'hori', 'powera', 'scuf', 'thrustmaster', 'mad catz', 'nyko',
+        'shanwan', 'betop', 'mayflash', 'arcade stick', 'fightstick'
+    ];
+
+    const IGNORE_SUBDEVICE_KEYWORDS = [
+        'motion sensors', 'touchpad', 'accelerometer', 'gyroscope',
+        'power button', 'sleep button', 'video bus', 'hda ', 'hdmi',
+        'webcam', 'camera', 'microphone', 'headset', 'speaker',
+        'system control', 'consumer control', 'keyboard', 'mouse'
+    ];
+
+    function loadSettings() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                return Object.assign({}, DEFAULT_SETTINGS, parsed, {
+                    buttonMap: Object.assign({}, DEFAULT_BUTTON_MAP, parsed.buttonMap || {})
+                });
+            }
+        } catch (e) {}
+        return Object.assign({}, DEFAULT_SETTINGS, {
+            buttonMap: Object.assign({}, DEFAULT_BUTTON_MAP)
+        });
+    }
+
+    let settings = loadSettings();
+
+    function saveSettings(partial) {
+        if (partial) {
+            if (partial.buttonMap) {
+                settings.buttonMap = Object.assign({}, settings.buttonMap, partial.buttonMap);
+                delete partial.buttonMap;
+            }
+            Object.assign(settings, partial);
+        }
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+        } catch (e) {}
+        updateHudVisibility();
+        emitEvent('settings-changed', settings);
+    }
+
+    window.addEventListener('storage', (e) => {
+        if (e.key === STORAGE_KEY) {
+            settings = loadSettings();
+            updateHudVisibility();
+            emitEvent('settings-changed', settings);
+        }
+    });
+
+    // Event emitter for UI listeners (e.g., settings.html live tester & device list)
+    const listeners = {};
+    function onEvent(name, fn) {
+        if (!listeners[name]) listeners[name] = new Set();
+        listeners[name].add(fn);
+        return () => listeners[name].delete(fn);
+    }
+    function emitEvent(name, payload) {
+        if (!listeners[name]) return;
+        listeners[name].forEach(fn => {
+            try { fn(payload); } catch (err) { console.error(err); }
+        });
+    }
+
+    // Subtle synthesized UI audio feedback (no external files required)
+    let audioCtx = null;
+    function playUiTone(type) {
+        if (!settings.uiSounds) return;
+        try {
+            if (!audioCtx) {
+                const Ctx = window.AudioContext || window.webkitAudioContext;
+                if (!Ctx) return;
+                audioCtx = new Ctx();
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            const now = audioCtx.currentTime;
+
+            if (type === 'move') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(420, now);
+                osc.frequency.exponentialRampToValueAtTime(520, now + 0.03);
+                gain.gain.setValueAtTime(0.035, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.04);
+            } else if (type === 'confirm') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(520, now);
+                osc.frequency.exponentialRampToValueAtTime(780, now + 0.07);
+                gain.gain.setValueAtTime(0.06, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.085);
+            } else if (type === 'back') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(440, now);
+                osc.frequency.exponentialRampToValueAtTime(290, now + 0.07);
+                gain.gain.setValueAtTime(0.05, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.085);
+            }
+        } catch (e) {}
+    }
+
+    // Detect brand profile from controller ID / name
+    function detectBrandFromName(idStr) {
+        const s = (idStr || '').toLowerCase();
+        if (s.includes('054c') || s.includes('playstation') || s.includes('dualsense') || s.includes('dualshock') || s.includes('sony') || s.includes('wireless controller')) {
+            return 'playstation';
+        }
+        if (s.includes('057e') || s.includes('nintendo') || s.includes('pro controller') || s.includes('joy-con') || s.includes('switch')) {
+            return 'switch';
+        }
+        if (s.includes('045e') || s.includes('xbox') || s.includes('x-box') || s.includes('microsoft') || s.includes('xinput')) {
+            return 'xbox';
+        }
+        return 'xbox'; // Standard XInput style legends by default
+    }
+
+    function isLikelyControllerName(name, icon) {
+        const lower = (name || '').toLowerCase();
+        const iconLower = (icon || '').toLowerCase();
+        if (iconLower.includes('gaming') || iconLower.includes('joypad') || iconLower.includes('joystick') || iconLower.includes('gamepad')) {
+            return true;
+        }
+        if (IGNORE_SUBDEVICE_KEYWORDS.some(k => lower.includes(k))) return false;
+        return CONTROLLER_KEYWORDS.some(k => lower.includes(k));
+    }
+
+    // =========================================================================
+    // LINUX HARDWARE DETECTION (USB, BLUETOOTH, 2.4GHZ, BATTERY, /dev/input/js*)
+    // =========================================================================
+    let cachedOsDevices = [];
+    let lastOsScanTime = 0;
+
+    function readPowerSupplies() {
+        const batteries = [];
+        if (!fs) return batteries;
+        try {
+            const base = '/sys/class/power_supply';
+            if (!fs.existsSync(base)) return batteries;
+            const entries = fs.readdirSync(base);
+            entries.forEach(entry => {
+                try {
+                    const dir = path.join(base, entry);
+                    const real = fs.realpathSync(dir);
+                    const capFile = path.join(dir, 'capacity');
+                    if (!fs.existsSync(capFile)) return;
+                    const capacity = parseInt(fs.readFileSync(capFile, 'utf8').trim(), 10);
+                    if (isNaN(capacity)) return;
+                    let status = '';
+                    try { status = fs.readFileSync(path.join(dir, 'status'), 'utf8').trim(); } catch (e) {}
+                    let uevent = '';
+                    try { uevent = fs.readFileSync(path.join(dir, 'uevent'), 'utf8'); } catch (e) {}
+                    batteries.push({
+                        id: entry,
+                        realPath: real.toLowerCase(),
+                        capacity,
+                        status,
+                        uevent: uevent.toLowerCase()
+                    });
+                } catch (e) {}
+            });
+        } catch (e) {}
+        return batteries;
+    }
+
+    function scanSystemControllers(force = false) {
+        const now = Date.now();
+        if (!force && now - lastOsScanTime < 2500) {
+            return cachedOsDevices;
+        }
+        lastOsScanTime = now;
+        const results = [];
+        if (!fs) return results;
+
+        const batteries = readPowerSupplies();
+
+        try {
+            if (fs.existsSync('/proc/bus/input/devices')) {
+                const content = fs.readFileSync('/proc/bus/input/devices', 'utf8');
+                const blocks = content.split(/\n\s*\n/);
+
+                blocks.forEach(block => {
+                    if (!block.trim()) return;
+                    let bus = '', vendor = '', product = '', name = '', phys = '', uniq = '', handlers = '', sysfs = '', ev = '';
+                    block.split('\n').forEach(line => {
+                        if (line.startsWith('I:')) {
+                            const mBus = line.match(/Bus=([0-9a-fA-F]+)/);
+                            const mVen = line.match(/Vendor=([0-9a-fA-F]+)/);
+                            const mPrd = line.match(/Product=([0-9a-fA-F]+)/);
+                            if (mBus) bus = mBus[1].toLowerCase();
+                            if (mVen) vendor = mVen[1].toLowerCase();
+                            if (mPrd) product = mPrd[1].toLowerCase();
+                        } else if (line.startsWith('N:')) {
+                            const m = line.match(/Name="([^"]*)"/);
+                            if (m) name = m[1];
+                        } else if (line.startsWith('P:')) {
+                            phys = line.slice(2).trim().replace(/^Phys=/, '');
+                        } else if (line.startsWith('U:')) {
+                            uniq = line.slice(2).trim().replace(/^Uniq=/, '');
+                        } else if (line.startsWith('S:')) {
+                            sysfs = line.slice(2).trim().replace(/^Sysfs=/, '');
+                        } else if (line.startsWith('H:')) {
+                            handlers = line.slice(2).trim().replace(/^Handlers=/, '');
+                        } else if (line.startsWith('B: EV=')) {
+                            ev = line.replace('B: EV=', '').trim();
+                        }
+                    });
+
+                    const lowerName = name.toLowerCase();
+                    if (IGNORE_SUBDEVICE_KEYWORDS.some(k => lowerName.includes(k))) return;
+
+                    const jsMatch = handlers.match(/\b(js\d+)\b/);
+                    const hasJsHandler = !!jsMatch;
+                    const isMouseOrSysKbd = /\b(mouse\d+|sysrq)\b/.test(handlers);
+                    const matchesKnownGamepad = !isMouseOrSysKbd && isLikelyControllerName(name, '');
+
+                    if (!hasJsHandler && !matchesKnownGamepad) return;
+
+                    // Determine connection transport
+                    let connectionType = 'USB Wired';
+                    if (bus === '0005' || phys.toLowerCase().includes('bluetooth') || /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/i.test(uniq) && sysfs.includes('uhid')) {
+                        connectionType = 'Bluetooth';
+                    } else if (bus === '0003') {
+                        if (lowerName.includes('2.4g') || lowerName.includes('receiver') || lowerName.includes('dongle') || lowerName.includes('adapter') || (vendor === '045e' && (product === '02fe' || product === '02e6' || product === '0b12'))) {
+                            if (lowerName.includes('2.4g') || lowerName.includes('receiver') || lowerName.includes('dongle') || lowerName.includes('adapter')) {
+                                connectionType = '2.4GHz Wireless USB';
+                            } else {
+                                connectionType = 'USB Wired';
+                            }
+                        } else {
+                            connectionType = 'USB Wired';
+                        }
+                    } else if (bus === '0018' || bus === '0019') {
+                        connectionType = 'Integrated HID';
+                    }
+
+                    // Match battery if available
+                    let battery = null;
+                    let batteryStatus = '';
+                    const vpKey = `${vendor}:${product}`;
+                    const uniqLower = uniq.toLowerCase();
+                    for (const b of batteries) {
+                        if ((uniqLower && uniqLower.length >= 6 && (b.uevent.includes(uniqLower) || b.realPath.includes(uniqLower))) ||
+                            (vendor !== '0000' && b.realPath.includes(vpKey))) {
+                            battery = b.capacity;
+                            batteryStatus = b.status;
+                            break;
+                        }
+                    }
+
+                    results.push({
+                        name: name || 'Linux Controller',
+                        bus,
+                        vendor,
+                        product,
+                        vpId: `${vendor}:${product}`,
+                        phys,
+                        mac: /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/i.test(uniq) ? uniq.toUpperCase() : '',
+                        jsDevice: jsMatch ? `/dev/input/${jsMatch[1]}` : null,
+                        connectionType,
+                        brand: detectBrandFromName(`${name} ${vendor}:${product}`),
+                        battery,
+                        batteryStatus
+                    });
+                });
+            }
+        } catch (e) {}
+
+        cachedOsDevices = results;
+        return results;
+    }
+
+    // =========================================================================
+    // LINUX /dev/input/js* RAW JOYDEV FALLBACK READER
+    // Activates automatically if Linux has /dev/input/js* devices that Chromium's
+    // navigator.getGamepads() hasn't surfaced yet.
+    // =========================================================================
+    const rawJoypads = new Map(); // path -> { stream, name, axes: [], buttons: [], timestamp }
+
+    function syncLinuxJoydevFallback() {
+        if (!fs) return;
+        const webPads = getNativeWebGamepads();
+        // If native Web Gamepad API already sees active controllers, close raw readers to avoid duplicate events
+        if (webPads.length > 0) {
+            if (rawJoypads.size > 0) {
+                rawJoypads.forEach(pad => {
+                    try { pad.stream.destroy(); } catch (e) {}
+                });
+                rawJoypads.clear();
+            }
+            return;
+        }
+
+        const osDevs = scanSystemControllers();
+        const activePaths = new Set();
+
+        osDevs.forEach((dev, idx) => {
+            if (!dev.jsDevice) return;
+            activePaths.add(dev.jsDevice);
+            if (rawJoypads.has(dev.jsDevice)) return;
+
+            try {
+                if (!fs.existsSync(dev.jsDevice)) return;
+                const stream = fs.createReadStream(dev.jsDevice, { highWaterMark: 64 });
+                const padState = {
+                    index: 100 + idx,
+                    id: `${dev.name} (${dev.vpId} Linux Joydev)`,
+                    mapping: 'Linux Joydev',
+                    connected: true,
+                    axes: [0, 0, 0, 0, 0, 0],
+                    buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+                    timestamp: performance.now(),
+                    osMeta: dev,
+                    stream,
+                    leftover: Buffer.alloc(0)
+                };
+
+                stream.on('data', chunk => {
+                    const buf = padState.leftover.length ? Buffer.concat([padState.leftover, chunk]) : chunk;
+                    let offset = 0;
+                    while (offset + 8 <= buf.length) {
+                        const value = buf.readInt16LE(offset + 4);
+                        const type = buf.readUInt8(offset + 6) & ~0x80; // strip JS_EVENT_INIT
+                        const number = buf.readUInt8(offset + 7);
+                        if (type === 0x01 && number < 24) {
+                            while (padState.buttons.length <= number) {
+                                padState.buttons.push({ pressed: false, value: 0 });
+                            }
+                            const pressed = value !== 0;
+                            padState.buttons[number] = { pressed, value: pressed ? 1 : 0 };
+                            padState.timestamp = performance.now();
+                        } else if (type === 0x02 && number < 12) {
+                            const norm = Math.max(-1, Math.min(1, value / 32767));
+                            // Map Linux joydev D-pad hat axes (typically axes 6 & 7) to D-pad buttons 12-15 as well
+                            if (number === 6) {
+                                padState.buttons[14] = { pressed: norm < -0.5, value: norm < -0.5 ? 1 : 0 };
+                                padState.buttons[15] = { pressed: norm > 0.5, value: norm > 0.5 ? 1 : 0 };
+                            } else if (number === 7) {
+                                padState.buttons[12] = { pressed: norm < -0.5, value: norm < -0.5 ? 1 : 0 };
+                                padState.buttons[13] = { pressed: norm > 0.5, value: norm > 0.5 ? 1 : 0 };
+                            } else {
+                                while (padState.axes.length <= number) padState.axes.push(0);
+                                padState.axes[number] = norm;
+                            }
+                            padState.timestamp = performance.now();
+                        }
+                        offset += 8;
+                    }
+                    padState.leftover = buf.slice(offset);
+                });
+
+                stream.on('error', () => {
+                    rawJoypads.delete(dev.jsDevice);
+                });
+                stream.on('close', () => {
+                    rawJoypads.delete(dev.jsDevice);
+                });
+
+                rawJoypads.set(dev.jsDevice, padState);
+                showToast(`${dev.name}`, `Connected via ${dev.connectionType}`);
+                emitEvent('controllers-changed', getConnectedControllers());
+            } catch (e) {}
+        });
+
+        // Clean up unplugged js* devices
+        Array.from(rawJoypads.keys()).forEach(devPath => {
+            if (!activePaths.has(devPath)) {
+                const p = rawJoypads.get(devPath);
+                if (p) {
+                    try { p.stream.destroy(); } catch (e) {}
+                    showToast(p.osMeta ? p.osMeta.name : 'Controller', 'Disconnected');
+                }
+                rawJoypads.delete(devPath);
+                emitEvent('controllers-changed', getConnectedControllers());
+            }
+        });
+    }
+
+    function getNativeWebGamepads() {
+        if (!navigator.getGamepads) return [];
+        try {
+            const raw = navigator.getGamepads();
+            const list = [];
+            for (let i = 0; i < raw.length; i++) {
+                if (raw[i] && raw[i].connected) list.push(raw[i]);
+            }
+            return list;
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function getAllActiveGamepads() {
+        const webPads = getNativeWebGamepads();
+        if (webPads.length > 0) return webPads;
+        return Array.from(rawJoypads.values());
+    }
+
+    // Match a Web Gamepad object with Linux OS metadata (USB vs Bluetooth vs 2.4GHz, battery, MAC)
+    function enrichGamepadInfo(pad, slotIdx) {
+        const osDevs = scanSystemControllers();
+        const idLower = (pad.id || '').toLowerCase();
+        let matchedOs = pad.osMeta || null;
+
+        if (!matchedOs && osDevs.length > 0) {
+            matchedOs = osDevs.find(d => {
+                if (d.vendor && d.product && idLower.includes(d.vendor) && idLower.includes(d.product)) return true;
+                const firstWord = d.name.toLowerCase().split(/\s+/)[0];
+                return firstWord && firstWord.length > 3 && idLower.includes(firstWord);
+            }) || osDevs[slotIdx] || null;
+        }
+
+        // Clean display name from Chromium's verbose gamepad.id string
+        let cleanName = pad.id || 'Gamepad';
+        cleanName = cleanName.replace(/\s*\((STANDARD GAMEPAD\s*)?Vendor:\s*[0-9a-fA-F]+\s*Product:\s*[0-9a-fA-F]+\)/i, '').trim();
+        if (matchedOs && matchedOs.name && cleanName.length < 3) {
+            cleanName = matchedOs.name;
+        }
+
+        let connectionType = matchedOs ? matchedOs.connectionType : 'USB / Wireless HID';
+        if (!matchedOs) {
+            if (idLower.includes('bluetooth')) connectionType = 'Bluetooth';
+            else if (idLower.includes('2.4g') || idLower.includes('receiver')) connectionType = '2.4GHz Wireless USB';
+            else if (idLower.includes('usb')) connectionType = 'USB Wired';
+        }
+
+        const hasRumble = !!(pad.vibrationActuator || (pad.hapticActuators && pad.hapticActuators.length > 0));
+
+        return {
+            index: pad.index,
+            slot: slotIdx + 1,
+            id: pad.id,
+            name: cleanName,
+            brand: detectBrandFromName(pad.id),
+            mapping: pad.mapping || 'custom',
+            connectionType,
+            mac: matchedOs ? matchedOs.mac : '',
+            vpId: matchedOs ? matchedOs.vpId : '',
+            battery: matchedOs ? matchedOs.battery : null,
+            batteryStatus: matchedOs ? matchedOs.batteryStatus : '',
+            axesCount: pad.axes ? pad.axes.length : 0,
+            buttonsCount: pad.buttons ? pad.buttons.length : 0,
+            hasRumble,
+            activeInWebApi: pad.index < 100
+        };
+    }
+
+    function getConnectedControllers() {
+        const activePads = getAllActiveGamepads();
+        const enriched = activePads.map((p, idx) => enrichGamepadInfo(p, idx));
+
+        // Also surface OS-connected controllers that haven't woken Web Gamepad API yet (until a button is pressed)
+        const osDevs = scanSystemControllers();
+        osDevs.forEach(dev => {
+            const alreadyListed = enriched.some(e =>
+                (dev.vpId && dev.vpId !== '0000:0000' && e.vpId === dev.vpId) ||
+                (e.name.toLowerCase().includes(dev.name.toLowerCase().slice(0, 8)))
+            );
+            if (!alreadyListed) {
+                enriched.push({
+                    index: -1,
+                    slot: enriched.length + 1,
+                    id: `${dev.name} (${dev.vpId})`,
+                    name: dev.name,
+                    brand: dev.brand,
+                    mapping: 'standby (press any button)',
+                    connectionType: dev.connectionType,
+                    mac: dev.mac,
+                    vpId: dev.vpId,
+                    battery: dev.battery,
+                    batteryStatus: dev.batteryStatus,
+                    axesCount: 0,
+                    buttonsCount: 0,
+                    hasRumble: false,
+                    activeInWebApi: false
+                });
+            }
+        });
+
+        return enriched;
+    }
+
+    // Trigger haptic vibration on active gamepad(s)
+    function triggerRumble(durationMs = 80, weakMagnitude = 0.5, strongMagnitude = 0.5, targetIndex = null) {
+        if (!settings.vibration && targetIndex === null) return false;
+        const scale = (settings.vibrationIntensity || 70) / 100;
+        const pads = getNativeWebGamepads();
+        let triggered = false;
+
+        pads.forEach(pad => {
+            if (targetIndex !== null && pad.index !== targetIndex) return;
+            try {
+                if (pad.vibrationActuator && typeof pad.vibrationActuator.playEffect === 'function') {
+                    pad.vibrationActuator.playEffect('dual-rumble', {
+                        startDelay: 0,
+                        duration: durationMs,
+                        weakMagnitude: Math.min(1, weakMagnitude * scale),
+                        strongMagnitude: Math.min(1, strongMagnitude * scale)
+                    }).catch(() => {});
+                    triggered = true;
+                } else if (pad.hapticActuators && pad.hapticActuators[0] && typeof pad.hapticActuators[0].pulse === 'function') {
+                    pad.hapticActuators[0].pulse(Math.min(1, strongMagnitude * scale), durationMs);
+                    triggered = true;
+                }
+            } catch (e) {}
+        });
+        return triggered;
+    }
+
+    // =========================================================================
+    // BLUEZ BLUETOOTH CONTROLLER PAIRING & MANAGEMENT (Async Non-Blocking)
+    // =========================================================================
+    function execAsync(cmd, timeout = 8000) {
+        return new Promise((resolve) => {
+            if (!childProcess) {
+                resolve({ ok: false, stdout: '', stderr: 'Node child_process unavailable' });
+                return;
+            }
+            childProcess.exec(cmd, { timeout }, (error, stdout, stderr) => {
+                resolve({
+                    ok: !error,
+                    stdout: (stdout || '').toString(),
+                    stderr: (stderr || '').toString(),
+                    error
+                });
+            });
+        });
+    }
+
+    let btScanProcess = null;
+    let btScanTimer = null;
+    let btScanPollInterval = null;
+
+    const bluetoothManager = {
+        isScanning() {
+            return !!btScanProcess;
+        },
+
+        async getAdapterStatus() {
+            if (!childProcess) {
+                return { available: false, powered: false, discovering: false, name: 'Unavailable', address: '' };
+            }
+            const res = await execAsync('bluetoothctl show 2>/dev/null');
+            if (!res.stdout || res.stdout.includes('No default controller')) {
+                return { available: false, powered: false, discovering: false, name: 'No Bluetooth Adapter Detected', address: '' };
+            }
+            const out = res.stdout;
+            const addrMatch = out.match(/Controller\s+([0-9A-Fa-f:]{17})/);
+            const nameMatch = out.match(/Alias:\s*(.+)/) || out.match(/Name:\s*(.+)/);
+            const powered = /Powered:\s*yes/i.test(out);
+            const discovering = /Discovering:\s*yes/i.test(out) || !!btScanProcess;
+            return {
+                available: true,
+                powered,
+                discovering,
+                name: nameMatch ? nameMatch[1].trim() : 'System Bluetooth Adapter',
+                address: addrMatch ? addrMatch[1].toUpperCase() : ''
+            };
+        },
+
+        async setPower(turnOn) {
+            if (!childProcess) return { ok: false, message: 'Bluetooth CLI unavailable' };
+            if (turnOn) {
+                await execAsync('rfkill unblock bluetooth 2>/dev/null');
+            }
+            const res = await execAsync(`bluetoothctl power ${turnOn ? 'on' : 'off'}`, 6000);
+            const status = await this.getAdapterStatus();
+            return { ok: status.powered === turnOn || res.ok, status, message: res.stdout.trim() || res.stderr.trim() };
+        },
+
+        async getDevices() {
+            if (!childProcess) return [];
+            const [allRes, pairedRes, connRes] = await Promise.all([
+                execAsync('bluetoothctl devices 2>/dev/null'),
+                execAsync('bluetoothctl devices Paired 2>/dev/null'),
+                execAsync('bluetoothctl devices Connected 2>/dev/null')
+            ]);
+
+            const parseLines = (txt) => {
+                const map = new Map();
+                (txt || '').split('\n').forEach(line => {
+                    const m = line.match(/Device\s+([0-9A-Fa-f:]{17})\s*(.*)/);
+                    if (m) {
+                        const mac = m[1].toUpperCase();
+                        const name = (m[2] || '').trim();
+                        map.set(mac, name);
+                    }
+                });
+                return map;
+            };
+
+            const allMap = parseLines(allRes.stdout);
+            let pairedSet = new Set(parseLines(pairedRes.stdout).keys());
+            let connSet = new Set(parseLines(connRes.stdout).keys());
+
+            // Fallback for older BlueZ < 5.65 if `devices Paired` returned empty error
+            if (pairedSet.size === 0 && allMap.size > 0 && pairedRes.stderr) {
+                const legacyPaired = await execAsync('bluetoothctl paired-devices 2>/dev/null');
+                pairedSet = new Set(parseLines(legacyPaired.stdout).keys());
+            }
+
+            const macList = Array.from(allMap.keys());
+            // Enrich up to 20 devices with `bluetoothctl info` in parallel
+            const detailed = await Promise.all(macList.slice(0, 20).map(async (mac) => {
+                const rawName = allMap.get(mac) || mac;
+                // Filter out unnamed random BLE beacons (e.g. "5A-12-34-...") unless paired
+                const isUnnamedMac = /^[0-9A-F]{2}([-:][0-9A-F]{2}){5}$/i.test(rawName);
+
+                const infoRes = await execAsync(`bluetoothctl info ${mac} 2>/dev/null`, 3000);
+                const info = infoRes.stdout || '';
+                const iconMatch = info.match(/Icon:\s*(\S+)/i);
+                const aliasMatch = info.match(/Alias:\s*(.+)/i);
+                const battMatch = info.match(/Battery Percentage:.*\((\d+)\)/i);
+                const paired = pairedSet.has(mac) || /Paired:\s*yes/i.test(info);
+                const connected = connSet.has(mac) || /Connected:\s*yes/i.test(info);
+                const trusted = /Trusted:\s*yes/i.test(info);
+                const icon = iconMatch ? iconMatch[1].trim() : '';
+                const displayName = (aliasMatch ? aliasMatch[1].trim() : rawName) || mac;
+
+                if (isUnnamedMac && !paired && !connected && !icon) {
+                    return null;
+                }
+
+                const isController = isLikelyControllerName(displayName, icon);
+
+                return {
+                    mac,
+                    name: displayName,
+                    icon,
+                    paired,
+                    connected,
+                    trusted,
+                    isController,
+                    brand: detectBrandFromName(displayName),
+                    battery: battMatch ? parseInt(battMatch[1], 10) : null
+                };
+            }));
+
+            return detailed
+                .filter(Boolean)
+                .sort((a, b) => {
+                    if (a.connected !== b.connected) return a.connected ? -1 : 1;
+                    if (a.paired !== b.paired) return a.paired ? -1 : 1;
+                    if (a.isController !== b.isController) return a.isController ? -1 : 1;
+                    return a.name.localeCompare(b.name);
+                });
+        },
+
+        async startScan(durationMs = 14000, onUpdate = null) {
+            if (!childProcess) return { ok: false, message: 'Bluetooth CLI unavailable' };
+            this.stopScan();
+
+            await this.setPower(true);
+
+            try {
+                btScanProcess = childProcess.spawn('bluetoothctl', [], { stdio: ['pipe', 'ignore', 'ignore'] });
+                btScanProcess.stdin.write('agent on\ndefault-agent\nscan on\n');
+            } catch (e) {
+                btScanProcess = null;
+                return { ok: false, message: e.message };
+            }
+
+            emitEvent('bt-scan-state', { scanning: true });
+
+            if (onUpdate) {
+                this.getDevices().then(devs => onUpdate(devs, true));
+                btScanPollInterval = setInterval(async () => {
+                    const devs = await this.getDevices();
+                    onUpdate(devs, !!btScanProcess);
+                }, 2200);
+            }
+
+            btScanTimer = setTimeout(() => {
+                this.stopScan();
+                if (onUpdate) {
+                    this.getDevices().then(devs => onUpdate(devs, false));
+                }
+            }, durationMs);
+
+            return { ok: true };
+        },
+
+        stopScan() {
+            if (btScanTimer) {
+                clearTimeout(btScanTimer);
+                btScanTimer = null;
+            }
+            if (btScanPollInterval) {
+                clearInterval(btScanPollInterval);
+                btScanPollInterval = null;
+            }
+            if (btScanProcess) {
+                try {
+                    btScanProcess.stdin.write('scan off\nquit\n');
+                    btScanProcess.kill();
+                } catch (e) {}
+                btScanProcess = null;
+                emitEvent('bt-scan-state', { scanning: false });
+            }
+        },
+
+        async pairAndConnect(mac) {
+            if (!mac || !/^[0-9A-Fa-f:]{17}$/.test(mac)) {
+                return { ok: false, message: 'Invalid Bluetooth MAC address' };
+            }
+            await execAsync(`bluetoothctl trust ${mac} 2>/dev/null`, 5000);
+            await execAsync(`bluetoothctl --timeout 15 pair ${mac} 2>/dev/null`, 16000);
+            const connRes = await execAsync(`bluetoothctl --timeout 12 connect ${mac} 2>/dev/null`, 14000);
+            const infoRes = await execAsync(`bluetoothctl info ${mac} 2>/dev/null`, 4000);
+            const connected = /Connected:\s*yes/i.test(infoRes.stdout);
+            const paired = /Paired:\s*yes/i.test(infoRes.stdout);
+            scanSystemControllers(true);
+            return {
+                ok: connected || paired,
+                connected,
+                paired,
+                message: connected ? 'Connected successfully' : (connRes.stdout.trim() || connRes.stderr.trim() || 'Connection attempt finished')
+            };
+        },
+
+        async disconnect(mac) {
+            if (!mac || !/^[0-9A-Fa-f:]{17}$/.test(mac)) return { ok: false };
+            const res = await execAsync(`bluetoothctl disconnect ${mac} 2>/dev/null`, 8000);
+            scanSystemControllers(true);
+            return { ok: res.ok, message: res.stdout.trim() };
+        },
+
+        async remove(mac) {
+            if (!mac || !/^[0-9A-Fa-f:]{17}$/.test(mac)) return { ok: false };
+            const res = await execAsync(`bluetoothctl remove ${mac} 2>/dev/null`, 8000);
+            scanSystemControllers(true);
+            return { ok: res.ok, message: res.stdout.trim() };
+        }
+    };
+
+    // =========================================================================
+    // UI INJECTION: FOCUS STYLES, VIRTUAL CURSOR, HUD HINTS, TOAST, OSK & SELECT
+    // =========================================================================
+    let uiInjected = false;
+    let cursorEl = null;
+    let hudEl = null;
+    let toastContainer = null;
+    let selectOverlayEl = null;
+    let oskOverlayEl = null;
+
+    function injectControllerUI() {
+        if (uiInjected || !document.body) return;
+        uiInjected = true;
+
+        const style = document.createElement('style');
+        style.id = 'gp-controller-styles';
+        style.textContent = `
+            /* Controller Focus Ring */
+            body.gp-nav-active .gp-focused {
+                outline: 3px solid #ffd700 !important;
+                outline-offset: 3px !important;
+                box-shadow: 0 0 0 5px rgba(255, 215, 0, 0.25), 0 10px 28px rgba(0, 0, 0, 0.7) !important;
+                z-index: 50 !important;
+            }
+            body.gp-nav-active .app-wrapper.gp-focused {
+                outline: none !important;
+                box-shadow: none !important;
+                transform: translateY(-14px) scale(1.06) !important;
+            }
+            body.gp-nav-active .app-wrapper.gp-focused .card {
+                border: 3px solid #ffd700 !important;
+                background: rgba(255, 255, 255, 0.1) !important;
+                box-shadow: 0 0 28px rgba(255, 215, 0, 0.55) !important;
+            }
+            body.gp-nav-active .app-wrapper.gp-focused .card .glow {
+                opacity: 0.65 !important;
+            }
+            body.gp-nav-active .app-wrapper.gp-focused .card-label {
+                color: #ffd700 !important;
+            }
+
+            /* Virtual Air-Mouse Cursor */
+            #gp-virtual-cursor {
+                position: fixed;
+                top: 0;
+                left: 0;
+                width: 26px;
+                height: 26px;
+                margin-left: -13px;
+                margin-top: -13px;
+                border-radius: 50%;
+                border: 2.5px solid #ffd700;
+                background: rgba(0, 0, 0, 0.45);
+                box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.85), 0 0 16px rgba(255, 215, 0, 0.75);
+                pointer-events: none;
+                z-index: 2147483646;
+                display: none;
+                align-items: center;
+                justify-content: center;
+                transition: transform 0.08s ease, background-color 0.1s ease;
+            }
+            #gp-virtual-cursor::after {
+                content: '';
+                width: 6px;
+                height: 6px;
+                border-radius: 50%;
+                background: #ffffff;
+                box-shadow: 0 0 4px #ffd700;
+            }
+            #gp-virtual-cursor.clicking {
+                transform: scale(0.76);
+                background: rgba(255, 215, 0, 0.65);
+            }
+
+            /* Controller Toast Notifications */
+            #gp-toast-container {
+                position: fixed;
+                top: 24px;
+                right: 24px;
+                z-index: 2147483645;
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+                pointer-events: none;
+            }
+            .gp-toast {
+                background: rgba(18, 18, 22, 0.94);
+                border: 1px solid rgba(255, 215, 0, 0.45);
+                backdrop-filter: blur(14px);
+                -webkit-backdrop-filter: blur(14px);
+                color: #fff;
+                padding: 12px 18px;
+                border-radius: 14px;
+                box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                animation: gpToastIn 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+            }
+            @keyframes gpToastIn {
+                from { opacity: 0; transform: translateX(30px); }
+                to { opacity: 1; transform: translateX(0); }
+            }
+            .gp-toast-icon {
+                width: 34px;
+                height: 34px;
+                border-radius: 10px;
+                background: rgba(255, 215, 0, 0.15);
+                color: #ffd700;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                flex-shrink: 0;
+            }
+            .gp-toast-title { font-size: 0.95rem; font-weight: 700; color: #fff; }
+            .gp-toast-sub { font-size: 0.8rem; color: #aaa; margin-top: 2px; }
+
+            /* Bottom-Right Controller Button Legend HUD */
+            #gp-hud-bar {
+                position: fixed;
+                bottom: 18px;
+                right: 24px;
+                z-index: 2147483640;
+                background: rgba(14, 14, 18, 0.86);
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                backdrop-filter: blur(12px);
+                -webkit-backdrop-filter: blur(12px);
+                padding: 8px 16px;
+                border-radius: 999px;
+                display: none;
+                align-items: center;
+                gap: 16px;
+                pointer-events: none;
+                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                font-size: 0.82rem;
+                color: #ccc;
+            }
+            .gp-hud-item {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                white-space: nowrap;
+            }
+            .gp-key-pill {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                min-width: 22px;
+                height: 22px;
+                padding: 0 6px;
+                border-radius: 11px;
+                background: rgba(255, 215, 0, 0.18);
+                border: 1px solid rgba(255, 215, 0, 0.5);
+                color: #ffd700;
+                font-weight: 800;
+                font-size: 0.75rem;
+                line-height: 1;
+            }
+
+            /* Controller Select Option Picker Modal */
+            #gp-select-overlay, #gp-osk-overlay {
+                position: fixed;
+                inset: 0;
+                background: rgba(0, 0, 0, 0.82);
+                backdrop-filter: blur(12px);
+                -webkit-backdrop-filter: blur(12px);
+                z-index: 2147483644;
+                display: none;
+                align-items: center;
+                justify-content: center;
+                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            }
+            .gp-picker-box {
+                background: #16161a;
+                border: 1px solid rgba(255, 215, 0, 0.4);
+                border-radius: 20px;
+                width: 90%;
+                max-width: 480px;
+                max-height: 72vh;
+                display: flex;
+                flex-direction: column;
+                overflow: hidden;
+                box-shadow: 0 24px 60px rgba(0, 0, 0, 0.9);
+            }
+            .gp-picker-header {
+                padding: 18px 24px;
+                border-bottom: 1px solid #2a2a2e;
+                font-size: 1.15rem;
+                font-weight: 700;
+                color: #ffd700;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+            }
+            .gp-picker-list {
+                padding: 12px;
+                overflow-y: auto;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
+            .gp-picker-opt {
+                background: #202026;
+                border: 1px solid #2e2e36;
+                color: #fff;
+                padding: 14px 18px;
+                border-radius: 12px;
+                font-size: 1rem;
+                text-align: left;
+                cursor: pointer;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+            }
+            .gp-picker-opt.selected {
+                border-color: rgba(255, 215, 0, 0.6);
+                color: #ffd700;
+                font-weight: 700;
+            }
+
+            /* On-Screen Keyboard (OSK) */
+            #gp-osk-overlay {
+                align-items: flex-end;
+                padding-bottom: 32px;
+            }
+            .gp-osk-box {
+                background: #16161c;
+                border: 1px solid rgba(255, 215, 0, 0.4);
+                border-radius: 22px;
+                padding: 20px 24px;
+                width: 92%;
+                max-width: 820px;
+                box-shadow: 0 24px 64px rgba(0, 0, 0, 0.95);
+                display: flex;
+                flex-direction: column;
+                gap: 14px;
+            }
+            .gp-osk-preview {
+                display: flex;
+                gap: 12px;
+                align-items: center;
+            }
+            .gp-osk-input-mirror {
+                flex: 1;
+                background: #0b0b0e;
+                border: 1px solid #333;
+                color: #fff;
+                padding: 12px 16px;
+                border-radius: 10px;
+                font-size: 1.1rem;
+                min-height: 24px;
+            }
+            .gp-osk-row {
+                display: flex;
+                gap: 8px;
+                justify-content: center;
+            }
+            .gp-osk-key {
+                flex: 1;
+                min-width: 44px;
+                height: 46px;
+                background: #24242c;
+                border: 1px solid #353542;
+                color: #fff;
+                border-radius: 10px;
+                font-size: 1rem;
+                font-weight: 600;
+                cursor: pointer;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .gp-osk-key.wide { flex: 2.2; }
+            .gp-osk-key.space { flex: 4.5; }
+            .gp-osk-key.done { background: #ffd700; color: #000; font-weight: 800; border-color: #ffd700; }
+        `;
+        document.head.appendChild(style);
+
+        cursorEl = document.createElement('div');
+        cursorEl.id = 'gp-virtual-cursor';
+        document.body.appendChild(cursorEl);
+
+        toastContainer = document.createElement('div');
+        toastContainer.id = 'gp-toast-container';
+        document.body.appendChild(toastContainer);
+
+        hudEl = document.createElement('div');
+        hudEl.id = 'gp-hud-bar';
+        document.body.appendChild(hudEl);
+
+        selectOverlayEl = document.createElement('div');
+        selectOverlayEl.id = 'gp-select-overlay';
+        selectOverlayEl.addEventListener('click', (e) => {
+            if (e.target === selectOverlayEl) closeSelectPicker();
+        });
+        document.body.appendChild(selectOverlayEl);
+
+        oskOverlayEl = document.createElement('div');
+        oskOverlayEl.id = 'gp-osk-overlay';
+        oskOverlayEl.addEventListener('click', (e) => {
+            if (e.target === oskOverlayEl) closeOsk(true);
+        });
+        document.body.appendChild(oskOverlayEl);
+
+        // Hide controller focus ring when user interacts via physical mouse/touch
+        window.addEventListener('mousedown', (e) => {
+            if (e.isTrusted && navActive && !cursorVisible) {
+                setNavActive(false);
+            }
+        }, { passive: true });
+    }
+
+    function showToast(title, subtitle) {
+        if (!document.body) return;
+        injectControllerUI();
+        const el = document.createElement('div');
+        el.className = 'gp-toast';
+        el.innerHTML = `
+            <div class="gp-toast-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="6" width="20" height="12" rx="5"></rect>
+                    <path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"></path>
+                </svg>
+            </div>
+            <div>
+                <div class="gp-toast-title">${escapeHtml(title)}</div>
+                <div class="gp-toast-sub">${escapeHtml(subtitle)}</div>
+            </div>
+        `;
+        toastContainer.appendChild(el);
+        setTimeout(() => {
+            el.style.opacity = '0';
+            el.style.transition = 'opacity 0.3s ease';
+            setTimeout(() => el.remove(), 320);
+        }, 3400);
+    }
+
+    function escapeHtml(s) {
+        return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function getActiveGlyphs() {
+        let prof = settings.profile;
+        if (prof === 'auto') {
+            const pads = getAllActiveGamepads();
+            prof = pads.length > 0 ? detectBrandFromName(pads[0].id) : 'xbox';
+        }
+        const base = Object.assign({}, GLYPH_PROFILES[prof] || GLYPH_PROFILES.xbox);
+        const swap = isConfirmSwapped();
+        if (prof !== 'switch' && swap) {
+            const tmp = base.confirm;
+            base.confirm = base.back;
+            base.back = tmp;
+        } else if (prof === 'switch' && !swap) {
+            // Standard layout forced on Switch controller: South (B) = Confirm, East (A) = Back
+            base.confirm = 'B';
+            base.back = 'A';
+        }
+        return base;
+    }
+
+    function isConfirmSwapped() {
+        if (settings.confirmLayout === 'nintendo') return true;
+        if (settings.confirmLayout === 'standard') return false;
+        // 'auto': swap South/East when a Nintendo Switch controller is primary
+        const pads = getAllActiveGamepads();
+        if (pads.length > 0 && detectBrandFromName(pads[0].id) === 'switch') {
+            return true;
+        }
+        return false;
+    }
+
+    const isViewerPage = () => !!document.getElementById('viewer-frame');
+
+    function updateHudVisibility() {
+        if (!hudEl) return;
+        if (!settings.enabled || !settings.showHud || !navActive) {
+            hudEl.style.display = 'none';
+            return;
+        }
+        const g = getActiveGlyphs();
+        const page = window.location.pathname;
+        let extra = '';
+        if (isViewerPage()) {
+            extra = `
+                <span class="gp-hud-item"><span class="gp-key-pill">R-Stick</span> Cursor</span>
+                <span class="gp-hud-item"><span class="gp-key-pill">${g.start}</span> Flyout Menu</span>
+            `;
+        } else if (page.endsWith('settings.html') || page.endsWith('stats.html')) {
+            extra = `<span class="gp-hud-item"><span class="gp-key-pill">${g.lb}/${g.rb}</span> Switch Tab</span>`;
+        } else if (page.endsWith('index.html') || page === '/' || page === '') {
+            extra = `<span class="gp-hud-item"><span class="gp-key-pill">${g.actionX}</span> Customize</span>`;
+        }
+        hudEl.innerHTML = `
+            <span class="gp-hud-item"><span class="gp-key-pill">${g.confirm}</span> Select</span>
+            <span class="gp-hud-item"><span class="gp-key-pill">${g.back}</span> Back</span>
+            ${extra}
+        `;
+        hudEl.style.display = 'flex';
+    }
+
+    // =========================================================================
+    // CONTROLLER-FRIENDLY <select> PICKER & ON-SCREEN KEYBOARD (OSK)
+    // =========================================================================
+    let activeSelectTarget = null;
+    let activeOskInput = null;
+    let oskCaps = false;
+
+    function openSelectPicker(selectEl) {
+        injectControllerUI();
+        activeSelectTarget = selectEl;
+        const options = Array.from(selectEl.options);
+        const label = selectEl.getAttribute('aria-label') || 'Select Option';
+
+        selectOverlayEl.innerHTML = `
+            <div class="gp-picker-box" onclick="event.stopPropagation()">
+                <div class="gp-picker-header">
+                    <span>${escapeHtml(label)}</span>
+                    <button class="gp-picker-opt" style="padding: 6px 12px; font-size: 0.85rem;" id="gp-picker-close">Close</button>
+                </div>
+                <div class="gp-picker-list">
+                    ${options.map((opt, idx) => `
+                        <button class="gp-picker-opt ${opt.selected ? 'selected' : ''}" data-opt-idx="${idx}">
+                            <span>${escapeHtml(opt.text)}</span>
+                            ${opt.selected ? '<span>&#10003;</span>' : ''}
+                        </button>
+                    `).join('')}
+                </div>
+            </div>
+        `;
+        selectOverlayEl.style.display = 'flex';
+
+        selectOverlayEl.querySelector('#gp-picker-close').onclick = () => closeSelectPicker();
+        selectOverlayEl.querySelectorAll('[data-opt-idx]').forEach(btn => {
+            btn.onclick = () => {
+                const idx = parseInt(btn.getAttribute('data-opt-idx'), 10);
+                selectEl.selectedIndex = idx;
+                selectEl.dispatchEvent(new Event('input', { bubbles: true }));
+                selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+                closeSelectPicker();
+            };
+        });
+
+        const selectedBtn = selectOverlayEl.querySelector('.gp-picker-opt.selected') || selectOverlayEl.querySelector('[data-opt-idx]');
+        if (selectedBtn) setFocus(selectedBtn);
+    }
+
+    function closeSelectPicker() {
+        if (!selectOverlayEl || selectOverlayEl.style.display === 'none') return false;
+        selectOverlayEl.style.display = 'none';
+        const prev = activeSelectTarget;
+        activeSelectTarget = null;
+        if (prev) setFocus(prev);
+        return true;
+    }
+
+    function openOsk(inputEl) {
+        injectControllerUI();
+        activeOskInput = inputEl;
+        oskCaps = false;
+        renderOsk();
+        oskOverlayEl.style.display = 'flex';
+        const firstKey = oskOverlayEl.querySelector('.gp-osk-key');
+        if (firstKey) setFocus(firstKey);
+    }
+
+    function renderOsk() {
+        if (!activeOskInput) return;
+        const isUrl = activeOskInput.type === 'url' || (activeOskInput.placeholder || '').includes('http');
+        const rows = [
+            ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '_'],
+            ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p', '/', ':'],
+            ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', '.', '@', '?'],
+            ['CAPS', 'z', 'x', 'c', 'v', 'b', 'n', 'm', ',', 'BKSP'],
+            isUrl
+                ? ['https://', '.com', 'SPACE', 'CLEAR', 'DONE']
+                : ['SPACE', 'CLEAR', 'DONE']
+        ];
+
+        const displayVal = activeOskInput.type === 'password'
+            ? '•'.repeat(activeOskInput.value.length)
+            : activeOskInput.value;
+
+        oskOverlayEl.innerHTML = `
+            <div class="gp-osk-box" onclick="event.stopPropagation()">
+                <div class="gp-osk-preview">
+                    <div class="gp-osk-input-mirror" id="gp-osk-mirror">${escapeHtml(displayVal) || `<span style="color:#666">${escapeHtml(activeOskInput.placeholder || 'Type with controller...')}</span>`}</div>
+                </div>
+                ${rows.map(row => `
+                    <div class="gp-osk-row">
+                        ${row.map(key => {
+                            let label = key;
+                            let cls = 'gp-osk-key';
+                            if (key === 'CAPS') { label = oskCaps ? '⇧ CAPS ON' : '⇧ Shift'; cls += ' wide'; }
+                            else if (key === 'BKSP') { label = '⌫ Delete'; cls += ' wide'; }
+                            else if (key === 'SPACE') { label = 'Space'; cls += ' space'; }
+                            else if (key === 'CLEAR') { label = 'Clear'; cls += ' wide'; }
+                            else if (key === 'DONE') { label = 'Done ✓'; cls += ' wide done'; }
+                            else if (key.length > 1) { cls += ' wide'; }
+                            else if (oskCaps) { label = key.toUpperCase(); }
+                            return `<button type="button" class="${cls}" data-osk-key="${escapeHtml(key)}">${escapeHtml(label)}</button>`;
+                        }).join('')}
+                    </div>
+                `).join('')}
+            </div>
+        `;
+
+        oskOverlayEl.querySelectorAll('[data-osk-key]').forEach(btn => {
+            btn.onclick = () => {
+                const k = btn.getAttribute('data-osk-key');
+                if (k === 'DONE') {
+                    closeOsk(true);
+                    return;
+                }
+                if (k === 'CAPS') {
+                    oskCaps = !oskCaps;
+                    renderOsk();
+                    const capsBtn = oskOverlayEl.querySelector('[data-osk-key="CAPS"]');
+                    if (capsBtn) setFocus(capsBtn);
+                    return;
+                }
+                if (k === 'BKSP') {
+                    activeOskInput.value = activeOskInput.value.slice(0, -1);
+                } else if (k === 'CLEAR') {
+                    activeOskInput.value = '';
+                } else if (k === 'SPACE') {
+                    activeOskInput.value += ' ';
+                } else if (k.length === 1) {
+                    activeOskInput.value += oskCaps ? k.toUpperCase() : k;
+                } else {
+                    activeOskInput.value += k;
+                }
+                activeOskInput.dispatchEvent(new Event('input', { bubbles: true }));
+                const mirror = oskOverlayEl.querySelector('#gp-osk-mirror');
+                if (mirror) {
+                    const v = activeOskInput.type === 'password' ? '•'.repeat(activeOskInput.value.length) : activeOskInput.value;
+                    mirror.innerHTML = escapeHtml(v) || `<span style="color:#666">${escapeHtml(activeOskInput.placeholder || '')}</span>`;
+                }
+            };
+        });
+    }
+
+    function closeOsk(commit = true) {
+        if (!oskOverlayEl || oskOverlayEl.style.display === 'none') return false;
+        oskOverlayEl.style.display = 'none';
+        const target = activeOskInput;
+        activeOskInput = null;
+        if (target && commit) {
+            target.dispatchEvent(new Event('change', { bubbles: true }));
+            target.dispatchEvent(new Event('blur', { bubbles: true }));
+            // Trigger Enter on single-line action inputs (like lists.html add item/list) if desired via button next to it
+            setFocus(target);
+        }
+        return true;
+    }
+
+    // =========================================================================
+    // 2D SPATIAL NAVIGATION ENGINE & FOCUS MANAGEMENT
+    // =========================================================================
+    let navActive = false;
+    let focusedEl = null;
+
+    function setNavActive(active) {
+        navActive = active;
+        if (document.body) {
+            document.body.classList.toggle('gp-nav-active', active);
+        }
+        if (!active && focusedEl) {
+            focusedEl.classList.remove('gp-focused');
+        }
+        updateHudVisibility();
+    }
+
+    function isVisible(el) {
+        if (!el || !el.isConnected) return false;
+        if (el.disabled) return false;
+        const style = window.getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity) === 0) return false;
+        // Walk ancestors to verify none is display:none or non-active .view
+        let cur = el.parentElement;
+        while (cur && cur !== document.body) {
+            const cs = window.getComputedStyle(cur);
+            if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+            cur = cur.parentElement;
+        }
+        const rect = el.getBoundingClientRect();
+        return rect.width > 4 && rect.height > 4;
+    }
+
+    function getActiveScopeRoot() {
+        // Priority 1: OSK or Select Picker overlays
+        if (oskOverlayEl && oskOverlayEl.style.display === 'flex') return oskOverlayEl;
+        if (selectOverlayEl && selectOverlayEl.style.display === 'flex') return selectOverlayEl;
+
+        // Priority 2: Custom remap, Wi-Fi connect, or settings confirmation modals
+        const wifiModal = document.getElementById('wifi-connect-modal');
+        if (wifiModal && window.getComputedStyle(wifiModal).display !== 'none') return wifiModal;
+
+        const remapModal = document.getElementById('gp-remap-modal');
+        if (remapModal && window.getComputedStyle(remapModal).display !== 'none') return remapModal;
+
+        const confirmModal = document.getElementById('confirm-modal');
+        if (confirmModal && window.getComputedStyle(confirmModal).display !== 'none') return confirmModal;
+
+        const addAppModal = document.getElementById('add-app-modal');
+        if (addAppModal && window.getComputedStyle(addAppModal).display !== 'none') return addAppModal;
+
+        const statsModal = document.getElementById('stats-modal');
+        if (statsModal && statsModal.classList.contains('active')) return statsModal;
+
+        // Priority 3: Fullscreen game view in stats.html
+        const fsView = document.getElementById('fs-view');
+        if (fsView && fsView.classList.contains('active')) return fsView;
+
+        // Priority 4: viewer.html flyout menu when expanded
+        const flyout = document.getElementById('flyoutMenu');
+        if (flyout && flyout.classList.contains('active')) return flyout;
+
+        return document.body;
+    }
+
+    const FOCUSABLE_SELECTOR = [
+        'a[href]',
+        'button:not([disabled])',
+        'input:not([disabled]):not([type="hidden"])',
+        'select:not([disabled])',
+        'textarea:not([disabled])',
+        '.app-wrapper',
+        '.game-card',
+        '.task-content',
+        '[data-gp-focusable="true"]',
+        '[tabindex]:not([tabindex="-1"])'
+    ].join(', ');
+
+    function getFocusableElements() {
+        const scope = getActiveScopeRoot();
+        if (!scope) return [];
+
+        // In viewer.html when flyout is closed, spatial DOM focus is inactive (viewer receives direct inputs)
+        if (isViewerPage() && scope === document.body) {
+            return [];
+        }
+
+        const candidates = Array.from(scope.querySelectorAll(FOCUSABLE_SELECTOR));
+        return candidates.filter(el => {
+            if (!isVisible(el)) return false;
+            // On index.html, only focus active banner slide buttons, not inactive opacity:0 banner slides
+            const slide = el.closest('.banner-slide');
+            if (slide && !slide.classList.contains('active')) return false;
+            // Inside non-edit mode on index.html, skip hidden delete/reorder buttons
+            if (el.classList.contains('NoFocus')) return false;
+            return true;
+        });
+    }
+
+    function setFocus(el, playSound = false) {
+        if (!el) return;
+        setNavActive(true);
+        if (focusedEl && focusedEl !== el) {
+            focusedEl.classList.remove('gp-focused');
+        }
+        focusedEl = el;
+        focusedEl.classList.add('gp-focused');
+
+        // Smooth scroll into view (handle horizontal carousels cleanly too)
+        const carousel = el.closest('.carousel-row');
+        if (carousel) {
+            const cRect = carousel.getBoundingClientRect();
+            const eRect = el.getBoundingClientRect();
+            if (eRect.left < cRect.left + 60 || eRect.right > cRect.right - 60) {
+                const targetScroll = carousel.scrollLeft + (eRect.left - cRect.left) - (cRect.width / 2) + (eRect.width / 2);
+                carousel.scrollTo({ left: Math.max(0, targetScroll), behavior: 'smooth' });
+            }
+        }
+        try {
+            el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+        } catch (e) {}
+
+        if (playSound) playUiTone('move');
+    }
+
+    function ensureValidFocus() {
+        const items = getFocusableElements();
+        if (items.length === 0) {
+            if (focusedEl) focusedEl.classList.remove('gp-focused');
+            focusedEl = null;
+            return null;
+        }
+        if (focusedEl && items.includes(focusedEl)) {
+            return focusedEl;
+        }
+        // Pick sensible initial focus (first card/active tab/primary button)
+        const preferred =
+            items.find(el => el.classList.contains('selected')) ||
+            items.find(el => el.classList.contains('app-wrapper')) ||
+            items.find(el => el.classList.contains('tab-btn') && el.classList.contains('active')) ||
+            items[0];
+        setFocus(preferred, false);
+        return preferred;
+    }
+
+    function moveFocus(dir) {
+        injectControllerUI();
+        const cur = ensureValidFocus();
+        if (!cur) return false;
+
+        // Special handling: Left / Right on focused <input type="range"> adjusts slider value!
+        if (cur.tagName === 'INPUT' && cur.type === 'range' && (dir === 'left' || dir === 'right')) {
+            const min = parseFloat(cur.min || '0');
+            const max = parseFloat(cur.max || '100');
+            const step = parseFloat(cur.step || String(Math.max(1, (max - min) / 20)));
+            const val = parseFloat(cur.value || '0');
+            const next = dir === 'right' ? Math.min(max, val + step) : Math.max(min, val - step);
+            if (next !== val) {
+                cur.value = String(next);
+                cur.dispatchEvent(new Event('input', { bubbles: true }));
+                cur.dispatchEvent(new Event('change', { bubbles: true }));
+                playUiTone('move');
+            }
+            return true;
+        }
+
+        const items = getFocusableElements();
+        if (items.length <= 1) return false;
+
+        const curRect = cur.getBoundingClientRect();
+        const cx = curRect.left + curRect.width / 2;
+        const cy = curRect.top + curRect.height / 2;
+        const curRow = cur.closest('.carousel-row, .tabs, .sidebar-lists, .gp-osk-row');
+
+        let best = null;
+        let bestScore = Infinity;
+
+        for (const cand of items) {
+            if (cand === cur) continue;
+            // Avoid focusing tiny inner delete/reorder buttons when moving between cards unless already inside card
+            if (!cur.contains(cand) && cand.closest('.app-wrapper') === cur && dir !== 'down') continue;
+
+            const r = cand.getBoundingClientRect();
+            const tx = r.left + r.width / 2;
+            const ty = r.top + r.height / 2;
+            const dx = tx - cx;
+            const dy = ty - cy;
+
+            let primary = 0;
+            let secondary = 0;
+
+            if (dir === 'right') {
+                if (dx <= 4) continue;
+                primary = dx;
+                secondary = Math.abs(dy);
+            } else if (dir === 'left') {
+                if (dx >= -4) continue;
+                primary = -dx;
+                secondary = Math.abs(dy);
+            } else if (dir === 'down') {
+                if (dy <= 4) continue;
+                primary = dy;
+                secondary = Math.abs(dx);
+            } else if (dir === 'up') {
+                if (dy >= -4) continue;
+                primary = -dy;
+                secondary = Math.abs(dx);
+            }
+
+            // Cone check: prefer items reasonably aligned, but allow wider cone when moving vertically between rows
+            const crossWeight = (dir === 'left' || dir === 'right') ? 3.2 : 1.35;
+            if ((dir === 'left' || dir === 'right') && secondary > Math.max(120, primary * 1.4)) {
+                continue;
+            }
+
+            let score = primary + secondary * crossWeight;
+
+            // Bonus for staying in the same horizontal carousel or vertical sidebar list along its axis
+            const candRow = cand.closest('.carousel-row, .tabs, .sidebar-lists, .gp-osk-row');
+            if (curRow && candRow === curRow) {
+                if ((dir === 'left' || dir === 'right') && curRow.matches('.carousel-row, .gp-osk-row')) {
+                    score *= 0.35;
+                } else if ((dir === 'up' || dir === 'down') && curRow.matches('.tabs, .sidebar-lists')) {
+                    score *= 0.45;
+                }
+            }
+
+            if (score < bestScore) {
+                bestScore = score;
+                best = cand;
+            }
+        }
+
+        // Fallback when moving Up from top category row on index.html -> jump to active banner button or header
+        if (!best && (dir === 'up' || dir === 'down')) {
+            for (const cand of items) {
+                if (cand === cur) continue;
+                const r = cand.getBoundingClientRect();
+                const ty = r.top + r.height / 2;
+                const dy = ty - cy;
+                if (dir === 'up' && dy < -10) {
+                    const dist = Math.hypot((r.left + r.width / 2) - cx, dy);
+                    if (dist < bestScore) { bestScore = dist; best = cand; }
+                } else if (dir === 'down' && dy > 10) {
+                    const dist = Math.hypot((r.left + r.width / 2) - cx, dy);
+                    if (dist < bestScore) { bestScore = dist; best = cand; }
+                }
+            }
+        }
+
+        if (best) {
+            setFocus(best, true);
+            return true;
+        }
+        return false;
+    }
+
+    // =========================================================================
+    // VIRTUAL CURSOR & ELECTRON <webview> INPUT FORWARDING
+    // =========================================================================
+    let cursorX = window.innerWidth / 2;
+    let cursorY = window.innerHeight / 2;
+    let cursorVisible = false;
+    let cursorHideTimer = null;
+
+    function showVirtualCursor() {
+        injectControllerUI();
+        cursorVisible = true;
+        cursorEl.style.display = 'flex';
+        cursorEl.style.transform = `translate3d(${cursorX}px, ${cursorY}px, 0)`;
+        resetCursorHideTimer();
+    }
+
+    function hideVirtualCursor() {
+        cursorVisible = false;
+        if (cursorEl) cursorEl.style.display = 'none';
+        if (cursorHideTimer) {
+            clearTimeout(cursorHideTimer);
+            cursorHideTimer = null;
+        }
+    }
+
+    function resetCursorHideTimer() {
+        if (cursorHideTimer) clearTimeout(cursorHideTimer);
+        if (settings.cursorMode !== 'toggle') {
+            cursorHideTimer = setTimeout(() => {
+                hideVirtualCursor();
+            }, 4500);
+        }
+    }
+
+    function moveVirtualCursor(dx, dy) {
+        cursorX = Math.max(2, Math.min(window.innerWidth - 2, cursorX + dx));
+        cursorY = Math.max(2, Math.min(window.innerHeight - 2, cursorY + dy));
+        if (!cursorVisible) showVirtualCursor();
+        cursorEl.style.left = `${cursorX}px`;
+        cursorEl.style.top = `${cursorY}px`;
+        cursorEl.style.transform = '';
+        resetCursorHideTimer();
+
+        if (isViewerPage()) {
+            const flyout = document.getElementById('flyoutMenu');
+            // Wake viewer flyout when cursor approaches left edge
+            if (cursorX < 48 && typeof window.resetHideTimer === 'function') {
+                window.resetHideTimer();
+            }
+            const viewer = document.getElementById('viewer-frame');
+            const overFlyout = flyout && !flyout.classList.contains('hidden') && isPointInElement(cursorX, cursorY, flyout);
+            if (!overFlyout && viewer && typeof viewer.sendInputEvent === 'function') {
+                const coords = toWebviewCoords(viewer, cursorX, cursorY);
+                try {
+                    viewer.sendInputEvent({ type: 'mouseMove', x: coords.x, y: coords.y });
+                } catch (e) {}
+            }
+        }
+    }
+
+    function isPointInElement(x, y, el) {
+        const r = el.getBoundingClientRect();
+        return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    }
+
+    function toWebviewCoords(viewer, clientX, clientY) {
+        const r = viewer.getBoundingClientRect();
+        return {
+            x: Math.round(clientX - r.left),
+            y: Math.round(clientY - r.top)
+        };
+    }
+
+    function clickAtVirtualCursor() {
+        if (!cursorVisible) return false;
+        resetCursorHideTimer();
+        if (cursorEl) {
+            cursorEl.classList.add('clicking');
+            setTimeout(() => cursorEl && cursorEl.classList.remove('clicking'), 120);
+        }
+
+        if (isViewerPage()) {
+            const flyout = document.getElementById('flyoutMenu');
+            const overFlyout = flyout && !flyout.classList.contains('hidden') && isPointInElement(cursorX, cursorY, flyout);
+            if (!overFlyout) {
+                const viewer = document.getElementById('viewer-frame');
+                if (viewer && typeof viewer.sendInputEvent === 'function') {
+                    const coords = toWebviewCoords(viewer, cursorX, cursorY);
+                    try {
+                        viewer.focus();
+                        viewer.sendInputEvent({ type: 'mouseDown', x: coords.x, y: coords.y, button: 'left', clickCount: 1 });
+                        setTimeout(() => {
+                            try {
+                                viewer.sendInputEvent({ type: 'mouseUp', x: coords.x, y: coords.y, button: 'left', clickCount: 1 });
+                            } catch (e) {}
+                        }, 45);
+                        playUiTone('confirm');
+                        triggerRumble(35, 0.25, 0.15);
+                        return true;
+                    } catch (e) {}
+                }
+            }
+        }
+
+        const hit = document.elementFromPoint(cursorX, cursorY);
+        if (hit) {
+            const actionable = hit.closest(FOCUSABLE_SELECTOR) || hit;
+            activateElement(actionable);
+            return true;
+        }
+        return false;
+    }
+
+    function sendWebviewKey(keyCode) {
+        const viewer = document.getElementById('viewer-frame');
+        if (!viewer || typeof viewer.sendInputEvent !== 'function') return false;
+        try {
+            viewer.focus();
+            viewer.sendInputEvent({ type: 'keyDown', keyCode });
+            setTimeout(() => {
+                try { viewer.sendInputEvent({ type: 'keyUp', keyCode }); } catch (e) {}
+            }, 35);
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function scrollPageOrWebview(deltaY) {
+        if (Math.abs(deltaY) < 0.5) return;
+        const speedMult = (settings.scrollSpeed || 100) / 100;
+        const dy = deltaY * speedMult;
+
+        if (isViewerPage()) {
+            const viewer = document.getElementById('viewer-frame');
+            if (viewer && typeof viewer.sendInputEvent === 'function') {
+                const coords = toWebviewCoords(viewer, cursorX, cursorY);
+                try {
+                    viewer.sendInputEvent({
+                        type: 'mouseWheel',
+                        x: coords.x,
+                        y: coords.y,
+                        deltaX: 0,
+                        deltaY: Math.round(-dy)
+                    });
+                    return;
+                } catch (e) {}
+            }
+        }
+
+        // Scroll active scrollable container or window
+        const target = (focusedEl && focusedEl.closest('.view.active, .modal-body, .gp-picker-list')) ||
+            document.querySelector('.view.active') ||
+            document.scrollingElement ||
+            document.documentElement;
+        if (target) {
+            target.scrollTop += dy;
+        } else {
+            window.scrollBy(0, dy);
+        }
+    }
+
+    // =========================================================================
+    // ACTION EXECUTION (CONFIRM, BACK, BUMPERS, SHORTCUTS)
+    // =========================================================================
+    function activateElement(el) {
+        if (!el) return;
+        playUiTone('confirm');
+        triggerRumble(45, 0.35, 0.2);
+
+        if (el.tagName === 'SELECT') {
+            openSelectPicker(el);
+            return;
+        }
+
+        if (el.tagName === 'INPUT') {
+            const t = (el.type || 'text').toLowerCase();
+            if (t === 'checkbox' || t === 'radio') {
+                el.click();
+                return;
+            }
+            if (t === 'range') {
+                // Range sliders adjust with Left/Right; subtle pulse
+                return;
+            }
+            if (t === 'color') {
+                el.click();
+                return;
+            }
+            openOsk(el);
+            return;
+        }
+
+        if (el.tagName === 'TEXTAREA') {
+            openOsk(el);
+            return;
+        }
+
+        el.click();
+    }
+
+    function handleConfirm() {
+        if (cursorVisible) {
+            if (clickAtVirtualCursor()) return;
+        }
+
+        if (isViewerPage() && getActiveScopeRoot() === document.body) {
+            sendWebviewKey('Return');
+            playUiTone('confirm');
+            return;
+        }
+
+        const cur = ensureValidFocus();
+        if (cur) activateElement(cur);
+    }
+
+    function handleBack() {
+        playUiTone('back');
+        triggerRumble(40, 0.2, 0.3);
+
+        // 1. Close OSK or Select Picker
+        if (closeOsk(false)) return;
+        if (closeSelectPicker()) return;
+
+        // 2. Close active modals
+        const wifiModal = document.getElementById('wifi-connect-modal');
+        if (wifiModal && window.getComputedStyle(wifiModal).display !== 'none') {
+            if (typeof window.closeWifiModal === 'function') window.closeWifiModal();
+            else wifiModal.style.display = 'none';
+            return;
+        }
+
+        const remapModal = document.getElementById('gp-remap-modal');
+        if (remapModal && window.getComputedStyle(remapModal).display !== 'none') {
+            remapModal.style.display = 'none';
+            return;
+        }
+
+        const confirmModal = document.getElementById('confirm-modal');
+        if (confirmModal && window.getComputedStyle(confirmModal).display !== 'none') {
+            if (typeof window.revertDisplayChanges === 'function') window.revertDisplayChanges();
+            else confirmModal.style.display = 'none';
+            return;
+        }
+
+        const addAppModal = document.getElementById('add-app-modal');
+        if (addAppModal && window.getComputedStyle(addAppModal).display !== 'none') {
+            if (typeof window.closeAddModal === 'function') window.closeAddModal();
+            else addAppModal.style.display = 'none';
+            return;
+        }
+
+        const statsModal = document.getElementById('stats-modal');
+        if (statsModal && statsModal.classList.contains('active')) {
+            statsModal.classList.remove('active');
+            return;
+        }
+
+        // 3. Page-specific back actions
+        const fsView = document.getElementById('fs-view');
+        if (fsView && fsView.classList.contains('active') && typeof window.closeFullscreen === 'function') {
+            window.closeFullscreen();
+            setTimeout(() => ensureValidFocus(), 60);
+            return;
+        }
+
+        if (document.body.classList.contains('edit-mode') && typeof window.toggleEditMode === 'function') {
+            window.toggleEditMode();
+            setTimeout(() => ensureValidFocus(), 60);
+            return;
+        }
+
+        if (isViewerPage()) {
+            const flyout = document.getElementById('flyoutMenu');
+            if (flyout && flyout.classList.contains('active')) {
+                flyout.classList.remove('active');
+                return;
+            }
+            const viewer = document.getElementById('viewer-frame');
+            try {
+                if (viewer && typeof viewer.canGoBack === 'function' && viewer.canGoBack()) {
+                    viewer.goBack();
+                    return;
+                }
+            } catch (e) {}
+            // Stay inside the sub-browser (send Escape for in-app SPA overlays/menus instead of exiting to Home)
+            sendWebviewKey('Escape');
+            return;
+        }
+
+        const pathName = window.location.pathname;
+        if (!pathName.endsWith('index.html') && pathName !== '/' && pathName !== '') {
+            window.location.href = 'index.html';
+        }
+    }
+
+    function handleBumper(direction) {
+        // Switch tabs on settings.html or stats.html
+        const tabs = Array.from(document.querySelectorAll('.sidebar .tab-btn'));
+        if (tabs.length > 1) {
+            const activeIdx = tabs.findIndex(t => t.classList.contains('active'));
+            const nextIdx = (activeIdx + direction + tabs.length) % tabs.length;
+            tabs[nextIdx].click();
+            setFocus(tabs[nextIdx], true);
+            return;
+        }
+
+        // On lists.html: cycle lists
+        const listBtns = Array.from(document.querySelectorAll('.sidebar .list-btn'));
+        if (listBtns.length > 0) {
+            const activeIdx = listBtns.findIndex(t => t.classList.contains('active'));
+            const nextIdx = activeIdx < 0 ? 0 : (activeIdx + direction + listBtns.length) % listBtns.length;
+            listBtns[nextIdx].click();
+            setFocus(listBtns[nextIdx], true);
+            return;
+        }
+
+        // On index.html: in Edit Mode move focused app card left/right; otherwise cycle hero banner slide!
+        if (document.body.classList.contains('edit-mode') && focusedEl && focusedEl.classList.contains('app-wrapper')) {
+            const reorderBtns = focusedEl.querySelectorAll('.reorder-btn');
+            const targetBtn = direction < 0 ? reorderBtns[0] : reorderBtns[1];
+            if (targetBtn && !targetBtn.disabled) {
+                targetBtn.click();
+                playUiTone('confirm');
+                return;
+            }
+        }
+
+        const slides = Array.from(document.querySelectorAll('.banner-slide'));
+        if (slides.length > 1) {
+            const curIdx = slides.findIndex(s => s.classList.contains('active'));
+            if (curIdx >= 0) {
+                slides[curIdx].classList.remove('active');
+                const nextIdx = (curIdx + direction + slides.length) % slides.length;
+                slides[nextIdx].classList.add('active');
+                playUiTone('move');
+                return;
+            }
+        }
+
+        if (isViewerPage()) {
+            scrollPageOrWebview(direction * 320);
+        }
+    }
+
+    function handleActionX() {
+        // Context / Secondary Action
+        if (typeof window.toggleEditMode === 'function') {
+            window.toggleEditMode();
+            playUiTone('confirm');
+            setTimeout(() => ensureValidFocus(), 60);
+            return;
+        }
+        if (isViewerPage()) {
+            sendWebviewKey('Space');
+            return;
+        }
+        // In settings.html Controllers tab -> trigger Bluetooth scan if visible
+        const btScanBtn = document.getElementById('bt-scan-btn');
+        if (btScanBtn && isVisible(btScanBtn)) {
+            btScanBtn.click();
+        }
+    }
+
+    function handleActionY() {
+        const fsView = document.getElementById('fs-view');
+        if (fsView && fsView.classList.contains('active') && typeof window.openStatsModal === 'function') {
+            window.openStatsModal();
+            setTimeout(() => ensureValidFocus(), 60);
+            return;
+        }
+        const pathName = window.location.pathname;
+        if (pathName.endsWith('index.html') || pathName === '/' || pathName === '') {
+            window.location.href = 'settings.html#controllers';
+        }
+    }
+
+    function handleStartOrGuide(isGuide) {
+        if (isViewerPage()) {
+            const flyout = document.getElementById('flyoutMenu');
+            if (flyout) {
+                if (typeof window.resetHideTimer === 'function') window.resetHideTimer();
+                flyout.classList.toggle('active');
+                if (flyout.classList.contains('active')) {
+                    hideVirtualCursor();
+                    setTimeout(() => ensureValidFocus(), 80);
+                }
+                playUiTone('confirm');
+                return;
+            }
+        }
+        if (isGuide) {
+            if (!window.location.pathname.endsWith('index.html')) {
+                window.location.href = 'index.html';
+            }
+            return;
+        }
+        if (!window.location.pathname.endsWith('settings.html')) {
+            window.location.href = 'settings.html#controllers';
+        }
+    }
+
+    // =========================================================================
+    // MAIN 60FPS POLLING LOOP (BUTTONS, REPEAT, DEADZONES, CURSOR, REMAPPING)
+    // =========================================================================
+    let prevActions = {};
+    let dirRepeatState = { dir: null, nextFireTime: 0 };
+    let guideHoldStart = 0;
+    let guideHoldTriggered = false;
+    let remapCaptureCallback = null;
+    let prevRawButtonsForRemap = [];
+
+    function applyDeadzone(val, dzPercent) {
+        const dz = Math.max(0.02, Math.min(0.6, (dzPercent || 15) / 100));
+        if (Math.abs(val) < dz) return 0;
+        const sign = Math.sign(val);
+        return sign * ((Math.abs(val) - dz) / (1 - dz));
+    }
+
+    function isButtonPressed(pad, idx) {
+        if (!pad || !pad.buttons || idx === undefined || idx === null || idx < 0) return false;
+        const b = pad.buttons[idx];
+        if (!b) return false;
+        return typeof b === 'object' ? (b.pressed || b.value > 0.55) : b > 0.55;
+    }
+
+    function getButtonValue(pad, idx) {
+        if (!pad || !pad.buttons || idx === undefined || idx === null || idx < 0) return 0;
+        const b = pad.buttons[idx];
+        if (!b) return 0;
+        return typeof b === 'object' ? (b.value !== undefined ? b.value : (b.pressed ? 1 : 0)) : Number(b);
+    }
+
+    function pollLoop(timestamp) {
+        requestAnimationFrame(pollLoop);
+
+        const pads = getAllActiveGamepads();
+        emitEvent('frame', { pads, timestamp });
+
+        if (pads.length === 0) return;
+
+        // Button Remapping Capture Mode (used by Settings UI)
+        if (remapCaptureCallback) {
+            const p0 = pads[0];
+            if (p0 && p0.buttons) {
+                for (let i = 0; i < p0.buttons.length; i++) {
+                    const pressed = isButtonPressed(p0, i);
+                    if (pressed && !prevRawButtonsForRemap[i]) {
+                        const cb = remapCaptureCallback;
+                        remapCaptureCallback = null;
+                        playUiTone('confirm');
+                        triggerRumble(50, 0.4, 0.4);
+                        cb(i);
+                        prevActions = { __cooldown: timestamp + 250 };
+                        break;
+                    }
+                    prevRawButtonsForRemap[i] = pressed;
+                }
+            }
+            return;
+        }
+
+        if (!settings.enabled) return;
+        if (prevActions.__cooldown && timestamp < prevActions.__cooldown) return;
+
+        const map = settings.buttonMap || DEFAULT_BUTTON_MAP;
+        const swap = isConfirmSwapped();
+        const confirmIdx = swap ? map.back : map.confirm;
+        const backIdx = swap ? map.confirm : map.back;
+
+        // Aggregate across all connected controllers so any connected controller can drive the TV UI!
+        const curActions = {
+            confirm: false,
+            back: false,
+            actionX: false,
+            actionY: false,
+            lb: false,
+            rb: false,
+            select: false,
+            start: false,
+            l3: false,
+            r3: false,
+            guide: false,
+            dpadUp: false,
+            dpadDown: false,
+            dpadLeft: false,
+            dpadRight: false
+        };
+
+        let lx = 0, ly = 0, rx = 0, ry = 0, ltVal = 0, rtVal = 0;
+
+        for (const pad of pads) {
+            if (isButtonPressed(pad, confirmIdx)) curActions.confirm = true;
+            if (isButtonPressed(pad, backIdx)) curActions.back = true;
+            if (isButtonPressed(pad, map.actionX)) curActions.actionX = true;
+            if (isButtonPressed(pad, map.actionY)) curActions.actionY = true;
+            if (isButtonPressed(pad, map.lb)) curActions.lb = true;
+            if (isButtonPressed(pad, map.rb)) curActions.rb = true;
+            if (isButtonPressed(pad, map.select)) curActions.select = true;
+            if (isButtonPressed(pad, map.start)) curActions.start = true;
+            if (isButtonPressed(pad, map.l3)) curActions.l3 = true;
+            if (isButtonPressed(pad, map.r3)) curActions.r3 = true;
+            if (isButtonPressed(pad, map.guide)) curActions.guide = true;
+            if (isButtonPressed(pad, map.dpadUp)) curActions.dpadUp = true;
+            if (isButtonPressed(pad, map.dpadDown)) curActions.dpadDown = true;
+            if (isButtonPressed(pad, map.dpadLeft)) curActions.dpadLeft = true;
+            if (isButtonPressed(pad, map.dpadRight)) curActions.dpadRight = true;
+
+            ltVal = Math.max(ltVal, getButtonValue(pad, map.lt));
+            rtVal = Math.max(rtVal, getButtonValue(pad, map.rt));
+
+            if (pad.axes && pad.axes.length >= 2) {
+                const ax0 = applyDeadzone(pad.axes[0] || 0, settings.leftDeadzone);
+                const ax1 = applyDeadzone(pad.axes[1] || 0, settings.leftDeadzone);
+                if (Math.abs(ax0) > Math.abs(lx)) lx = ax0;
+                if (Math.abs(ax1) > Math.abs(ly)) ly = ax1;
+            }
+            if (pad.axes && pad.axes.length >= 4) {
+                const ax2 = applyDeadzone(pad.axes[2] || 0, settings.rightDeadzone);
+                const ax3 = applyDeadzone(pad.axes[3] || 0, settings.rightDeadzone);
+                if (Math.abs(ax2) > Math.abs(rx)) rx = ax2;
+                if (Math.abs(ax3) > Math.abs(ry)) ry = ax3;
+            }
+        }
+
+        const anyPressed = Object.values(curActions).some(Boolean) || Math.abs(lx) > 0.1 || Math.abs(ly) > 0.1 || Math.abs(rx) > 0.1 || Math.abs(ry) > 0.1;
+        if (anyPressed && !navActive) {
+            injectControllerUI();
+            setNavActive(true);
+            ensureValidFocus();
+        }
+
+        // Virtual Cursor movement via Right Stick
+        const allowCursorHere = settings.cursorMode === 'auto' ||
+            (settings.cursorMode === 'viewer_only' && isViewerPage()) ||
+            (settings.cursorMode === 'toggle' && cursorVisible);
+
+        if (settings.cursorMode !== 'off' && curActions.r3 && !prevActions.r3) {
+            if (cursorVisible) hideVirtualCursor();
+            else showVirtualCursor();
+        }
+
+        if (allowCursorHere && (Math.abs(rx) > 0.01 || Math.abs(ry) > 0.01)) {
+            const speedScale = (settings.cursorSpeed || 100) / 100;
+            // Smooth precision at small deflection + fast traversal at full deflection
+            const stepX = Math.sign(rx) * Math.pow(Math.abs(rx), 1.55) * 14 * speedScale;
+            const stepY = Math.sign(ry) * Math.pow(Math.abs(ry), 1.55) * 14 * speedScale;
+            moveVirtualCursor(stepX, stepY);
+        }
+
+        // Smooth analog scrolling via L2 / R2 triggers
+        if (rtVal > 0.15 || ltVal > 0.15) {
+            scrollPageOrWebview((rtVal - ltVal) * 16);
+        }
+
+        // Directional navigation (D-Pad + Left Stick) with repeat
+        let activeDir = null;
+        if (curActions.dpadUp || ly < -0.48) activeDir = 'up';
+        else if (curActions.dpadDown || ly > 0.48) activeDir = 'down';
+        else if (curActions.dpadLeft || lx < -0.48) activeDir = 'left';
+        else if (curActions.dpadRight || lx > 0.48) activeDir = 'right';
+
+        if (activeDir) {
+            if (cursorVisible && settings.cursorMode !== 'toggle' && !isViewerPage()) {
+                hideVirtualCursor();
+            }
+            if (dirRepeatState.dir !== activeDir) {
+                dirRepeatState.dir = activeDir;
+                dirRepeatState.nextFireTime = timestamp + 340;
+                dispatchDirection(activeDir);
+            } else if (timestamp >= dirRepeatState.nextFireTime) {
+                dirRepeatState.nextFireTime = timestamp + 125;
+                dispatchDirection(activeDir);
+            }
+        } else {
+            dirRepeatState.dir = null;
+        }
+
+        // Edge-triggered button actions
+        if (curActions.confirm && !prevActions.confirm) handleConfirm();
+        if (curActions.back && !prevActions.back) handleBack();
+        if (curActions.actionX && !prevActions.actionX) handleActionX();
+        if (curActions.actionY && !prevActions.actionY) handleActionY();
+        if (curActions.lb && !prevActions.lb) handleBumper(-1);
+        if (curActions.rb && !prevActions.rb) handleBumper(1);
+
+        // Select + Start chord acts as universal Home shortcut for controllers without a Guide button
+        if (curActions.select && curActions.start && (!prevActions.select || !prevActions.start)) {
+            window.location.href = 'index.html';
+        } else if (curActions.start && !prevActions.start) {
+            handleStartOrGuide(false);
+        }
+
+        // Guide button: tap toggles menu/home, hold 800ms forces Home from anywhere
+        if (curActions.guide) {
+            if (!prevActions.guide) {
+                guideHoldStart = timestamp;
+                guideHoldTriggered = false;
+            } else if (!guideHoldTriggered && timestamp - guideHoldStart > 800) {
+                guideHoldTriggered = true;
+                triggerRumble(90, 0.6, 0.6);
+                window.location.href = 'index.html';
+            }
+        } else if (prevActions.guide && !guideHoldTriggered) {
+            handleStartOrGuide(true);
+        }
+
+        prevActions = curActions;
+    }
+
+    function dispatchDirection(dir) {
+        if (isViewerPage() && getActiveScopeRoot() === document.body) {
+            const keyMap = { up: 'Up', down: 'Down', left: 'Left', right: 'Right' };
+            sendWebviewKey(keyMap[dir]);
+            return;
+        }
+        moveFocus(dir);
+    }
+
+    // =========================================================================
+    // CONNECTION LIFECYCLE EVENTS
+    // =========================================================================
+    window.addEventListener('gamepadconnected', (e) => {
+        scanSystemControllers(true);
+        syncLinuxJoydevFallback();
+        const info = enrichGamepadInfo(e.gamepad, 0);
+        injectControllerUI();
+        setNavActive(true);
+        ensureValidFocus();
+        showToast(info.name, `Connected via ${info.connectionType} • Player ${info.slot}`);
+        triggerRumble(70, 0.4, 0.4, e.gamepad.index);
+        emitEvent('controllers-changed', getConnectedControllers());
+    });
+
+    window.addEventListener('gamepaddisconnected', (e) => {
+        scanSystemControllers(true);
+        const cleanName = (e.gamepad.id || 'Controller').replace(/\s*\(.*\)/, '').trim();
+        showToast(cleanName, 'Controller Disconnected');
+        emitEvent('controllers-changed', getConnectedControllers());
+    });
+
+    function init() {
+        injectControllerUI();
+        scanSystemControllers(true);
+        syncLinuxJoydevFallback();
+
+        // Periodically check OS USB/Bluetooth input ports for newly plugged/paired Linux devices
+        setInterval(() => {
+            scanSystemControllers(true);
+            syncLinuxJoydevFallback();
+        }, 4000);
+
+        if (getAllActiveGamepads().length > 0) {
+            setNavActive(true);
+            setTimeout(() => ensureValidFocus(), 150);
+        }
+
+        requestAnimationFrame(pollLoop);
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
+
+    // Public API for Settings UI and Page Hooks
+    window.ControllerManager = {
+        getSettings: () => Object.assign({}, settings, { buttonMap: Object.assign({}, settings.buttonMap) }),
+        updateSettings: saveSettings,
+        resetButtonMap() {
+            saveSettings({ buttonMap: Object.assign({}, DEFAULT_BUTTON_MAP) });
+        },
+        getDefaultButtonMap: () => Object.assign({}, DEFAULT_BUTTON_MAP),
+        getConnectedControllers,
+        scanSystemControllers: () => scanSystemControllers(true),
+        getRawGamepads: getAllActiveGamepads,
+        getGlyphs: getActiveGlyphs,
+        triggerRumble,
+        bluetooth: bluetoothManager,
+        on: onEvent,
+        focusFirst: ensureValidFocus,
+        setFocus,
+        captureNextButton(cb) {
+            const pads = getAllActiveGamepads();
+            prevRawButtonsForRemap = (pads[0] && pads[0].buttons) ? pads[0].buttons.map((_, i) => isButtonPressed(pads[0], i)) : [];
+            remapCaptureCallback = cb;
+        },
+        cancelButtonCapture() {
+            remapCaptureCallback = null;
+        },
+        showToast
+    };
+})();

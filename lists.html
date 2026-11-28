@@ -4,6 +4,20 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Rowe Network Lists</title>
+    <script>
+        (function() {
+            const savedScale = localStorage.getItem('system_display_scale');
+            if (savedScale) {
+                const factor = parseFloat(savedScale) / 100;
+                try {
+                    const { webFrame } = require('electron');
+                    webFrame.setZoomFactor(factor);
+                } catch(e) {
+                    document.documentElement.style.zoom = factor;
+                }
+            }
+        })();
+    </script>
     <style>
         :root {
             --bg-color: #000000;
@@ -617,5 +631,6 @@
             } catch (err) {}
         }
     </script>
+    <script src="controller.js"></script>
 </body>
 </html>

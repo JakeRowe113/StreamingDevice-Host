@@ -155,6 +155,19 @@
             stroke: var(--accent-color);
         }
 
+        .nav-btn.nav-disabled {
+            opacity: 0.32;
+            cursor: default;
+        }
+
+        .nav-btn.nav-disabled:hover {
+            background-color: transparent;
+        }
+
+        .nav-btn.nav-disabled:hover svg {
+            stroke: var(--text-color);
+        }
+
         .trigger-btn svg {
             transition: transform 0.4s ease;
         }
@@ -211,7 +224,7 @@
             </a>
 
             <!-- Back -->
-            <button onclick="event.stopPropagation(); window.history.back()" class="nav-btn" title="Go Back">
+            <button id="viewer-back-btn" onclick="event.stopPropagation(); viewerGoBack()" class="nav-btn nav-disabled" title="Go Back">
                 <svg viewBox="0 0 24 24">
                     <line x1="19" y1="12" x2="5" y2="12"></line>
                     <polyline points="12 19 5 12 12 5"></polyline>
@@ -219,7 +232,7 @@
             </button>
 
             <!-- Forward -->
-            <button onclick="event.stopPropagation(); window.history.forward()" class="nav-btn" title="Go Forward">
+            <button id="viewer-forward-btn" onclick="event.stopPropagation(); viewerGoForward()" class="nav-btn nav-disabled" title="Go Forward">
                 <svg viewBox="0 0 24 24">
                     <line x1="5" y1="12" x2="19" y2="12"></line>
                     <polyline points="12 5 19 12 12 19"></polyline>
@@ -251,7 +264,44 @@
             viewer.src = targetUrl;
         }
 
+        const backBtn = document.getElementById('viewer-back-btn');
+        const forwardBtn = document.getElementById('viewer-forward-btn');
+
+        function updateNavButtons() {
+            try {
+                const canBack = typeof viewer.canGoBack === 'function' && viewer.canGoBack();
+                const canFwd = typeof viewer.canGoForward === 'function' && viewer.canGoForward();
+                if (backBtn) backBtn.classList.toggle('nav-disabled', !canBack);
+                if (forwardBtn) forwardBtn.classList.toggle('nav-disabled', !canFwd);
+            } catch (e) {}
+        }
+
+        function viewerGoBack() {
+            resetHideTimer();
+            try {
+                if (typeof viewer.canGoBack === 'function' && viewer.canGoBack()) {
+                    viewer.goBack();
+                }
+            } catch (e) {}
+            setTimeout(updateNavButtons, 100);
+        }
+
+        function viewerGoForward() {
+            resetHideTimer();
+            try {
+                if (typeof viewer.canGoForward === 'function' && viewer.canGoForward()) {
+                    viewer.goForward();
+                }
+            } catch (e) {}
+            setTimeout(updateNavButtons, 100);
+        }
+
+        ['dom-ready', 'did-navigate', 'did-navigate-in-page', 'did-stop-loading'].forEach(evt => {
+            viewer.addEventListener(evt, updateNavButtons);
+        });
+
         function refreshFrame() {
+            resetHideTimer();
             viewer.reload();
         }
 
@@ -329,5 +379,6 @@
             resetHideTimer(); // Resume auto-hide after dropping
         }
     </script>
+    <script src="controller.js"></script>
 </body>
 </html>

@@ -1077,12 +1077,35 @@
 
     <!-- SCRIPT LOGIC -->
     <script>
-        const CONFIG = {
-            tmdbApiKey: '',
-            jellyfinUrl: '', 
-            jellyfinUserId: '',
-            jellyfinApiKey: ''
-        };
+        function loadApiConfig() {
+            const defaults = {
+                tmdbApiKey: '',
+                jellyfinUrl: '',
+                jellyfinUserId: '',
+                jellyfinApiKey: ''
+            };
+            try {
+                const raw = localStorage.getItem('streaming_api_config_v1');
+                if (!raw) return defaults;
+                const parsed = JSON.parse(raw);
+                return {
+                    tmdbApiKey: (parsed.tmdbApiKey || '').trim(),
+                    jellyfinUrl: (parsed.jellyfinUrl || '').trim().replace(/\/+$/, ''),
+                    jellyfinUserId: (parsed.jellyfinUserId || '').trim(),
+                    jellyfinApiKey: (parsed.jellyfinApiKey || '').trim()
+                };
+            } catch (e) {
+                return defaults;
+            }
+        }
+
+        let CONFIG = loadApiConfig();
+
+        window.addEventListener('storage', (e) => {
+            if (e.key === 'streaming_api_config_v1') {
+                CONFIG = loadApiConfig();
+            }
+        });
 
         const bannerRoot = document.getElementById('banner-root');
         const loader = document.getElementById('banner-loader');
@@ -1271,6 +1294,10 @@
                     rightBtn.addEventListener('click', () => row.scrollBy({ left: 420, behavior: 'smooth' }));
                 }
             });
+
+            if (window.ControllerManager && document.body.classList.contains('gp-nav-active')) {
+                window.ControllerManager.focusFirst();
+            }
         }
 
         function moveApp(catKey, index, delta) {
@@ -1281,6 +1308,11 @@
             arr.splice(targetIndex, 0, item);
             saveApps();
             renderAppRows();
+            if (window.ControllerManager && document.body.classList.contains('gp-nav-active')) {
+                const sec = document.getElementById(`section-${catKey}`);
+                const cards = sec ? sec.querySelectorAll('.app-wrapper') : [];
+                if (cards[targetIndex]) window.ControllerManager.setFocus(cards[targetIndex]);
+            }
         }
 
         function removeApp(catKey, index) {
@@ -1550,7 +1582,7 @@
 
         async function fetchJellyfin() {
             try {
-                if(!CONFIG.jellyfinApiKey || CONFIG.jellyfinApiKey.includes('YOUR_JELLYFIN')) throw new Error("Jellyfin not configured");
+                if(!CONFIG.jellyfinUrl || !CONFIG.jellyfinUserId || !CONFIG.jellyfinApiKey || CONFIG.jellyfinApiKey.includes('YOUR_JELLYFIN')) throw new Error("Jellyfin not configured");
                 
                 const url = `${CONFIG.jellyfinUrl}/Users/${CONFIG.jellyfinUserId}/Items?Recursive=true&IncludeItemTypes=Movie,Series&SortBy=DateCreated&SortOrder=Descending&Limit=50&api_key=${CONFIG.jellyfinApiKey}&Fields=Overview`;
                 const res = await fetch(url);
@@ -1750,5 +1782,6 @@
             initBanners();
         });
     </script>
+    <script src="controller.js"></script>
 </body>
 </html>

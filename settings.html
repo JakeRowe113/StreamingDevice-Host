@@ -98,6 +98,8 @@
             flex-direction: column;
             gap: 8px;
             padding: 0 16px;
+            overflow-y: auto;
+            flex: 1;
         }
 
         .tab-btn {
@@ -380,6 +382,331 @@
             text-align: center;
             box-shadow: 0 20px 50px rgba(0, 0, 0, 0.9);
         }
+
+        /* Controller & Bluetooth Settings Styles */
+        .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 54px;
+            height: 30px;
+            flex-shrink: 0;
+        }
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .toggle-slider {
+            position: absolute;
+            cursor: pointer;
+            inset: 0;
+            background-color: #2a2a2e;
+            border: 1px solid #444;
+            transition: 0.2s;
+            border-radius: 30px;
+        }
+        .toggle-slider:before {
+            position: absolute;
+            content: "";
+            height: 22px;
+            width: 22px;
+            left: 3px;
+            bottom: 3px;
+            background-color: #aaa;
+            transition: 0.2s;
+            border-radius: 50%;
+        }
+        .toggle-switch input:checked + .toggle-slider {
+            background-color: rgba(255, 215, 0, 0.22);
+            border-color: var(--accent-color);
+        }
+        .toggle-switch input:checked + .toggle-slider:before {
+            transform: translateX(24px);
+            background-color: var(--accent-color);
+            box-shadow: 0 0 8px rgba(255, 215, 0, 0.6);
+        }
+
+        .device-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .device-item {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid #2b2b30;
+            border-radius: 12px;
+            padding: 16px 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+        .device-meta {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+        .device-icon-box {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            background: rgba(255, 215, 0, 0.12);
+            border: 1px solid rgba(255, 215, 0, 0.28);
+            color: var(--accent-color);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .device-title {
+            font-size: 1.08rem;
+            font-weight: 600;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .device-sub {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+        .pill-tag {
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 3px 9px;
+            border-radius: 999px;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            background: rgba(255, 255, 255, 0.08);
+            color: #ccc;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+        }
+        .pill-tag.usb { background: rgba(0, 168, 225, 0.15); color: #38bdf8; border-color: rgba(56, 189, 248, 0.35); }
+        .pill-tag.bt { background: rgba(99, 102, 241, 0.18); color: #818cf8; border-color: rgba(129, 140, 248, 0.4); }
+        .pill-tag.dongle { background: rgba(168, 85, 247, 0.18); color: #c084fc; border-color: rgba(192, 132, 252, 0.4); }
+        .pill-tag.connected { background: rgba(46, 213, 115, 0.15); color: var(--success-color); border-color: rgba(46, 213, 115, 0.35); }
+        .pill-tag.battery { background: rgba(255, 215, 0, 0.14); color: var(--accent-color); border-color: rgba(255, 215, 0, 0.35); }
+
+        .btn-mini {
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid #3a3a42;
+            color: #eee;
+            padding: 8px 14px;
+            border-radius: 10px;
+            font-size: 0.88rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .btn-mini:hover {
+            border-color: var(--accent-color);
+            color: var(--accent-color);
+            background: rgba(255, 215, 0, 0.12);
+        }
+        .btn-mini.primary {
+            background: rgba(255, 215, 0, 0.16);
+            border-color: rgba(255, 215, 0, 0.4);
+            color: var(--accent-color);
+        }
+        .btn-mini.danger {
+            background: rgba(255, 71, 87, 0.14);
+            border-color: rgba(255, 71, 87, 0.35);
+            color: var(--danger-color);
+        }
+
+        /* Live Controller Input Tester */
+        .tester-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1.4fr;
+            gap: 20px;
+            align-items: center;
+            margin-top: 8px;
+        }
+        @media (max-width: 960px) {
+            .tester-grid { grid-template-columns: 1fr; }
+        }
+        .stick-visualizer-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+        }
+        .stick-radar {
+            width: 116px;
+            height: 116px;
+            border-radius: 50%;
+            background: #0a0a0d;
+            border: 2px solid #333;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .stick-deadzone-ring {
+            border-radius: 50%;
+            border: 1px dashed rgba(255, 71, 87, 0.55);
+            background: rgba(255, 71, 87, 0.06);
+            position: absolute;
+            pointer-events: none;
+        }
+        .stick-dot {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: var(--accent-color);
+            box-shadow: 0 0 10px rgba(255, 215, 0, 0.8);
+            position: absolute;
+            transform: translate(0px, 0px);
+        }
+        .tester-buttons-wrap {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .tester-btn-chip {
+            padding: 6px 11px;
+            border-radius: 8px;
+            background: #0d0d11;
+            border: 1px solid #2c2c34;
+            color: #777;
+            font-size: 0.82rem;
+            font-weight: 700;
+            transition: all 0.06s ease;
+        }
+        .tester-btn-chip.pressed {
+            background: var(--accent-color);
+            color: #000;
+            border-color: var(--accent-color);
+            box-shadow: 0 0 12px rgba(255, 215, 0, 0.6);
+            transform: scale(1.06);
+        }
+
+        #gp-remap-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.84);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            z-index: 99998;
+            align-items: center;
+            justify-content: center;
+        }
+        .remap-box {
+            background: #18181c;
+            border: 1px solid rgba(255, 215, 0, 0.4);
+            border-radius: 20px;
+            padding: 28px 32px;
+            width: 90%;
+            max-width: 560px;
+            max-height: 82vh;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.92);
+        }
+        .remap-list {
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding-right: 4px;
+        }
+        .remap-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 14px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid #2b2b32;
+            border-radius: 10px;
+        }
+
+        /* API & Services Settings Styles */
+        .api-field-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding: 8px 0;
+        }
+        .api-field-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+        }
+        .api-input-row {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        .api-input {
+            flex: 1;
+            background-color: var(--bg-color);
+            border: 1px solid #333;
+            color: var(--text-color);
+            padding: 12px 16px;
+            border-radius: 10px;
+            font-size: 1rem;
+            outline: none;
+            transition: border-color 0.2s ease;
+            font-family: inherit;
+            min-width: 0;
+        }
+        .api-input:focus {
+            border-color: var(--accent-color);
+        }
+        .status-badge.muted {
+            background-color: rgba(255, 255, 255, 0.08);
+            color: #aaa;
+        }
+        .status-badge.error {
+            background-color: rgba(255, 71, 87, 0.15);
+            color: var(--danger-color);
+        }
+        .status-badge.warn {
+            background-color: rgba(255, 215, 0, 0.15);
+            color: var(--accent-color);
+        }
+
+        /* Wi-Fi Signal Bars & Modal */
+        .wifi-bars {
+            display: inline-flex;
+            align-items: flex-end;
+            gap: 3px;
+            height: 18px;
+            width: 22px;
+        }
+        .wifi-bars span {
+            width: 4px;
+            background: #3a3a44;
+            border-radius: 2px;
+        }
+        .wifi-bars span:nth-child(1) { height: 25%; }
+        .wifi-bars span:nth-child(2) { height: 50%; }
+        .wifi-bars span:nth-child(3) { height: 75%; }
+        .wifi-bars span:nth-child(4) { height: 100%; }
+        .wifi-bars span.lit {
+            background: var(--accent-color);
+        }
+        .wifi-bars.connected span.lit {
+            background: var(--success-color);
+        }
+
+        #wifi-connect-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.84);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            z-index: 99998;
+            align-items: center;
+            justify-content: center;
+        }
     </style>
 </head>
 <body>
@@ -421,6 +748,14 @@
                 <svg class="tab-icon" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
                 Display & Screen
             </button>
+            <button class="tab-btn" data-target="controllers">
+                <svg class="tab-icon" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="5"></rect><path d="M6 12h4"></path><path d="M8 10v4"></path><line x1="15" y1="11" x2="15.01" y2="11"></line><line x1="18" y1="13" x2="18.01" y2="13"></line></svg>
+                Controllers
+            </button>
+            <button class="tab-btn" data-target="api">
+                <svg class="tab-icon" viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path></svg>
+                API &amp; Services
+            </button>
             <!-- NEW ABOUT TAB BUTTON -->
             <button class="tab-btn" data-target="about">
                 <svg class="tab-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
@@ -433,19 +768,19 @@
         
         <!-- SYSTEM TAB -->
         <div id="system" class="view active">
-            <h2>System Details</h2>
+            <h2>System &amp; Software Updates</h2>
             <div class="settings-card">
                 <div class="setting-row">
                     <span class="setting-label">Operating System</span>
-                    <span class="setting-value" id="sys-os">Ubuntu Linux</span>
+                    <span class="setting-value" id="sys-os">Loading...</span>
                 </div>
                 <div class="setting-row">
                     <span class="setting-label">Kernel Version</span>
                     <span class="setting-value" id="sys-kernel">Loading...</span>
                 </div>
                 <div class="setting-row">
-                    <span class="setting-label">Display Manager</span>
-                    <span class="setting-value">LightDM Kiosk</span>
+                    <span class="setting-label">Display Session</span>
+                    <span class="setting-value" id="sys-dm">LightDM Kiosk</span>
                 </div>
                 <div class="setting-row">
                     <span class="setting-label">Client Runtime</span>
@@ -456,16 +791,129 @@
                     <span class="setting-value" id="sys-uptime">Loading...</span>
                 </div>
             </div>
+
+            <!-- GITHUB SELF-UPDATER CARD -->
+            <div class="settings-card">
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">GitHub Device Software Update</span>
+                        <span class="setting-sub" id="sys-update-sub">Pulls updates from JakeRowe113/StreamingDevice-Host</span>
+                    </div>
+                    <span class="status-badge muted" id="sys-update-badge">Idle</span>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label" style="font-size: 1.05rem;">Installed Build</span>
+                        <span class="setting-sub" id="gh-local-commit-sub">Reading local git commit...</span>
+                    </div>
+                    <span class="setting-value" id="gh-local-version" style="font-size: 1rem; color: var(--accent-color);">Loading...</span>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label" style="font-size: 1.05rem;">Update Channel (Branch)</span>
+                        <span class="setting-sub">Select which GitHub branch this device tracks</span>
+                    </div>
+                    <select id="gh-branch-select" class="custom-select" aria-label="GitHub Update Branch" onchange="onGithubConfigChange()">
+                        <option value="main">main (Stable Release)</option>
+                        <option value="development">development (Preview)</option>
+                    </select>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label" style="font-size: 1.05rem;">Auto-Update on Device Boot</span>
+                        <span class="setting-sub">Automatically fast-forward from GitHub when the kiosk launches</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="gh-auto-boot-toggle" onchange="onGithubConfigChange()">
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+
+                <div id="gh-changelog-box" style="display: none; background: #0c0c10; border: 1px solid #2d2d36; border-radius: 12px; padding: 14px 16px; font-size: 0.9rem; color: #ddd; line-height: 1.6;"></div>
+
+                <div style="display: flex; gap: 12px; flex-wrap: wrap; padding-top: 4px;">
+                    <button class="btn-mini primary" id="btn-check-updates" onclick="checkForSystemUpdates()">Check for GitHub Updates</button>
+                    <button class="btn-mini primary" id="btn-install-update" onclick="installGithubUpdate()" style="background: var(--accent-color); color: #000; font-weight: 800;">Pull Latest &amp; Restart App</button>
+                </div>
+            </div>
+
+            <!-- PRIVATE REPO AUTHENTICATION SETUP CARD -->
+            <div class="settings-card">
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Private GitHub Repository Access</span>
+                        <span class="setting-sub">Configure read-only credentials for private repo JakeRowe113/StreamingDevice-Host</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <span class="status-badge muted" id="gh-auth-badge">Not Tested</span>
+                        <button class="btn-mini" id="btn-test-gh-auth" onclick="testGithubRepoAuth()">Test Access</button>
+                    </div>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label" style="font-size: 1.05rem;">Authentication Method</span>
+                        <span class="setting-sub">SSH Deploy Key is recommended (scoped strictly to this single repo, never expires)</span>
+                    </div>
+                    <select id="gh-auth-method" class="custom-select" aria-label="GitHub Authentication Method" onchange="onGithubAuthMethodChanged()">
+                        <option value="ssh">SSH Deploy Key (Recommended)</option>
+                        <option value="pat">Personal Access Token (HTTPS)</option>
+                        <option value="system">System Git Credentials</option>
+                    </select>
+                </div>
+
+                <div class="api-field-group">
+                    <label class="setting-sub" for="gh-repo-url" style="color: #ccc; font-weight: 600;">GitHub Repository URL</label>
+                    <div class="api-input-row">
+                        <input type="url" id="gh-repo-url" class="api-input" value="https://github.com/JakeRowe113/StreamingDevice-Host.git" onchange="onGithubConfigChange()">
+                    </div>
+                </div>
+
+                <!-- SSH DEPLOY KEY PANEL -->
+                <div id="gh-ssh-panel" style="display: flex; flex-direction: column; gap: 10px; padding-top: 4px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                        <span class="setting-sub" style="color: #ccc; font-weight: 600;">Device SSH Public Key (Add as Read-Only Deploy Key in GitHub)</span>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                            <button type="button" class="btn-mini primary" onclick="generateDeviceSshKey(false)">Generate Deploy Key</button>
+                            <button type="button" class="btn-mini" onclick="copyDeviceSshKey()">Copy Public Key</button>
+                            <a href="viewer.html?url=https%3A%2F%2Fgithub.com%2FJakeRowe113%2FStreamingDevice-Host%2Fsettings%2Fkeys" class="btn-mini" style="text-decoration: none;">Open GitHub Deploy Keys</a>
+                        </div>
+                    </div>
+                    <div id="gh-ssh-pubkey-box" style="background: #0b0b0e; border: 1px solid #2e2e36; border-radius: 10px; padding: 12px 14px; font-family: monospace; font-size: 0.85rem; color: #bbb; word-break: break-all; user-select: text; -webkit-user-select: text;">
+                        Click &ldquo;Generate Deploy Key&rdquo; to create an ed25519 key for this device.
+                    </div>
+                    <span class="setting-sub">
+                        On GitHub: Go to <b>Repo &rarr; Settings &rarr; Deploy keys &rarr; Add deploy key</b>, paste the key above, and leave &ldquo;Allow write access&rdquo; unchecked.
+                    </span>
+                </div>
+
+                <!-- GITHUB PERSONAL ACCESS TOKEN PANEL -->
+                <div id="gh-pat-panel" style="display: none; flex-direction: column; gap: 10px; padding-top: 4px;">
+                    <label class="setting-sub" for="gh-pat-input" style="color: #ccc; font-weight: 600;">Fine-Grained Personal Access Token (Stored in ~/.config/streaming-device/updater.json, chmod 600)</label>
+                    <div class="api-input-row">
+                        <input type="password" id="gh-pat-input" class="api-input" placeholder="github_pat_... (Repository Contents: Read-only)" autocomplete="off">
+                        <button type="button" class="btn-mini" onclick="toggleSecretVisibility('gh-pat-input', this)">Show</button>
+                        <button type="button" class="btn-mini primary" onclick="saveGithubPat()">Save Token</button>
+                    </div>
+                    <span class="setting-sub">
+                        On GitHub: Go to <b>Settings &rarr; Developer settings &rarr; Personal access tokens &rarr; Fine-grained tokens</b>, scope to <b>StreamingDevice-Host</b>, and grant <b>Contents: Read-only</b>.
+                    </span>
+                </div>
+            </div>
+
             <div class="controls">
-                <button class="btn btn-primary" onclick="alert('Checking for OTA system updates...')">Check for Updates</button>
-                <button class="btn btn-danger" onclick="alert('Reboot command initiated...')">Reboot Device</button>
-                <button class="btn btn-danger" onclick="alert('Shut down sequence started...')">Shut Down</button>
+                <button class="btn" onclick="location.reload()">Reload UI</button>
+                <button class="btn btn-danger" onclick="rebootDevice()">Reboot Device</button>
+                <button class="btn btn-danger" onclick="shutdownDevice()">Shut Down</button>
             </div>
         </div>
 
         <!-- HARDWARE & CPU TAB -->
         <div id="hardware" class="view">
-            <h2>Hardware & CPU Performance</h2>
+            <h2>Hardware &amp; CPU Performance</h2>
             <div class="settings-card">
                 <div class="setting-row">
                     <div>
@@ -476,8 +924,8 @@
                 </div>
                 <div class="setting-row">
                     <div>
-                        <span class="setting-label">CPU Load Average</span>
-                        <span class="setting-sub">1m / 5m / 15m intervals</span>
+                        <span class="setting-label">CPU Utilization &amp; Load Average</span>
+                        <span class="setting-sub" id="cpu-load-sub">1m / 5m / 15m intervals</span>
                     </div>
                     <span class="setting-value" id="cpu-load">--%</span>
                 </div>
@@ -486,6 +934,17 @@
                 </div>
             </div>
             <div class="settings-card">
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Graphics Processor (GPU)</span>
+                        <span class="setting-sub" id="gpu-sub">Detected display / rendering hardware</span>
+                    </div>
+                    <span class="setting-value" id="sys-gpu" style="font-size: 1rem; text-align: right; max-width: 60%;">Detecting...</span>
+                </div>
+                <div class="setting-row">
+                    <span class="setting-label">CPU Thermal Sensor</span>
+                    <span class="setting-value" id="sys-temp">Reading...</span>
+                </div>
                 <div class="setting-row">
                     <span class="setting-label">Device Architecture</span>
                     <span class="setting-value" id="sys-arch">Loading...</span>
@@ -496,44 +955,77 @@
                 </div>
             </div>
             <div class="controls">
-                <button class="btn btn-primary" onclick="loadHardwareInfo()">Refresh Hardware Stats</button>
+                <button class="btn btn-primary" onclick="loadHardwareInfo(true)">Refresh Hardware Stats</button>
             </div>
         </div>
 
         <!-- NETWORK TAB -->
         <div id="network" class="view">
-            <h2>Network & Connectivity</h2>
+            <h2>Network &amp; Wi-Fi Connectivity</h2>
+
+            <!-- CARD 1: ACTIVE NETWORK SUMMARY -->
             <div class="settings-card">
                 <div class="setting-row">
-                    <span class="setting-label">Connection Status</span>
-                    <span class="status-badge" id="net-status">Online</span>
+                    <div>
+                        <span class="setting-label">Internet &amp; Link Status</span>
+                        <span class="setting-sub" id="net-active-conn">Checking active network link...</span>
+                    </div>
+                    <span class="status-badge" id="net-status">Checking...</span>
                 </div>
                 <div class="setting-row">
                     <span class="setting-label">Assigned Local IP</span>
                     <span class="setting-value" id="net-ip">Scanning...</span>
                 </div>
                 <div class="setting-row">
+                    <span class="setting-label">Default Gateway</span>
+                    <span class="setting-value" id="net-gateway">--</span>
+                </div>
+                <div class="setting-row">
                     <span class="setting-label">Device Hostname</span>
                     <span class="setting-value" id="net-hostname">Loading...</span>
                 </div>
                 <div class="setting-row">
-                    <span class="setting-label">Network Interface Name</span>
+                    <span class="setting-label">Active Interface &amp; MAC</span>
                     <span class="setting-value" id="net-interface">Loading...</span>
                 </div>
             </div>
-            <div class="controls">
-                <button class="btn btn-primary" onclick="loadNetworkInfo()">Scan Interfaces</button>
+
+            <!-- CARD 2: WI-FI NETWORK SCANNER & CONNECTION MANAGER -->
+            <div class="settings-card">
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Wi-Fi Wireless Radio</span>
+                        <span class="setting-sub" id="wifi-adapter-sub">Checking NetworkManager wireless interface...</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 14px;">
+                        <span class="status-badge muted" id="wifi-status-badge">Checking</span>
+                        <label class="toggle-switch" title="Toggle Wi-Fi Radio">
+                            <input type="checkbox" id="wifi-power-toggle" onchange="onWifiPowerToggle(this.checked)">
+                            <span class="toggle-slider"></span>
+                        </label>
+                    </div>
+                </div>
+
+                <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center; padding-top: 4px;">
+                    <button class="btn-mini primary" id="wifi-scan-btn" onclick="scanWifiNetworks(true)">Scan Wi-Fi Networks</button>
+                    <button class="btn-mini" onclick="openHiddenWifiModal()">Join Hidden Network</button>
+                    <button class="btn-mini" onclick="loadNetworkInfo()">Refresh IP Stats</button>
+                </div>
+
+                <div id="wifi-networks-list" class="device-list" style="margin-top: 8px;">
+                    <div style="color: var(--text-muted); padding: 8px 0;">Scanning wireless networks...</div>
+                </div>
             </div>
         </div>
 
         <!-- STORAGE & RAM TAB -->
         <div id="storage" class="view">
-            <h2>Storage & Memory Utilization</h2>
+            <h2>Storage &amp; Memory Utilization</h2>
             <div class="settings-card">
                 <div class="setting-row">
                     <div>
                         <span class="setting-label">System Memory (RAM)</span>
-                        <span class="setting-sub" id="ram-sub">Active allocation</span>
+                        <span class="setting-sub" id="ram-sub">Available / Total physical memory</span>
                     </div>
                     <span class="setting-value" id="ram-val">-- GB / -- GB</span>
                 </div>
@@ -545,30 +1037,41 @@
                 <div class="setting-row">
                     <div>
                         <span class="setting-label">Root Partition Storage</span>
-                        <span class="setting-sub">Filesystem mount (/)</span>
+                        <span class="setting-sub" id="disk-sub">Filesystem mount (/)</span>
                     </div>
                     <span class="setting-value" id="disk-val">Loading...</span>
                 </div>
                 <div class="progress-container">
                     <div class="progress-bar" id="disk-bar" style="width: 0%;"></div>
                 </div>
+                <div class="setting-row" style="margin-top: 6px;">
+                    <div>
+                        <span class="setting-label">Streaming Webview &amp; App Cache</span>
+                        <span class="setting-sub">Temporary cached media, shaders, and web assets (preserves logins)</span>
+                    </div>
+                    <span class="setting-value" id="cache-size-val">Ready</span>
+                </div>
             </div>
             <div class="controls">
-                <button class="btn btn-danger" onclick="alert('Temporary application cache and log files cleared.')">Clear App Cache</button>
+                <button class="btn btn-primary" onclick="loadStorageInfo()">Refresh Storage</button>
+                <button class="btn btn-danger" onclick="clearApplicationCache()">Clear App Cache</button>
             </div>
         </div>
 
         <!-- AUDIO TAB -->
         <div id="audio" class="view">
-            <h2>Audio & Sound</h2>
+            <h2>Audio &amp; Sound</h2>
             
             <div class="settings-card">
                 <div class="setting-row">
                     <div>
                         <span class="setting-label">Master Volume</span>
-                        <span class="setting-sub">Adjust global system output level</span>
+                        <span class="setting-sub" id="audio-backend-sub">Adjust global system output level</span>
                     </div>
-                    <span class="setting-value" id="vol-val">--%</span>
+                    <div style="display: flex; align-items: center; gap: 14px;">
+                        <button class="btn-mini" id="audio-mute-btn" onclick="toggleAudioMute()">Mute</button>
+                        <span class="setting-value" id="vol-val">--%</span>
+                    </div>
                 </div>
                 <div style="padding: 12px 0;">
                     <input type="range" id="volume-slider" min="0" max="100" value="50" oninput="updateVolume(this.value)">
@@ -579,18 +1082,19 @@
                 <div class="setting-row">
                     <div>
                         <span class="setting-label">Output Source</span>
-                        <span class="setting-sub">Select active audio hardware</span>
+                        <span class="setting-sub" id="audio-sink-sub">Select active audio output hardware</span>
                     </div>
-                    <select id="audio-source" class="custom-select" onchange="setAudioSource(this.value)">
-                        <option value="default">Default System Audio</option>
-                        <option value="hdmi">HDMI / DisplayPort</option>
-                        <option value="analog">Analog Stereo (3.5mm)</option>
-                    </select>
+                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                        <select id="audio-source" class="custom-select" aria-label="Audio Output Source" onchange="setAudioSource(this.value)">
+                            <option value="default">Detecting Audio Outputs...</option>
+                        </select>
+                        <button class="btn-mini" onclick="refreshAudioDevices()">Refresh</button>
+                    </div>
                 </div>
             </div>
 
             <div class="controls">
-                <button class="btn btn-primary" onclick="testAudio()">Play Test Sound</button>
+                <button class="btn btn-primary" id="btn-test-audio" onclick="testAudio()">Play Test Sound</button>
             </div>
         </div>
         
@@ -712,6 +1216,366 @@
             </div>
         </div>
         
+        <!-- CONTROLLERS & BLUETOOTH TAB -->
+        <div id="controllers" class="view">
+            <h2>Controllers &amp; Bluetooth</h2>
+
+            <!-- CARD 1: CONNECTED CONTROLLERS (USB, BLUETOOTH, 2.4GHZ WIRELESS) -->
+            <div class="settings-card">
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Connected Controllers</span>
+                        <span class="setting-sub">Active USB wired, 2.4GHz wireless receivers, and Bluetooth gamepads</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                        <span class="status-badge" id="ctrl-connected-badge">0 Active</span>
+                        <button class="btn-mini" onclick="refreshControllerLists()">Refresh Ports</button>
+                    </div>
+                </div>
+                <div id="connected-controllers-list" class="device-list">
+                    <div style="color: var(--text-muted); padding: 12px 0;">Scanning USB &amp; Bluetooth input interfaces...</div>
+                </div>
+            </div>
+
+            <!-- CARD 2: BLUETOOTH PAIRING & DEVICE MANAGER -->
+            <div class="settings-card">
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Bluetooth Wireless Adapter</span>
+                        <span class="setting-sub" id="bt-adapter-sub">Checking system Bluetooth radio...</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 14px;">
+                        <span class="status-badge" id="bt-status-badge">Checking</span>
+                        <label class="toggle-switch" title="Toggle Bluetooth Radio">
+                            <input type="checkbox" id="bt-power-toggle" onchange="onBtPowerToggle(this.checked)">
+                            <span class="toggle-slider"></span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Filter Bluetooth Discovery</span>
+                        <span class="setting-sub">Only list gamepads &amp; controllers during Bluetooth scans (hide phones/TVs)</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="bt-filter-controllers" onchange="onBtFilterChange(this.checked)">
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+
+                <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center; padding-top: 4px;">
+                    <button class="btn-mini primary" id="bt-scan-btn" onclick="toggleBluetoothScan()">Scan for Bluetooth Controllers</button>
+                    <button class="btn-mini" onclick="refreshBluetoothDevices()">Refresh Paired List</button>
+                    <span style="font-size: 0.82rem; color: var(--text-muted);">
+                        Pairing Mode: Xbox (Hold Pair 3s) &bull; PlayStation (Share + PS 3s) &bull; Switch (Sync 3s)
+                    </span>
+                </div>
+
+                <div id="bt-devices-list" class="device-list" style="margin-top: 8px;">
+                    <div style="color: var(--text-muted); padding: 8px 0;">Loading Bluetooth devices...</div>
+                </div>
+            </div>
+
+            <!-- CARD 3: NAVIGATION, BUTTON LAYOUT & HAPTICS -->
+            <div class="settings-card">
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Enable Controller Navigation</span>
+                        <span class="setting-sub">Control menus, apps, and streaming webviews with D-Pad &amp; analog sticks</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="ctrl-enabled-toggle" checked onchange="saveCtrlSetting('enabled', this.checked)">
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Button Prompt Icons</span>
+                        <span class="setting-sub">Controller button glyph style shown in the on-screen HUD</span>
+                    </div>
+                    <select id="ctrl-profile-select" class="custom-select" aria-label="Button Prompt Icons" onchange="saveCtrlSetting('profile', this.value)">
+                        <option value="auto">Auto-Detect (Xbox / PlayStation / Switch)</option>
+                        <option value="xbox">Xbox (A / B / X / Y)</option>
+                        <option value="playstation">PlayStation (&#10005; / &#9675; / &#9633; / &#9651;)</option>
+                        <option value="switch">Nintendo Switch (A / B / X / Y)</option>
+                        <option value="generic">Generic Gamepad</option>
+                    </select>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Confirm / Back Button Layout</span>
+                        <span class="setting-sub">Choose standard bottom-button confirm or swapped Nintendo layout</span>
+                    </div>
+                    <select id="ctrl-confirm-select" class="custom-select" aria-label="Confirm Button Layout" onchange="saveCtrlSetting('confirmLayout', this.value)">
+                        <option value="auto">Auto (Standard; Nintendo Layout on Switch)</option>
+                        <option value="standard">Standard (Bottom = Select, Right = Back)</option>
+                        <option value="nintendo">Nintendo Style (Right = Select, Bottom = Back)</option>
+                    </select>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">On-Screen Button Hints HUD</span>
+                        <span class="setting-sub">Show floating controller button legend bar when a controller is active</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="ctrl-hud-toggle" checked onchange="saveCtrlSetting('showHud', this.checked)">
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Controller UI Sound Effects</span>
+                        <span class="setting-sub">Play subtle navigation and selection feedback tones</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="ctrl-sounds-toggle" checked onchange="saveCtrlSetting('uiSounds', this.checked)">
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Vibration &amp; Haptic Rumble</span>
+                        <span class="setting-sub">Haptic rumble feedback on supported USB &amp; Bluetooth controllers</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                        <button class="btn-mini" onclick="testControllerRumble()">Test Rumble</button>
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="ctrl-vibration-toggle" checked onchange="saveCtrlSetting('vibration', this.checked)">
+                            <span class="toggle-slider"></span>
+                        </label>
+                    </div>
+                </div>
+
+                <div>
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span class="setting-sub">Vibration Intensity</span>
+                        <span class="setting-value" id="ctrl-vib-val" style="font-size: 1rem;">70%</span>
+                    </div>
+                    <input type="range" id="ctrl-vib-slider" min="10" max="100" step="5" value="70" oninput="onCtrlSlider('vibrationIntensity', this.value, 'ctrl-vib-val', '%')">
+                </div>
+            </div>
+
+            <!-- CARD 4: ANALOG STICKS, DEADZONES & VIRTUAL POINTER -->
+            <div class="settings-card">
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Right-Stick Virtual Cursor</span>
+                        <span class="setting-sub">Air-mouse pointer for streaming web apps (Netflix, Hulu, browsers)</span>
+                    </div>
+                    <select id="ctrl-cursor-mode" class="custom-select" aria-label="Virtual Cursor Mode" onchange="saveCtrlSetting('cursorMode', this.value)">
+                        <option value="auto">Auto (Wake on Right Stick Anywhere)</option>
+                        <option value="viewer_only">Streaming Viewer Apps Only</option>
+                        <option value="toggle">Toggle Mode (Press R3 Stick Click)</option>
+                        <option value="off">Disabled</option>
+                    </select>
+                </div>
+
+                <div class="setting-row" style="flex-direction: column; align-items: stretch; gap: 6px;">
+                    <div style="display: flex; justify-content: space-between;">
+                        <span class="setting-label" style="font-size: 1.05rem;">Virtual Cursor Speed</span>
+                        <span class="setting-value" id="ctrl-cursor-speed-val" style="font-size: 1rem;">100%</span>
+                    </div>
+                    <input type="range" id="ctrl-cursor-speed" min="30" max="250" step="10" value="100" oninput="onCtrlSlider('cursorSpeed', this.value, 'ctrl-cursor-speed-val', '%')">
+                </div>
+
+                <div class="setting-row" style="flex-direction: column; align-items: stretch; gap: 6px;">
+                    <div style="display: flex; justify-content: space-between;">
+                        <span class="setting-label" style="font-size: 1.05rem;">Trigger Scroll Speed (L2 / R2)</span>
+                        <span class="setting-value" id="ctrl-scroll-speed-val" style="font-size: 1rem;">100%</span>
+                    </div>
+                    <input type="range" id="ctrl-scroll-speed" min="30" max="250" step="10" value="100" oninput="onCtrlSlider('scrollSpeed', this.value, 'ctrl-scroll-speed-val', '%')">
+                </div>
+
+                <div class="setting-row" style="flex-direction: column; align-items: stretch; gap: 6px;">
+                    <div style="display: flex; justify-content: space-between;">
+                        <div>
+                            <span class="setting-label" style="font-size: 1.05rem;">Left Stick Deadzone</span>
+                            <span class="setting-sub">Increase if menus scroll on their own (stick drift compensation)</span>
+                        </div>
+                        <span class="setting-value" id="ctrl-ldz-val" style="font-size: 1rem;">18%</span>
+                    </div>
+                    <input type="range" id="ctrl-ldz-slider" min="5" max="45" step="1" value="18" oninput="onCtrlSlider('leftDeadzone', this.value, 'ctrl-ldz-val', '%'); updateDeadzoneRings();">
+                </div>
+
+                <div class="setting-row" style="flex-direction: column; align-items: stretch; gap: 6px;">
+                    <div style="display: flex; justify-content: space-between;">
+                        <div>
+                            <span class="setting-label" style="font-size: 1.05rem;">Right Stick Deadzone</span>
+                            <span class="setting-sub">Prevents unintended virtual cursor wake or drift</span>
+                        </div>
+                        <span class="setting-value" id="ctrl-rdz-val" style="font-size: 1rem;">15%</span>
+                    </div>
+                    <input type="range" id="ctrl-rdz-slider" min="5" max="45" step="1" value="15" oninput="onCtrlSlider('rightDeadzone', this.value, 'ctrl-rdz-val', '%'); updateDeadzoneRings();">
+                </div>
+            </div>
+
+            <!-- CARD 5: LIVE CONTROLLER DIAGNOSTICS & REMAPPING -->
+            <div class="settings-card">
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Live Controller Input Diagnostics</span>
+                        <span class="setting-sub" id="tester-active-name">Move sticks or press buttons on any connected controller to test</span>
+                    </div>
+                </div>
+
+                <div class="tester-grid">
+                    <div class="stick-visualizer-wrap">
+                        <div class="stick-radar">
+                            <div class="stick-deadzone-ring" id="tester-ldz-ring"></div>
+                            <div class="stick-dot" id="tester-lstick-dot"></div>
+                        </div>
+                        <span class="setting-sub" id="tester-lstick-coords">L-Stick: 0.00, 0.00</span>
+                    </div>
+
+                    <div class="stick-visualizer-wrap">
+                        <div class="stick-radar">
+                            <div class="stick-deadzone-ring" id="tester-rdz-ring"></div>
+                            <div class="stick-dot" id="tester-rstick-dot"></div>
+                        </div>
+                        <span class="setting-sub" id="tester-rstick-coords">R-Stick: 0.00, 0.00</span>
+                    </div>
+
+                    <div style="display: flex; flex-direction: column; gap: 14px;">
+                        <div>
+                            <div style="display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--text-muted);">
+                                <span>L2 Trigger</span>
+                                <span id="tester-lt-val">0%</span>
+                            </div>
+                            <div class="progress-container" style="height: 8px; margin-top: 6px;">
+                                <div class="progress-bar" id="tester-lt-bar" style="width: 0%; transition: none;"></div>
+                            </div>
+                        </div>
+                        <div>
+                            <div style="display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--text-muted);">
+                                <span>R2 Trigger</span>
+                                <span id="tester-rt-val">0%</span>
+                            </div>
+                            <div class="progress-container" style="height: 8px; margin-top: 6px;">
+                                <div class="progress-bar" id="tester-rt-bar" style="width: 0%; transition: none;"></div>
+                            </div>
+                        </div>
+                        <div class="tester-buttons-wrap" id="tester-buttons-container"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="controls">
+                <button class="btn btn-primary" onclick="openRemapModal()">Remap Controller Buttons</button>
+                <button class="btn" onclick="resetAllControllerDefaults()">Reset Controller Defaults</button>
+            </div>
+        </div>
+
+        <!-- API & SERVICES CONFIGURATION TAB -->
+        <div id="api" class="view">
+            <h2>API &amp; Services Configuration</h2>
+
+            <!-- CARD 1: TMDB API -->
+            <div class="settings-card">
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">TMDB (The Movie Database)</span>
+                        <span class="setting-sub">Powers &ldquo;In Theaters&rdquo; and &ldquo;Trending Now&rdquo; hero banners on the Home screen</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <span class="status-badge muted" id="tmdb-status-badge">Not Configured</span>
+                        <button class="btn-mini" onclick="testTmdbConnection()">Test Key</button>
+                    </div>
+                </div>
+
+                <div class="api-field-group">
+                    <div class="api-field-header">
+                        <label class="setting-sub" for="api-tmdb-key" style="color: #ccc; font-weight: 600;">TMDB v3 API Key</label>
+                    </div>
+                    <div class="api-input-row">
+                        <input type="password" id="api-tmdb-key" class="api-input" placeholder="Enter TMDB API Key (e.g. a1b2c3d4e5f6...)" autocomplete="off">
+                        <button type="button" class="btn-mini" onclick="toggleSecretVisibility('api-tmdb-key', this)">Show</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CARD 2: JELLYFIN MEDIA SERVER -->
+            <div class="settings-card">
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Jellyfin Media Server</span>
+                        <span class="setting-sub">Powers &ldquo;From Your Library&rdquo; personal media slides on the Home screen</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <span class="status-badge muted" id="jellyfin-status-badge">Not Configured</span>
+                        <button class="btn-mini" onclick="testJellyfinConnection()">Test Server</button>
+                    </div>
+                </div>
+
+                <div class="api-field-group">
+                    <label class="setting-sub" for="api-jellyfin-url" style="color: #ccc; font-weight: 600;">Jellyfin Server URL</label>
+                    <div class="api-input-row">
+                        <input type="url" id="api-jellyfin-url" class="api-input" placeholder="https://library.rowenetwork.com" autocomplete="off">
+                    </div>
+                </div>
+
+                <div class="api-field-group">
+                    <label class="setting-sub" for="api-jellyfin-key" style="color: #ccc; font-weight: 600;">Jellyfin API Key</label>
+                    <div class="api-input-row">
+                        <input type="password" id="api-jellyfin-key" class="api-input" placeholder="Enter Jellyfin API Key" autocomplete="off">
+                        <button type="button" class="btn-mini" onclick="toggleSecretVisibility('api-jellyfin-key', this)">Show</button>
+                    </div>
+                </div>
+
+                <div class="api-field-group">
+                    <div class="api-field-header">
+                        <label class="setting-sub" for="api-jellyfin-userid" style="color: #ccc; font-weight: 600;">Jellyfin User ID</label>
+                        <button type="button" class="btn-mini primary" onclick="fetchJellyfinUsers()">Fetch Users from Server</button>
+                    </div>
+                    <div class="api-input-row">
+                        <input type="text" id="api-jellyfin-userid" class="api-input" placeholder="32-character Jellyfin User GUID (or click Fetch Users)" autocomplete="off">
+                        <select id="api-jellyfin-user-picker" class="custom-select" aria-label="Select Jellyfin User" style="display: none;" onchange="if(this.value) document.getElementById('api-jellyfin-userid').value = this.value;">
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CARD 3: ROWE NETWORK LISTS API -->
+            <div class="settings-card">
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Rowe Network Lists API</span>
+                        <span class="setting-sub">Shared API credentials for Rowe Network Lists</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <span class="status-badge muted" id="rowe-status-badge">Not Configured</span>
+                        <button class="btn-mini" onclick="testRoweListsApi()">Test API</button>
+                    </div>
+                </div>
+
+                <div class="api-field-group">
+                    <label class="setting-sub" for="api-rowe-url" style="color: #ccc; font-weight: 600;">API Base URL</label>
+                    <div class="api-input-row">
+                        <input type="url" id="api-rowe-url" class="api-input" placeholder="https://api.rowenetwork.com" autocomplete="off">
+                    </div>
+                </div>
+
+                <div class="api-field-group">
+                    <label class="setting-sub" for="api-rowe-key" style="color: #ccc; font-weight: 600;">API Key (x-api-key)</label>
+                    <div class="api-input-row">
+                        <input type="password" id="api-rowe-key" class="api-input" placeholder="Enter your x-api-key" autocomplete="off">
+                        <button type="button" class="btn-mini" onclick="toggleSecretVisibility('api-rowe-key', this)">Show</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="controls">
+                <button class="btn btn-primary" onclick="saveApiConfigSettings()">Save API Settings</button>
+                <button class="btn" onclick="testAllApiConnections()">Test All Connections</button>
+                <button class="btn btn-danger" onclick="clearApiConfigSettings()">Clear API Keys</button>
+            </div>
+        </div>
+
         <!-- NEW ABOUT TAB -->
         <div id="about" class="view">
             <h2>About</h2>
@@ -727,27 +1591,89 @@
 
     </main>
 
+    <script src="controller.js"></script>
     <script>
         // Tab switching logic
         const tabBtns = document.querySelectorAll('.tab-btn');
         const views = document.querySelectorAll('.view');
 
+        function activateSettingsTab(targetId) {
+            const btn = document.querySelector(`.tab-btn[data-target="${targetId}"]`);
+            const view = document.getElementById(targetId);
+            if (!btn || !view) return;
+            tabBtns.forEach(b => b.classList.remove('active'));
+            views.forEach(v => v.classList.remove('active'));
+            btn.classList.add('active');
+            view.classList.add('active');
+            if (targetId === 'network') {
+                loadNetworkInfo();
+                refreshWifiAll(false);
+            } else if (targetId === 'audio') {
+                initAudio();
+            } else if (targetId === 'storage') {
+                loadStorageInfo();
+            } else if (targetId === 'display') {
+                detectDisplays();
+            } else if (targetId === 'controllers') {
+                refreshControllerLists();
+                refreshBluetoothAll();
+            }
+        }
+
         tabBtns.forEach(btn => {
             btn.addEventListener('click', () => {
-                tabBtns.forEach(b => b.classList.remove('active'));
-                views.forEach(v => v.classList.remove('active'));
-                
-                btn.classList.add('active');
-                document.getElementById(btn.dataset.target).classList.add('active');
+                activateSettingsTab(btn.dataset.target);
             });
         });
 
-        // Node.js Direct Integrations
+        // Node.js & Electron Direct Integrations
         const os = require('os');
-        const { execSync } = require('child_process');
+        const fs = require('fs');
+        const path = require('path');
+        const { execSync, exec, execFile } = require('child_process');
+        const updater = require(path.join(__dirname, 'updater.js'));
+        let ipcRenderer = null;
+        let webFrameRef = null;
+        try {
+            const electron = require('electron');
+            ipcRenderer = electron.ipcRenderer;
+            webFrameRef = electron.webFrame;
+        } catch (e) {}
+
+        function runFileAsync(bin, args = [], timeout = 12000) {
+            return new Promise(resolve => {
+                execFile(bin, args, { timeout }, (error, stdout, stderr) => {
+                    resolve({
+                        ok: !error,
+                        stdout: (stdout || '').toString(),
+                        stderr: (stderr || '').toString(),
+                        error
+                    });
+                });
+            });
+        }
+
+        function runShellAsync(cmd, timeout = 10000) {
+            return new Promise(resolve => {
+                exec(cmd, { timeout }, (error, stdout, stderr) => {
+                    resolve({
+                        ok: !error,
+                        stdout: (stdout || '').toString(),
+                        stderr: (stderr || '').toString(),
+                        error
+                    });
+                });
+            });
+        }
+
+        function notifySettingToast(title, message) {
+            if (window.ControllerManager && typeof window.ControllerManager.showToast === 'function') {
+                window.ControllerManager.showToast(title, message);
+            }
+        }
 
         function formatBytes(bytes, decimals = 2) {
-            if (bytes === 0) return '0 Bytes';
+            if (!bytes || bytes <= 0) return '0 Bytes';
             const k = 1024;
             const dm = decimals < 0 ? 0 : decimals;
             const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
@@ -755,132 +1681,1171 @@
             return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
         }
 
-        // 1. System Info
+        // ==========================================
+        // 1. SYSTEM DETAILS, UPDATES & POWER ACTIONS
+        // ==========================================
+        let cachedOsPrettyName = null;
+        let cachedDisplaySession = null;
+
+        function detectOsPrettyName() {
+            if (cachedOsPrettyName) return cachedOsPrettyName;
+            try {
+                if (fs.existsSync('/etc/os-release')) {
+                    const raw = fs.readFileSync('/etc/os-release', 'utf8');
+                    const m = raw.match(/^PRETTY_NAME="?([^"\n]+)"?/m);
+                    if (m && m[1]) {
+                        cachedOsPrettyName = m[1].trim();
+                        return cachedOsPrettyName;
+                    }
+                }
+            } catch (e) {}
+            cachedOsPrettyName = `${os.type()} ${os.release()}`;
+            return cachedOsPrettyName;
+        }
+
+        function detectDisplaySession() {
+            if (cachedDisplaySession) return cachedDisplaySession;
+            const sessionType = (process.env.XDG_SESSION_TYPE || (process.env.WAYLAND_DISPLAY ? 'wayland' : (process.env.DISPLAY ? 'x11' : ''))).toUpperCase();
+            let dm = process.env.DESKTOP_SESSION || process.env.XDG_CURRENT_DESKTOP || '';
+            try {
+                if (fs.existsSync('/etc/X11/default-display-manager')) {
+                    const dmPath = fs.readFileSync('/etc/X11/default-display-manager', 'utf8').trim();
+                    if (dmPath) dm = dmPath.split('/').pop();
+                }
+            } catch (e) {}
+            const dmClean = dm ? dm.charAt(0).toUpperCase() + dm.slice(1) : 'LightDM Kiosk';
+            cachedDisplaySession = sessionType ? `${dmClean} (${sessionType})` : dmClean;
+            return cachedDisplaySession;
+        }
+
         function loadSystemInfo() {
-            document.getElementById('sys-os').innerText = `${os.type()} ${os.release()}`;
+            document.getElementById('sys-os').innerText = detectOsPrettyName();
             document.getElementById('sys-kernel').innerText = os.release();
-            document.getElementById('sys-electron').innerText = `Electron ${process.versions.electron || '28.0'} (Node ${process.versions.node})`;
+            document.getElementById('sys-dm').innerText = detectDisplaySession();
+            const eVer = process.versions.electron ? `Electron ${process.versions.electron}` : 'Web Runtime';
+            const cVer = process.versions.chrome ? ` • Chrome ${process.versions.chrome.split('.')[0]}` : '';
+            document.getElementById('sys-electron').innerText = `${eVer}${cVer} (Node ${process.versions.node})`;
 
             const uptimeSecs = os.uptime();
-            const days = Math.floor(uptimeSecs / (3600*24));
-            const hours = Math.floor((uptimeSecs % (3600*24)) / 3600);
+            const days = Math.floor(uptimeSecs / (3600 * 24));
+            const hours = Math.floor((uptimeSecs % (3600 * 24)) / 3600);
             const minutes = Math.floor((uptimeSecs % 3600) / 60);
             document.getElementById('sys-uptime').innerText = `${days}d ${hours}h ${minutes}m`;
         }
 
-        // 2. Hardware Info & CPU Load
-        function loadHardwareInfo() {
-            const cpus = os.cpus();
-            if (cpus && cpus.length > 0) {
-                document.getElementById('cpu-model').innerText = cpus[0].model.trim();
-                document.getElementById('cpu-cores').innerText = `${cpus.length} Cores`;
-            }
-            document.getElementById('sys-arch').innerText = `${os.arch().toUpperCase()} (${os.platform()})`;
-            document.getElementById('sys-endian').innerText = os.endianness();
+        async function refreshGithubUpdaterUi() {
+            const cfg = updater.loadConfig();
+            document.getElementById('gh-repo-url').value = cfg.repoUrl || updater.DEFAULT_REPO_URL;
+            document.getElementById('gh-auth-method').value = cfg.authMethod || 'ssh';
+            document.getElementById('gh-auto-boot-toggle').checked = !!cfg.autoUpdateOnBoot;
+            document.getElementById('gh-pat-input').value = cfg.pat || '';
 
-            const loads = os.loadavg();
-            const cpuCount = cpus.length || 1;
-            const loadPercent = Math.min(Math.round((loads[0] / cpuCount) * 100), 100);
-            
-            document.getElementById('cpu-load').innerText = `${loadPercent}% (1m avg: ${loads[0].toFixed(2)})`;
-            document.getElementById('cpu-bar').style.width = `${loadPercent}%`;
+            const branchSelect = document.getElementById('gh-branch-select');
+            if (cfg.branch && ![...branchSelect.options].some(o => o.value === cfg.branch)) {
+                const opt = document.createElement('option');
+                opt.value = cfg.branch;
+                opt.innerText = cfg.branch;
+                branchSelect.appendChild(opt);
+            }
+            branchSelect.value = cfg.branch || 'main';
+
+            onGithubAuthMethodChanged(false);
+
+            const [localInfo, sshInfo] = await Promise.all([
+                updater.getLocalRepoStatus(),
+                updater.getSshDeployKeyInfo()
+            ]);
+
+            const verEl = document.getElementById('gh-local-version');
+            const subEl = document.getElementById('gh-local-commit-sub');
+            if (verEl) {
+                verEl.innerText = `${localInfo.branch} @ ${localInfo.commitHash}${localInfo.isClean ? '' : ' (modified)'}`;
+            }
+            if (subEl) {
+                const msg = localInfo.commitSubject ? `"${localInfo.commitSubject}" (${localInfo.commitRelativeTime})` : 'Git repository active';
+                subEl.innerText = localInfo.isClean ? msg : `${msg} • ${localInfo.dirtyCount} local modified file(s)`;
+            }
+
+            renderSshKeyBox(sshInfo);
         }
 
-        // 3. Network Metrics
-        function loadNetworkInfo() {
+        function renderSshKeyBox(sshInfo) {
+            const box = document.getElementById('gh-ssh-pubkey-box');
+            if (!box) return;
+            if (sshInfo && sshInfo.exists && sshInfo.publicKey) {
+                box.style.color = '#ffd700';
+                box.innerText = sshInfo.publicKey;
+            } else {
+                box.style.color = '#888';
+                box.innerText = 'No device deploy key generated yet. Click "Generate Deploy Key" to create an ed25519 SSH key.';
+            }
+        }
+
+        function onGithubAuthMethodChanged(persist = true) {
+            const method = document.getElementById('gh-auth-method').value;
+            document.getElementById('gh-ssh-panel').style.display = method === 'ssh' ? 'flex' : 'none';
+            document.getElementById('gh-pat-panel').style.display = method === 'pat' ? 'flex' : 'none';
+            if (persist) onGithubConfigChange();
+        }
+
+        function onGithubConfigChange() {
+            updater.saveConfig({
+                repoUrl: document.getElementById('gh-repo-url').value.trim() || updater.DEFAULT_REPO_URL,
+                branch: document.getElementById('gh-branch-select').value,
+                authMethod: document.getElementById('gh-auth-method').value,
+                autoUpdateOnBoot: document.getElementById('gh-auto-boot-toggle').checked
+            });
+        }
+
+        function saveGithubPat() {
+            const pat = document.getElementById('gh-pat-input').value.trim();
+            updater.saveConfig({
+                authMethod: 'pat',
+                pat
+            });
+            notifySettingToast('GitHub Token Saved', pat ? 'Saved securely to ~/.config/streaming-device/updater.json (0600).' : 'Cleared Personal Access Token.');
+        }
+
+        async function generateDeviceSshKey(overwrite = false) {
+            const existing = await updater.getSshDeployKeyInfo();
+            if (existing.exists && !overwrite) {
+                if (!confirm('An SSH Deploy Key already exists on this device. Generate a brand-new key (you will need to re-add it on GitHub)?')) {
+                    renderSshKeyBox(existing);
+                    return;
+                }
+                overwrite = true;
+            }
+            const res = await updater.generateSshDeployKey(overwrite);
+            if (res.ok) {
+                renderSshKeyBox(res);
+                notifySettingToast('SSH Deploy Key Ready', 'Copy the public key and add it to your GitHub repo Deploy Keys.');
+            } else {
+                notifySettingToast('Key Generation Failed', res.message || 'Could not run ssh-keygen.');
+            }
+        }
+
+        async function copyDeviceSshKey() {
+            const info = await updater.getSshDeployKeyInfo();
+            if (!info.exists || !info.publicKey) {
+                notifySettingToast('No SSH Key Yet', 'Click "Generate Deploy Key" first.');
+                return;
+            }
+            try {
+                await navigator.clipboard.writeText(info.publicKey);
+                notifySettingToast('Public Key Copied', 'Paste into GitHub → Repo Settings → Deploy keys.');
+            } catch (e) {
+                try {
+                    const { clipboard } = require('electron');
+                    clipboard.writeText(info.publicKey);
+                    notifySettingToast('Public Key Copied', 'Paste into GitHub → Repo Settings → Deploy keys.');
+                } catch (err) {
+                    notifySettingToast('Copy Key', 'Select the key text in the box to copy.');
+                }
+            }
+        }
+
+        async function testGithubRepoAuth() {
+            onGithubConfigChange();
+            if (document.getElementById('gh-auth-method').value === 'pat') {
+                updater.saveConfig({ pat: document.getElementById('gh-pat-input').value.trim() });
+            }
+            const btn = document.getElementById('btn-test-gh-auth');
+            if (btn) { btn.disabled = true; btn.innerText = 'Testing...'; }
+            setApiBadge('gh-auth-badge', 'Testing...', 'warn');
+
+            const res = await updater.testConnection();
+            if (btn) { btn.disabled = false; btn.innerText = 'Test Access'; }
+
+            if (res.ok) {
+                setApiBadge('gh-auth-badge', 'Authenticated ✓', null);
+                const branchSelect = document.getElementById('gh-branch-select');
+                const currentBranch = branchSelect.value;
+                if (res.branches && res.branches.length > 0) {
+                    res.branches.forEach(b => {
+                        if (![...branchSelect.options].some(o => o.value === b)) {
+                            const opt = document.createElement('option');
+                            opt.value = b;
+                            opt.innerText = b;
+                            branchSelect.appendChild(opt);
+                        }
+                    });
+                    branchSelect.value = currentBranch;
+                }
+                notifySettingToast('GitHub Connected', res.message);
+            } else {
+                setApiBadge('gh-auth-badge', 'Auth Required', 'error');
+                document.getElementById('sys-update-sub').innerText = res.message;
+                notifySettingToast('GitHub Auth Needed', res.message);
+            }
+        }
+
+        async function checkForSystemUpdates() {
+            onGithubConfigChange();
+            if (document.getElementById('gh-auth-method').value === 'pat') {
+                updater.saveConfig({ pat: document.getElementById('gh-pat-input').value.trim() });
+            }
+            const btn = document.getElementById('btn-check-updates');
+            const sub = document.getElementById('sys-update-sub');
+            const logBox = document.getElementById('gh-changelog-box');
+            if (btn) { btn.disabled = true; btn.innerText = 'Checking GitHub...'; }
+            setApiBadge('sys-update-badge', 'Checking...', 'warn');
+
+            const res = await updater.checkForUpdates();
+            if (btn) { btn.disabled = false; btn.innerText = 'Check for GitHub Updates'; }
+
+            if (!res.ok) {
+                setApiBadge('sys-update-badge', 'Auth / Network', 'error');
+                setApiBadge('gh-auth-badge', 'Auth Required', 'error');
+                if (sub) sub.innerText = res.message;
+                if (logBox) logBox.style.display = 'none';
+                notifySettingToast('Update Check Failed', res.message);
+                return;
+            }
+
+            setApiBadge('gh-auth-badge', 'Authenticated ✓', null);
+            await refreshGithubUpdaterUi();
+
+            if (res.behindCount > 0) {
+                setApiBadge('sys-update-badge', `${res.behindCount} Update(s) Ready`, 'warn');
+                if (sub) sub.innerText = `${res.behindCount} new commit(s) available on origin/${res.branch}`;
+                if (logBox) {
+                    logBox.style.display = 'block';
+                    logBox.innerHTML = `<div style="color: var(--accent-color); font-weight: 700; margin-bottom: 6px;">Incoming Commits on ${escapeUiText(res.branch)}:</div>` +
+                        res.incomingCommits.map(c => `<div>&bull; ${escapeUiText(c)}</div>`).join('');
+                }
+                notifySettingToast('Update Available', `${res.behindCount} commit(s) ready to install from ${res.branch}.`);
+            } else if (res.localInfo.branch !== res.branch) {
+                setApiBadge('sys-update-badge', `Switch to ${res.branch}`, 'warn');
+                if (sub) sub.innerText = `Currently on ${res.localInfo.branch}; click "Pull Latest & Restart App" to switch to ${res.branch} (${res.remoteHead.hash})`;
+                if (logBox) logBox.style.display = 'none';
+            } else {
+                setApiBadge('sys-update-badge', 'Up to Date ✓', null);
+                if (sub) sub.innerText = `Running latest ${res.branch} (${res.localInfo.commitHash}) • Checked just now`;
+                if (logBox) logBox.style.display = 'none';
+                notifySettingToast('Up to Date', `Device is on the latest ${res.branch} commit (${res.localInfo.commitHash}).`);
+            }
+        }
+
+        async function installGithubUpdate(forceStashLocal = false) {
+            onGithubConfigChange();
+            if (document.getElementById('gh-auth-method').value === 'pat') {
+                updater.saveConfig({ pat: document.getElementById('gh-pat-input').value.trim() });
+            }
+            const btn = document.getElementById('btn-install-update');
+            if (btn) { btn.disabled = true; btn.innerText = 'Updating...'; }
+            setApiBadge('sys-update-badge', 'Updating...', 'warn');
+
+            const res = await updater.installUpdate({ forceStashLocal });
+            if (btn) { btn.disabled = false; btn.innerText = 'Pull Latest & Restart App'; }
+
+            if (!res.ok && res.needsForceConfirm) {
+                setApiBadge('sys-update-badge', 'Local Edits Found', 'warn');
+                const ok = confirm(`${res.message}\n\nSafely stash your local changes as a git backup and sync cleanly to GitHub?`);
+                if (ok) {
+                    return installGithubUpdate(true);
+                }
+                return;
+            }
+
+            if (!res.ok) {
+                setApiBadge('sys-update-badge', 'Update Failed', 'error');
+                document.getElementById('sys-update-sub').innerText = res.message;
+                notifySettingToast('Update Failed', res.message);
+                return;
+            }
+
+            setApiBadge('sys-update-badge', 'Updated ✓', null);
+            document.getElementById('sys-update-sub').innerText = `${res.message} — Restarting application...`;
+            notifySettingToast('Update Installed', `${res.message}. Restarting...`);
+
+            setTimeout(() => {
+                if (ipcRenderer) {
+                    ipcRenderer.invoke('restart-app').catch(() => { window.location.href = 'index.html'; });
+                } else {
+                    window.location.href = 'index.html';
+                }
+            }, 1100);
+        }
+
+        async function rebootDevice() {
+            if (!confirm('Are you sure you want to reboot this device now?')) return;
+            notifySettingToast('Rebooting Device', 'Sending system reboot command...');
+            let res = await runFileAsync('systemctl', ['reboot'], 5000);
+            if (!res.ok) res = await runFileAsync('shutdown', ['-r', 'now'], 5000);
+            if (!res.ok) {
+                notifySettingToast('Reboot Blocked', res.stderr.trim() || 'Elevated polkit/sudo privileges required to reboot.');
+            }
+        }
+
+        async function shutdownDevice() {
+            if (!confirm('Are you sure you want to shut down and power off this device?')) return;
+            notifySettingToast('Shutting Down', 'Sending system poweroff command...');
+            let res = await runFileAsync('systemctl', ['poweroff'], 5000);
+            if (!res.ok) res = await runFileAsync('shutdown', ['-h', 'now'], 5000);
+            if (!res.ok) {
+                notifySettingToast('Shutdown Blocked', res.stderr.trim() || 'Elevated polkit/sudo privileges required to power off.');
+            }
+        }
+
+        // ==========================================
+        // 2. HARDWARE, REAL-TIME CPU USAGE, GPU & TEMP
+        // ==========================================
+        let prevCpuSnapshot = null;
+        let gpuDetectedOnce = false;
+
+        function sampleCpuTimes() {
+            const cpus = os.cpus() || [];
+            let idle = 0, total = 0;
+            for (const c of cpus) {
+                for (const k in c.times) total += c.times[k];
+                idle += c.times.idle;
+            }
+            return { idle, total };
+        }
+
+        function readCpuTemperature() {
+            try {
+                // Check hwmon sensors (k10temp / coretemp) then thermal_zone
+                if (fs.existsSync('/sys/class/hwmon')) {
+                    for (const hw of fs.readdirSync('/sys/class/hwmon')) {
+                        const base = `/sys/class/hwmon/${hw}`;
+                        let name = '';
+                        try { name = fs.readFileSync(`${base}/name`, 'utf8').trim(); } catch (e) {}
+                        if (['k10temp', 'coretemp', 'cpu_thermal', 'zenpower', 'acpitz'].includes(name)) {
+                            const tFile = `${base}/temp1_input`;
+                            if (fs.existsSync(tFile)) {
+                                const milli = parseInt(fs.readFileSync(tFile, 'utf8').trim(), 10);
+                                if (!isNaN(milli) && milli > 0) return `${(milli / 1000).toFixed(1)} °C`;
+                            }
+                        }
+                    }
+                }
+                if (fs.existsSync('/sys/class/thermal/thermal_zone0/temp')) {
+                    const milli = parseInt(fs.readFileSync('/sys/class/thermal/thermal_zone0/temp', 'utf8').trim(), 10);
+                    if (!isNaN(milli) && milli > 0) return `${(milli / 1000).toFixed(1)} °C`;
+                }
+            } catch (e) {}
+            return 'Sensor N/A';
+        }
+
+        async function detectGpuModel() {
+            const gpuEl = document.getElementById('sys-gpu');
+            if (!gpuEl) return;
+            const res = await runShellAsync("lspci 2>/dev/null | grep -i -E 'vga|3d|display'", 4000);
+            if (res.ok && res.stdout.trim()) {
+                const models = res.stdout.trim().split('\n').map(line => {
+                    const afterColon = line.split(': ').slice(1).join(': ').trim();
+                    const bracket = afterColon.match(/\[([^\]]+)\]/g);
+                    if (bracket && bracket.length > 0) {
+                        const vendor = afterColon.toLowerCase().includes('nvidia') ? 'NVIDIA '
+                            : (afterColon.toLowerCase().includes('amd') || afterColon.toLowerCase().includes('advanced micro') ? 'AMD '
+                            : (afterColon.toLowerCase().includes('intel') ? 'Intel ' : ''));
+                        return vendor + bracket[bracket.length - 1].slice(1, -1);
+                    }
+                    return afterColon.replace(/\(rev [^)]+\)/i, '').trim();
+                });
+                gpuEl.innerText = models.join(' • ');
+                return;
+            }
+            try {
+                const canvas = document.createElement('canvas');
+                const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+                if (gl) {
+                    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+                    if (ext) {
+                        gpuEl.innerText = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
+                        return;
+                    }
+                }
+            } catch (e) {}
+            gpuEl.innerText = 'Integrated Graphics';
+        }
+
+        function loadHardwareInfo(forceGpu = false) {
+            const cpus = os.cpus() || [];
+            if (cpus.length > 0) {
+                const ghz = cpus[0].speed ? ` @ ${(cpus[0].speed / 1000).toFixed(2)} GHz` : '';
+                document.getElementById('cpu-model').innerText = `${cpus[0].model.trim()}${ghz}`;
+                document.getElementById('cpu-cores').innerText = `${cpus.length} Threads`;
+            }
+            document.getElementById('sys-arch').innerText = `${os.arch().toUpperCase()} (${os.platform()})`;
+            document.getElementById('sys-endian').innerText = os.endianness() === 'LE' ? 'Little-Endian (LE)' : 'Big-Endian (BE)';
+            document.getElementById('sys-temp').innerText = readCpuTemperature();
+
+            const loads = os.loadavg();
+            const curSnap = sampleCpuTimes();
+            let cpuPercent = 0;
+            if (prevCpuSnapshot && curSnap.total > prevCpuSnapshot.total) {
+                const totalDiff = curSnap.total - prevCpuSnapshot.total;
+                const idleDiff = curSnap.idle - prevCpuSnapshot.idle;
+                cpuPercent = Math.max(0, Math.min(100, Math.round(((totalDiff - idleDiff) / totalDiff) * 100)));
+            } else {
+                const cpuCount = cpus.length || 1;
+                cpuPercent = Math.min(Math.round((loads[0] / cpuCount) * 100), 100);
+            }
+            prevCpuSnapshot = curSnap;
+
+            document.getElementById('cpu-load').innerText = `${cpuPercent}%`;
+            document.getElementById('cpu-load-sub').innerText = `Load avg (1m / 5m / 15m): ${loads[0].toFixed(2)} / ${loads[1].toFixed(2)} / ${loads[2].toFixed(2)}`;
+            document.getElementById('cpu-bar').style.width = `${cpuPercent}%`;
+
+            if (!gpuDetectedOnce || forceGpu) {
+                gpuDetectedOnce = true;
+                detectGpuModel();
+            }
+        }
+
+        // ==========================================
+        // 3. NETWORK METRICS & FULL WI-FI MANAGER (nmcli)
+        // ==========================================
+        let activeWifiDevice = null;
+        let pendingWifiSsid = '';
+        let pendingWifiHidden = false;
+
+        function splitNmcliLine(line) {
+            const fields = [];
+            let cur = '';
+            for (let i = 0; i < line.length; i++) {
+                const ch = line[i];
+                if (ch === '\\' && i + 1 < line.length) {
+                    cur += line[i + 1];
+                    i++;
+                } else if (ch === ':') {
+                    fields.push(cur);
+                    cur = '';
+                } else {
+                    cur += ch;
+                }
+            }
+            fields.push(cur);
+            return fields;
+        }
+
+        async function loadNetworkInfo() {
             document.getElementById('net-hostname').innerText = os.hostname();
             const interfaces = os.networkInterfaces();
-            let localIP = '127.0.0.1';
-            let activeInterface = 'lo';
-            
-            for (const devName in interfaces) {
-                const iface = interfaces[devName];
+            let localIP = 'Disconnected';
+            let activeInterface = 'None';
+            let macAddr = '';
+
+            // Prefer active route interface from `ip route get 1.1.1.1`
+            const routeRes = await runShellAsync("ip route show default 2>/dev/null | head -n1", 3000);
+            let defaultGateway = '--';
+            let preferredDev = '';
+            if (routeRes.ok && routeRes.stdout.trim()) {
+                const gwMatch = routeRes.stdout.match(/default via\s+([0-9.]+)/);
+                const devMatch = routeRes.stdout.match(/\bdev\s+(\S+)/);
+                if (gwMatch) defaultGateway = gwMatch[1];
+                if (devMatch) preferredDev = devMatch[1];
+            }
+            document.getElementById('net-gateway').innerText = defaultGateway;
+
+            const orderedDevs = Object.keys(interfaces).sort((a, b) => (a === preferredDev ? -1 : (b === preferredDev ? 1 : 0)));
+            outerLoop:
+            for (const devName of orderedDevs) {
+                const iface = interfaces[devName] || [];
                 for (let i = 0; i < iface.length; i++) {
                     const alias = iface[i];
                     if (alias.family === 'IPv4' && !alias.internal) {
-                        localIP = alias.address;
+                        localIP = `${alias.address}${alias.cidr ? ' (' + alias.cidr.split('/')[1] + '-bit)' : ''}`;
                         activeInterface = devName;
-                        break;
+                        macAddr = alias.mac && alias.mac !== '00:00:00:00:00:00' ? alias.mac.toUpperCase() : '';
+                        break outerLoop;
                     }
                 }
             }
+
             document.getElementById('net-ip').innerText = localIP;
-            document.getElementById('net-interface').innerText = activeInterface;
+            document.getElementById('net-interface').innerText = macAddr ? `${activeInterface} (${macAddr})` : activeInterface;
+
+            // Check NetworkManager active connection name & internet connectivity
+            const [connRes, nmStateRes] = await Promise.all([
+                runFileAsync('nmcli', ['-t', '-f', 'NAME,TYPE,DEVICE', 'connection', 'show', '--active'], 4000),
+                runFileAsync('nmcli', ['-t', '-f', 'STATE,CONNECTIVITY', 'general', 'status'], 4000)
+            ]);
+
+            let activeSummary = activeInterface !== 'None' ? `Connected on ${activeInterface}` : 'No active network link';
+            if (connRes.ok && connRes.stdout.trim()) {
+                const firstLine = connRes.stdout.trim().split('\n').find(l => !l.includes(':loopback:'));
+                if (firstLine) {
+                    const [cName, cType, cDev] = splitNmcliLine(firstLine);
+                    const typeLabel = cType && cType.includes('wireless') ? 'Wi-Fi' : (cType && cType.includes('ethernet') ? 'Ethernet' : cType);
+                    activeSummary = `${typeLabel}: ${cName} (${cDev})`;
+                }
+            }
+            document.getElementById('net-active-conn').innerText = activeSummary;
+
+            const hasIp = activeInterface !== 'None';
+            let connectivity = navigator.onLine ? 'full' : 'none';
+            if (nmStateRes.ok && nmStateRes.stdout.trim()) {
+                const parts = splitNmcliLine(nmStateRes.stdout.trim().split('\n')[0]);
+                if (parts[1]) connectivity = parts[1].toLowerCase();
+            }
+
+            if (hasIp && (connectivity === 'full' || (connectivity === 'unknown' && navigator.onLine))) {
+                setApiBadge('net-status', 'Online', null);
+            } else if (hasIp) {
+                setApiBadge('net-status', 'Local Only', 'warn');
+            } else {
+                setApiBadge('net-status', 'Offline', 'error');
+            }
         }
 
-        // 4. Storage & Memory Metrics
-        function loadStorageInfo() {
+        window.addEventListener('online', () => loadNetworkInfo());
+        window.addEventListener('offline', () => loadNetworkInfo());
+
+        async function refreshWifiAll(forceRescan = false) {
+            const subEl = document.getElementById('wifi-adapter-sub');
+            const toggleEl = document.getElementById('wifi-power-toggle');
+            const listEl = document.getElementById('wifi-networks-list');
+
+            const [wifiRadioRes, devRes] = await Promise.all([
+                runFileAsync('nmcli', ['-t', '-f', 'WIFI', 'general'], 4000),
+                runFileAsync('nmcli', ['-t', '-f', 'DEVICE,TYPE,STATE,CONNECTION', 'device'], 4000)
+            ]);
+
+            if (!devRes.ok) {
+                setApiBadge('wifi-status-badge', 'Unavailable', 'error');
+                if (subEl) subEl.innerText = 'NetworkManager (nmcli) is not available';
+                if (toggleEl) { toggleEl.checked = false; toggleEl.disabled = true; }
+                if (listEl) listEl.innerHTML = `<div style="color: var(--text-muted); padding: 10px 0;">NetworkManager service unavailable.</div>`;
+                return;
+            }
+
+            const wifiDevs = devRes.stdout.trim().split('\n').filter(Boolean).map(splitNmcliLine).filter(cols => cols[1] === 'wifi');
+            if (wifiDevs.length === 0) {
+                activeWifiDevice = null;
+                setApiBadge('wifi-status-badge', 'No Adapter', 'muted');
+                if (subEl) subEl.innerText = 'No wireless Wi-Fi adapter detected on this device (using Ethernet)';
+                if (toggleEl) { toggleEl.checked = false; toggleEl.disabled = true; }
+                if (listEl) {
+                    listEl.innerHTML = `
+                        <div style="color: var(--text-muted); padding: 14px; border: 1px dashed #333; border-radius: 12px;">
+                            No Wi-Fi hardware interface found. Plug in a USB or PCIe Wi-Fi adapter to scan and join wireless networks.
+                        </div>
+                    `;
+                }
+                return;
+            }
+
+            activeWifiDevice = wifiDevs[0][0];
+            const devState = wifiDevs[0][2] || '';
+            const devConn = wifiDevs[0][3] || '';
+            const wifiEnabled = wifiRadioRes.stdout.trim().toLowerCase() === 'enabled';
+
+            if (toggleEl) {
+                toggleEl.disabled = false;
+                toggleEl.checked = wifiEnabled;
+            }
+
+            if (!wifiEnabled) {
+                setApiBadge('wifi-status-badge', 'Disabled', 'muted');
+                if (subEl) subEl.innerText = `Adapter ${activeWifiDevice} • Wi-Fi radio is turned off`;
+                if (listEl) listEl.innerHTML = `<div style="color: var(--text-muted); padding: 12px 0;">Turn on the Wi-Fi Wireless Radio switch above to scan for networks.</div>`;
+                return;
+            }
+
+            setApiBadge('wifi-status-badge', devConn && devConn !== '--' ? 'Connected' : 'Enabled', null);
+            if (subEl) {
+                subEl.innerText = devConn && devConn !== '--'
+                    ? `Adapter ${activeWifiDevice} • Connected to "${devConn}"`
+                    : `Adapter ${activeWifiDevice} (${devState})`;
+            }
+
+            await scanWifiNetworks(forceRescan);
+        }
+
+        async function onWifiPowerToggle(turnOn) {
+            setApiBadge('wifi-status-badge', turnOn ? 'Enabling...' : 'Disabling...', 'warn');
+            if (turnOn) {
+                await runFileAsync('rfkill', ['unblock', 'wifi'], 4000);
+            }
+            await runFileAsync('nmcli', ['radio', 'wifi', turnOn ? 'on' : 'off'], 6000);
+            setTimeout(() => {
+                loadNetworkInfo();
+                refreshWifiAll(turnOn);
+            }, 900);
+        }
+
+        async function scanWifiNetworks(triggerRescan = true) {
+            const listEl = document.getElementById('wifi-networks-list');
+            const scanBtn = document.getElementById('wifi-scan-btn');
+            if (!activeWifiDevice) {
+                await refreshWifiAll(false);
+                if (!activeWifiDevice) return;
+            }
+
+            if (scanBtn) { scanBtn.disabled = true; scanBtn.innerText = 'Scanning...'; }
+            if (triggerRescan) {
+                setApiBadge('wifi-status-badge', 'Scanning...', 'warn');
+                await runFileAsync('nmcli', ['device', 'wifi', 'rescan', 'ifname', activeWifiDevice], 8000);
+            }
+
+            const [listRes, savedRes] = await Promise.all([
+                runFileAsync('nmcli', ['-t', '-f', 'IN-USE,SSID,BSSID,SIGNAL,SECURITY,FREQ', 'device', 'wifi', 'list', 'ifname', activeWifiDevice, '--rescan', 'no'], 8000),
+                runFileAsync('nmcli', ['-t', '-f', 'NAME,TYPE', 'connection', 'show'], 5000)
+            ]);
+
+            if (scanBtn) { scanBtn.disabled = false; scanBtn.innerText = 'Scan Wi-Fi Networks'; }
+
+            const savedProfiles = new Set();
+            if (savedRes.ok) {
+                savedRes.stdout.split('\n').filter(Boolean).forEach(line => {
+                    const [name, type] = splitNmcliLine(line);
+                    if (type === '802-11-wireless' && name) savedProfiles.add(name);
+                });
+            }
+
+            const bySsid = new Map();
+            if (listRes.ok) {
+                listRes.stdout.split('\n').filter(Boolean).forEach(line => {
+                    const cols = splitNmcliLine(line);
+                    if (cols.length < 5) return;
+                    const inUse = cols[0].trim() === '*';
+                    const ssid = (cols[1] || '').trim();
+                    if (!ssid || ssid === '--') return; // Skip unnamed hidden beacons (can join via Join Hidden Network)
+                    const bssid = cols[2] || '';
+                    const signal = parseInt(cols[3], 10) || 0;
+                    const security = (cols[4] || '').trim();
+                    const freqStr = cols[5] || '';
+                    const freqMhz = parseInt(freqStr, 10) || 0;
+                    const band = freqMhz >= 5900 ? '6 GHz' : (freqMhz >= 4900 ? '5 GHz' : (freqMhz > 0 ? '2.4 GHz' : ''));
+
+                    const existing = bySsid.get(ssid);
+                    if (!existing || inUse || (!existing.inUse && signal > existing.signal)) {
+                        bySsid.set(ssid, {
+                            ssid,
+                            bssid,
+                            inUse,
+                            signal,
+                            security: (!security || security === '--') ? 'Open' : security,
+                            isOpen: !security || security === '--',
+                            band,
+                            saved: savedProfiles.has(ssid)
+                        });
+                    }
+                });
+            }
+
+            const networks = Array.from(bySsid.values()).sort((a, b) => {
+                if (a.inUse !== b.inUse) return a.inUse ? -1 : 1;
+                if (a.saved !== b.saved) return a.saved ? -1 : 1;
+                return b.signal - a.signal;
+            });
+
+            const connectedNet = networks.find(n => n.inUse);
+            setApiBadge('wifi-status-badge', connectedNet ? 'Connected' : 'Enabled', null);
+
+            if (!listEl) return;
+            if (networks.length === 0) {
+                listEl.innerHTML = `<div style="color: var(--text-muted); padding: 12px; border: 1px dashed #333; border-radius: 12px;">No nearby Wi-Fi networks found. Click "Scan Wi-Fi Networks" to rescan or "Join Hidden Network".</div>`;
+                return;
+            }
+
+            listEl.innerHTML = networks.map((net, idx) => {
+                const barsLit = net.signal >= 75 ? 4 : (net.signal >= 50 ? 3 : (net.signal >= 25 ? 2 : 1));
+                const barsHtml = `
+                    <div class="wifi-bars ${net.inUse ? 'connected' : ''}" title="Signal ${net.signal}%">
+                        <span class="${barsLit >= 1 ? 'lit' : ''}"></span>
+                        <span class="${barsLit >= 2 ? 'lit' : ''}"></span>
+                        <span class="${barsLit >= 3 ? 'lit' : ''}"></span>
+                        <span class="${barsLit >= 4 ? 'lit' : ''}"></span>
+                    </div>
+                `;
+                const connPill = net.inUse ? `<span class="pill-tag connected">Connected</span>` : (net.saved ? `<span class="pill-tag bt">Saved</span>` : '');
+                const bandPill = net.band ? `<span class="pill-tag usb">${escapeUiText(net.band)}</span>` : '';
+                const secText = net.isOpen ? 'Open Network' : net.security;
+
+                const encodedSsid = encodeURIComponent(net.ssid);
+                const encodedSec = encodeURIComponent(net.security);
+
+                let actions = '';
+                if (net.inUse) {
+                    actions = `
+                        <button class="btn-mini" onclick="disconnectActiveWifi()">Disconnect</button>
+                        <button class="btn-mini danger" onclick="forgetWifiNetwork(decodeURIComponent('${encodedSsid}'))">Forget</button>
+                    `;
+                } else if (net.saved) {
+                    actions = `
+                        <button class="btn-mini primary" onclick="connectWifiClicked(decodeURIComponent('${encodedSsid}'), decodeURIComponent('${encodedSec}'), true, this)">Connect</button>
+                        <button class="btn-mini" onclick="openWifiPasswordModal(decodeURIComponent('${encodedSsid}'), decodeURIComponent('${encodedSec}'), false)">Password</button>
+                        <button class="btn-mini danger" onclick="forgetWifiNetwork(decodeURIComponent('${encodedSsid}'))">Forget</button>
+                    `;
+                } else {
+                    actions = `
+                        <button class="btn-mini primary" onclick="connectWifiClicked(decodeURIComponent('${encodedSsid}'), decodeURIComponent('${encodedSec}'), false, this)">Connect</button>
+                    `;
+                }
+
+                return `
+                    <div class="device-item" data-wifi-idx="${idx}">
+                        <div class="device-meta">
+                            <div class="device-icon-box" style="${net.inUse ? 'border-color: var(--success-color); background: rgba(46,213,115,0.12);' : ''}">
+                                ${barsHtml}
+                            </div>
+                            <div>
+                                <div class="device-title">
+                                    <span>${escapeUiText(net.ssid)}</span>
+                                    ${connPill}
+                                    ${bandPill}
+                                </div>
+                                <div class="device-sub">${escapeUiText(secText)} &bull; Signal ${net.signal}%</div>
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 8px; align-items: center;">
+                            ${actions}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function connectWifiClicked(ssid, security, isSaved, btnEl) {
+            const isOpen = !security || security === 'Open' || security === '--';
+            if (!isSaved && !isOpen) {
+                openWifiPasswordModal(ssid, security, false);
+                return;
+            }
+
+            if (btnEl) { btnEl.disabled = true; btnEl.innerText = 'Connecting...'; }
+            notifySettingToast(ssid, 'Connecting to Wi-Fi network...');
+
+            let res;
+            if (isSaved) {
+                res = await runFileAsync('nmcli', ['connection', 'up', 'id', ssid], 18000);
+                if (!res.ok && !isOpen) {
+                    if (btnEl) { btnEl.disabled = false; btnEl.innerText = 'Connect'; }
+                    openWifiPasswordModal(ssid, security, false);
+                    return;
+                }
+            } else {
+                const args = ['device', 'wifi', 'connect', ssid];
+                if (activeWifiDevice) args.push('ifname', activeWifiDevice);
+                res = await runFileAsync('nmcli', args, 20000);
+            }
+
+            if (res.ok) {
+                notifySettingToast(ssid, 'Connected to Wi-Fi!');
+            } else {
+                notifySettingToast('Wi-Fi Connection Failed', res.stderr.trim() || res.stdout.trim() || 'Could not join network.');
+            }
+            await loadNetworkInfo();
+            await scanWifiNetworks(false);
+        }
+
+        function openWifiPasswordModal(ssid, security, isHidden = false) {
+            pendingWifiSsid = ssid || '';
+            pendingWifiHidden = !!isHidden;
+
+            document.getElementById('wifi-modal-title').innerText = isHidden ? 'Join Hidden Wi-Fi Network' : `Connect to "${ssid}"`;
+            document.getElementById('wifi-modal-sec').innerText = isHidden ? 'Enter network SSID and WPA/WPA2/WPA3 password (leave password blank if Open).' : `Security: ${security}`;
+            document.getElementById('wifi-hidden-ssid-group').style.display = isHidden ? 'flex' : 'none';
+            document.getElementById('wifi-hidden-ssid-input').value = ssid || '';
+            const passInput = document.getElementById('wifi-password-input');
+            passInput.value = '';
+            passInput.type = 'password';
+            document.getElementById('wifi-pass-toggle-btn').innerText = 'Show';
+            document.getElementById('wifi-autoconnect-check').checked = true;
+            document.getElementById('wifi-modal-error').innerText = '';
+            const submitBtn = document.getElementById('wifi-modal-submit');
+            submitBtn.disabled = false;
+            submitBtn.innerText = 'Join Network';
+
+            document.getElementById('wifi-connect-modal').style.display = 'flex';
+            setTimeout(() => {
+                if (isHidden) document.getElementById('wifi-hidden-ssid-input').focus();
+                else passInput.focus();
+            }, 50);
+        }
+
+        function openHiddenWifiModal() {
+            openWifiPasswordModal('', 'WPA2 / WPA3 / Open', true);
+        }
+
+        function closeWifiModal() {
+            document.getElementById('wifi-connect-modal').style.display = 'none';
+        }
+
+        async function submitWifiModal() {
+            const ssid = pendingWifiHidden
+                ? document.getElementById('wifi-hidden-ssid-input').value.trim()
+                : pendingWifiSsid;
+            const password = document.getElementById('wifi-password-input').value;
+            const autoConn = document.getElementById('wifi-autoconnect-check').checked;
+            const errEl = document.getElementById('wifi-modal-error');
+            const submitBtn = document.getElementById('wifi-modal-submit');
+
+            if (!ssid) {
+                errEl.innerText = 'Please enter the network SSID.';
+                return;
+            }
+            if (!pendingWifiHidden && password.length > 0 && password.length < 8) {
+                errEl.innerText = 'WPA passwords must be at least 8 characters.';
+                return;
+            }
+
+            errEl.innerText = '';
+            submitBtn.disabled = true;
+            submitBtn.innerText = 'Connecting...';
+
+            // Remove stale broken profile with same name if re-entering password
+            await runFileAsync('nmcli', ['connection', 'delete', 'id', ssid], 5000);
+
+            const args = ['device', 'wifi', 'connect', ssid];
+            if (password) args.push('password', password);
+            if (pendingWifiHidden) args.push('hidden', 'yes');
+            if (activeWifiDevice) args.push('ifname', activeWifiDevice);
+
+            const res = await runFileAsync('nmcli', args, 25000);
+            submitBtn.disabled = false;
+            submitBtn.innerText = 'Join Network';
+
+            if (!res.ok || /Error:/i.test(res.stdout) || /Error:/i.test(res.stderr)) {
+                errEl.innerText = (res.stderr || res.stdout || 'Authentication failed. Check password and try again.').replace(/^Error:\s*/i, '').trim();
+                return;
+            }
+
+            if (!autoConn) {
+                await runFileAsync('nmcli', ['connection', 'modify', 'id', ssid, 'connection.autoconnect', 'no'], 4000);
+            }
+
+            closeWifiModal();
+            notifySettingToast(ssid, 'Successfully connected to Wi-Fi!');
+            await loadNetworkInfo();
+            await scanWifiNetworks(false);
+        }
+
+        async function disconnectActiveWifi() {
+            if (!activeWifiDevice) return;
+            await runFileAsync('nmcli', ['device', 'disconnect', activeWifiDevice], 6000);
+            notifySettingToast('Wi-Fi Disconnected', `Disconnected ${activeWifiDevice}`);
+            await loadNetworkInfo();
+            await scanWifiNetworks(false);
+        }
+
+        async function forgetWifiNetwork(ssid) {
+            if (!confirm(`Forget saved Wi-Fi network "${ssid}"?`)) return;
+            await runFileAsync('nmcli', ['connection', 'delete', 'id', ssid], 6000);
+            notifySettingToast('Network Forgotten', `Removed saved profile for "${ssid}"`);
+            await loadNetworkInfo();
+            await scanWifiNetworks(false);
+        }
+
+        // ==========================================
+        // 4. STORAGE, LINUX MemAvailable RAM & CACHE
+        // ==========================================
+        function readAvailableMemoryBytes() {
+            try {
+                if (fs.existsSync('/proc/meminfo')) {
+                    const info = fs.readFileSync('/proc/meminfo', 'utf8');
+                    const m = info.match(/^MemAvailable:\s+(\d+)\s+kB/m);
+                    if (m) return parseInt(m[1], 10) * 1024;
+                }
+            } catch (e) {}
+            return os.freemem();
+        }
+
+        async function loadStorageInfo() {
             const totalMem = os.totalmem();
-            const freeMem = os.freemem();
-            const usedMem = totalMem - freeMem;
+            const availMem = readAvailableMemoryBytes();
+            const usedMem = Math.max(0, totalMem - availMem);
             const memPercent = Math.round((usedMem / totalMem) * 100);
 
-            document.getElementById('ram-sub').innerText = `Free: ${formatBytes(freeMem)} / Total: ${formatBytes(totalMem)}`;
+            document.getElementById('ram-sub').innerText = `Available: ${formatBytes(availMem)} / Total: ${formatBytes(totalMem)}`;
             document.getElementById('ram-val').innerText = `${formatBytes(usedMem)} (${memPercent}%)`;
             document.getElementById('ram-bar').style.width = `${memPercent}%`;
 
-            try {
-                const dfOutput = execSync("df -k / | tail -1").toString().trim().split(/\s+/);
-                const totalKb = parseInt(dfOutput[1]) * 1024;
-                const usedKb = parseInt(dfOutput[2]) * 1024;
-                const diskPercent = parseInt(dfOutput[4]);
+            const dfRes = await runShellAsync("df -Pk / | tail -1", 4000);
+            if (dfRes.ok && dfRes.stdout.trim()) {
+                const dfOutput = dfRes.stdout.trim().split(/\s+/);
+                const totalKb = parseInt(dfOutput[1], 10) * 1024;
+                const usedKb = parseInt(dfOutput[2], 10) * 1024;
+                const availKb = parseInt(dfOutput[3], 10) * 1024;
+                const diskPercent = parseInt(dfOutput[4], 10) || Math.round((usedKb / totalKb) * 100);
 
-                document.getElementById('disk-val').innerText = `${formatBytes(usedKb)} / ${formatBytes(totalKb)} (${diskPercent}% Used)`;
+                document.getElementById('disk-sub').innerText = `Filesystem mount (/) • ${formatBytes(availKb)} Free`;
+                document.getElementById('disk-val').innerText = `${formatBytes(usedKb)} / ${formatBytes(totalKb)} (${diskPercent}%)`;
                 document.getElementById('disk-bar').style.width = `${diskPercent}%`;
-            } catch (e) {
+            } else {
                 document.getElementById('disk-val').innerText = 'Storage metric unavailable';
             }
         }
 
-        // 5. Audio Controls
-        function initAudio() {
+        async function clearApplicationCache() {
+            const cacheEl = document.getElementById('cache-size-val');
+            if (cacheEl) cacheEl.innerText = 'Clearing...';
             try {
-                // Fetch the actual current system volume string on load and isolate the percentage
-                const volString = execSync("amixer sget Master | grep -m1 -o -E '[0-9]+%' | sed 's/%//'").toString().trim();
-                if (volString && !isNaN(volString)) {
-                    document.getElementById('volume-slider').value = volString;
-                    document.getElementById('vol-val').innerText = `${volString}%`;
+                if (webFrameRef && typeof webFrameRef.clearCache === 'function') {
+                    webFrameRef.clearCache();
+                }
+                if (ipcRenderer) {
+                    const res = await ipcRenderer.invoke('clear-app-cache');
+                    const freedText = res && res.beforeBytes > 0 ? `Freed ${formatBytes(res.clearedBytes || res.beforeBytes)}` : 'Cache Cleared ✓';
+                    if (cacheEl) cacheEl.innerText = freedText;
+                    notifySettingToast('App Cache Cleared', `${freedText} (saved logins and settings preserved).`);
+                } else {
+                    if (cacheEl) cacheEl.innerText = 'Cleared ✓';
+                    notifySettingToast('App Cache Cleared', 'Cleared temporary browser cache.');
                 }
             } catch (e) {
-                console.warn("Could not fetch initial volume:", e);
-                // Keep default HTML fallback value if command fails
-                document.getElementById('vol-val').innerText = document.getElementById('volume-slider').value + "%";
+                if (cacheEl) cacheEl.innerText = 'Cleared';
+                notifySettingToast('App Cache', 'Cache cleanup completed.');
             }
+            loadStorageInfo();
+        }
+
+        // ==========================================
+        // 5. AUDIO CONTROLS (PipeWire / PulseAudio / ALSA)
+        // ==========================================
+        let audioVolumeTimer = null;
+        let isAudioMuted = false;
+
+        function updateMuteUi(muted) {
+            isAudioMuted = !!muted;
+            const btn = document.getElementById('audio-mute-btn');
+            const valEl = document.getElementById('vol-val');
+            if (btn) {
+                btn.innerText = isAudioMuted ? 'Unmute' : 'Mute';
+                btn.classList.toggle('danger', isAudioMuted);
+            }
+            if (valEl) {
+                const sliderVal = document.getElementById('volume-slider').value;
+                valEl.innerText = isAudioMuted ? `Muted (${sliderVal}%)` : `${sliderVal}%`;
+            }
+        }
+
+        async function initAudio() {
+            await Promise.all([readSystemVolume(), refreshAudioDevices()]);
+        }
+
+        async function readSystemVolume() {
+            const backendSub = document.getElementById('audio-backend-sub');
+
+            // 1. Try PipeWire wpctl
+            const wpRes = await runFileAsync('wpctl', ['get-volume', '@DEFAULT_AUDIO_SINK@'], 3000);
+            if (wpRes.ok && /Volume:\s*([0-9.]+)/i.test(wpRes.stdout)) {
+                const m = wpRes.stdout.match(/Volume:\s*([0-9.]+)/i);
+                const pct = Math.min(100, Math.round(parseFloat(m[1]) * 100));
+                const muted = /\[MUTED\]/i.test(wpRes.stdout);
+                document.getElementById('volume-slider').value = pct;
+                updateMuteUi(muted);
+                if (backendSub) backendSub.innerText = 'PipeWire WirePlumber Master Output';
+                return;
+            }
+
+            // 2. Try PulseAudio / PipeWire-Pulse pactl
+            const [paVol, paMute] = await Promise.all([
+                runFileAsync('pactl', ['get-sink-volume', '@DEFAULT_SINK@'], 3000),
+                runFileAsync('pactl', ['get-sink-mute', '@DEFAULT_SINK@'], 3000)
+            ]);
+            if (paVol.ok && /(\d+)%/.test(paVol.stdout)) {
+                const pct = Math.min(100, parseInt(paVol.stdout.match(/(\d+)%/)[1], 10));
+                const muted = /yes/i.test(paMute.stdout);
+                document.getElementById('volume-slider').value = pct;
+                updateMuteUi(muted);
+                if (backendSub) backendSub.innerText = 'PulseAudio / PipeWire Master Output';
+                return;
+            }
+
+            // 3. Fallback to ALSA amixer
+            const alsaRes = await runShellAsync("amixer sget Master 2>/dev/null || amixer -D pulse sget Master 2>/dev/null", 3000);
+            if (alsaRes.ok && /(\d+)%/.test(alsaRes.stdout)) {
+                const pct = parseInt(alsaRes.stdout.match(/(\d+)%/)[1], 10);
+                const muted = /\[off\]/i.test(alsaRes.stdout);
+                document.getElementById('volume-slider').value = pct;
+                updateMuteUi(muted);
+                if (backendSub) backendSub.innerText = 'ALSA Hardware Mixer';
+                return;
+            }
+
+            document.getElementById('vol-val').innerText = `${document.getElementById('volume-slider').value}%`;
         }
 
         function updateVolume(value) {
-            document.getElementById('vol-val').innerText = `${value}%`;
-            try {
-                execSync(`amixer sset Master ${value}%`);
-            } catch (e) {
-                console.error("Volume adjustment failed:", e);
-            }
+            const pct = Math.max(0, Math.min(100, parseInt(value, 10) || 0));
+            document.getElementById('vol-val').innerText = isAudioMuted ? `Muted (${pct}%)` : `${pct}%`;
+
+            if (audioVolumeTimer) clearTimeout(audioVolumeTimer);
+            audioVolumeTimer = setTimeout(async () => {
+                let res = await runFileAsync('wpctl', ['set-volume', '@DEFAULT_AUDIO_SINK@', `${pct}%`], 3000);
+                if (!res.ok) res = await runFileAsync('pactl', ['set-sink-volume', '@DEFAULT_SINK@', `${pct}%`], 3000);
+                if (!res.ok) await runFileAsync('amixer', ['sset', 'Master', `${pct}%`], 3000);
+            }, 35);
         }
 
-        function setAudioSource(sourceVal) {
-            try {
-                const sinkName = sourceVal === 'hdmi' ? 'alsa_output.pci-0000_00_1f.3.hdmi-stereo' : 'alsa_output.pci-0000_00_1f.3.analog-stereo';
-                if (sourceVal !== 'default') {
-                    execSync(`pacmd set-default-sink ${sinkName}`);
+        async function toggleAudioMute() {
+            let res = await runFileAsync('wpctl', ['set-mute', '@DEFAULT_AUDIO_SINK@', 'toggle'], 3000);
+            if (!res.ok) res = await runFileAsync('pactl', ['set-sink-mute', '@DEFAULT_SINK@', 'toggle'], 3000);
+            if (!res.ok) await runFileAsync('amixer', ['sset', 'Master', 'toggle'], 3000);
+            await readSystemVolume();
+        }
+
+        async function refreshAudioDevices() {
+            const select = document.getElementById('audio-source');
+            const sub = document.getElementById('audio-sink-sub');
+            if (!select) return;
+
+            const [jsonRes, defRes] = await Promise.all([
+                runFileAsync('pactl', ['-f', 'json', 'list', 'sinks'], 4000),
+                runFileAsync('pactl', ['get-default-sink'], 3000)
+            ]);
+
+            const defaultSink = defRes.ok ? defRes.stdout.trim() : '';
+            const sinks = [];
+
+            if (jsonRes.ok && jsonRes.stdout.trim()) {
+                try {
+                    const parsed = JSON.parse(jsonRes.stdout);
+                    parsed.forEach(s => {
+                        const desc = s.description || (s.properties && (s.properties['device.description'] || s.properties['node.nick'])) || s.name;
+                        sinks.push({ name: s.name, label: desc });
+                    });
+                } catch (e) {}
+            }
+
+            if (sinks.length === 0) {
+                const shortRes = await runFileAsync('pactl', ['list', 'short', 'sinks'], 3000);
+                if (shortRes.ok && shortRes.stdout.trim()) {
+                    shortRes.stdout.trim().split('\n').forEach(line => {
+                        const parts = line.split(/\s+/);
+                        if (parts[1]) sinks.push({ name: parts[1], label: parts[1] });
+                    });
                 }
-            } catch (e) {
-                console.error("Source switching failed.", e);
+            }
+
+            select.innerHTML = '';
+            if (sinks.length > 0) {
+                sinks.forEach(s => {
+                    const opt = document.createElement('option');
+                    opt.value = s.name;
+                    opt.innerText = s.label;
+                    if (s.name === defaultSink) opt.selected = true;
+                    select.appendChild(opt);
+                });
+                if (sub) sub.innerText = `${sinks.length} audio output device(s) available`;
+            } else {
+                // Fallback: list ALSA sound cards from /proc/asound/cards
+                let alsaFound = false;
+                try {
+                    if (fs.existsSync('/proc/asound/cards')) {
+                        const raw = fs.readFileSync('/proc/asound/cards', 'utf8');
+                        raw.split('\n').forEach(line => {
+                            const m = line.match(/^\s*(\d+)\s+\[([^\]]+)\]:\s*(.+)/);
+                            if (m) {
+                                alsaFound = true;
+                                const opt = document.createElement('option');
+                                opt.value = `alsa:${m[1]}`;
+                                opt.innerText = `${m[3].trim()} (Card ${m[1]})`;
+                                select.appendChild(opt);
+                            }
+                        });
+                    }
+                } catch (e) {}
+                if (!alsaFound) {
+                    const opt = document.createElement('option');
+                    opt.value = 'default';
+                    opt.innerText = 'System Default Audio Output';
+                    select.appendChild(opt);
+                }
+                if (sub) sub.innerText = alsaFound ? 'ALSA Hardware Sound Cards' : 'Default system audio routing';
             }
         }
 
-        function testAudio() {
-            try {
-                execSync('paplay /usr/share/sounds/alsa/Front_Center.wav');
-            } catch (e) {
-                alert('Audio test ping initiated.');
+        async function setAudioSource(sinkVal) {
+            if (!sinkVal || sinkVal === 'default') return;
+            if (sinkVal.startsWith('alsa:')) return;
+
+            const res = await runFileAsync('pactl', ['set-default-sink', sinkVal], 4000);
+            if (res.ok) {
+                // Move active audio streams to the newly selected sink immediately
+                const inputsRes = await runFileAsync('pactl', ['list', 'short', 'sink-inputs'], 3000);
+                if (inputsRes.ok && inputsRes.stdout.trim()) {
+                    const moves = inputsRes.stdout.trim().split('\n').map(l => l.split(/\s+/)[0]).filter(Boolean);
+                    await Promise.all(moves.map(id => runFileAsync('pactl', ['move-sink-input', id, sinkVal], 3000)));
+                }
+                await readSystemVolume();
+                notifySettingToast('Audio Output Switched', document.getElementById('audio-source').selectedOptions[0]?.text || sinkVal);
+            } else {
+                notifySettingToast('Audio Switch Failed', res.stderr.trim() || 'Could not change audio output sink.');
             }
         }
 
-        // 6. Display Settings Integration
+        function playWebAudioStereoTest() {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            const ctx = new Ctx();
+            const notes = [
+                { freq: 440, pan: -0.8, delay: 0 },
+                { freq: 554.37, pan: 0.8, delay: 0.28 },
+                { freq: 659.25, pan: 0, delay: 0.56 }
+            ];
+            notes.forEach(n => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.value = n.freq;
+                gain.gain.setValueAtTime(0.14, ctx.currentTime + n.delay);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + n.delay + 0.26);
+                if (ctx.createStereoPanner) {
+                    const panner = ctx.createStereoPanner();
+                    panner.pan.value = n.pan;
+                    osc.connect(panner);
+                    panner.connect(gain);
+                } else {
+                    osc.connect(gain);
+                }
+                gain.connect(ctx.destination);
+                osc.start(ctx.currentTime + n.delay);
+                osc.stop(ctx.currentTime + n.delay + 0.28);
+            });
+            setTimeout(() => ctx.close().catch(() => {}), 1200);
+        }
+
+        async function testAudio() {
+            const btn = document.getElementById('btn-test-audio');
+            if (btn) { btn.disabled = true; btn.innerText = 'Playing Test Sound...'; }
+
+            let played = false;
+            if (fs.existsSync('/usr/share/sounds/freedesktop/stereo/audio-test-signal.oga')) {
+                const r = await runFileAsync('paplay', ['/usr/share/sounds/freedesktop/stereo/audio-test-signal.oga'], 5000);
+                played = r.ok;
+            }
+            if (!played && fs.existsSync('/usr/share/sounds/alsa/Front_Center.wav')) {
+                const r = await runFileAsync('paplay', ['/usr/share/sounds/alsa/Front_Center.wav'], 5000);
+                played = r.ok;
+                if (!played) {
+                    const r2 = await runFileAsync('aplay', ['-q', '/usr/share/sounds/alsa/Front_Center.wav'], 5000);
+                    played = r2.ok;
+                }
+            }
+            if (!played) {
+                playWebAudioStereoTest();
+            }
+
+            if (btn) { btn.disabled = false; btn.innerText = 'Play Test Sound'; }
+        }
+
+        // ==========================================
+        // 6. DISPLAY & SCREEN SETTINGS (Dynamic xrandr)
+        // ==========================================
         let revertTimeout = null;
         let countdownInterval = null;
         let previousResolution = '1920x1080';
         let previousRate = '60';
+        let previousOrientation = 'normal';
+        let detectedDisplaysCache = [];
+
+        const FALLBACK_MODES = [
+            { res: '3840x2160', rates: ['60', '59.94', '50', '30'] },
+            { res: '2560x1440', rates: ['144', '120', '60'] },
+            { res: '1920x1080', rates: ['144', '120', '60', '59.94', '50'] },
+            { res: '1920x1200', rates: ['60'] },
+            { res: '1680x1050', rates: ['60'] },
+            { res: '1600x900', rates: ['60'] },
+            { res: '1366x768', rates: ['60'] },
+            { res: '1280x720', rates: ['60', '59.94', '50'] },
+            { res: '1024x768', rates: ['60'] }
+        ];
 
         function calculateAspectRatio(w, h) {
             function gcd(a, b) { return b === 0 ? a : gcd(b, a % b); }
@@ -895,59 +2860,119 @@
             return ratio;
         }
 
+        function formatResolutionLabel(res) {
+            const [w, h] = res.split('x').map(Number);
+            if (!w || !h) return res;
+            const aspect = calculateAspectRatio(w, h).split(' ')[0];
+            let tier = '';
+            if (w === 3840 && h === 2160) tier = ' - 4K UHD';
+            else if (w === 2560 && h === 1440) tier = ' - 2K QHD';
+            else if (w === 1920 && h === 1080) tier = ' - 1080p FHD';
+            else if (w === 1280 && h === 720) tier = ' - 720p HD';
+            return `${w} × ${h} (${aspect}${tier})`;
+        }
+
         function updateAspectPill() {
             const resVal = document.getElementById('resolution-select').value;
             const parts = resVal.split('x').map(Number);
             if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
-                const ratioText = calculateAspectRatio(parts[0], parts[1]);
-                document.getElementById('aspect-ratio-pill').innerText = ratioText;
+                document.getElementById('aspect-ratio-pill').innerText = calculateAspectRatio(parts[0], parts[1]);
             }
+            populateRefreshRatesForSelectedMode();
         }
 
-        function detectDisplays() {
+        function populateRefreshRatesForSelectedMode(preferredRate = null) {
+            const dispName = document.getElementById('display-select').value;
+            const resVal = document.getElementById('resolution-select').value;
+            const rateSelect = document.getElementById('refresh-rate-select');
+            const disp = detectedDisplaysCache.find(d => d.name === dispName);
+            const modeObj = disp && disp.modes.find(m => m.res === resVal);
+            const rates = (modeObj && modeObj.rates.length > 0) ? modeObj.rates : ['60', '59.94', '50', '30'];
+
+            const prevSelected = preferredRate || rateSelect.value;
+            rateSelect.innerHTML = rates.map(r => `<option value="${r}">${r} Hz</option>`).join('');
+            const match = rates.find(r => r === prevSelected || Math.abs(parseFloat(r) - parseFloat(prevSelected)) < 0.1);
+            if (match) rateSelect.value = match;
+        }
+
+        async function detectDisplays() {
             const select = document.getElementById('display-select');
-            select.innerHTML = '';
             let detected = [];
 
-            try {
-                const output = execSync('xrandr --query 2>/dev/null').toString();
-                const lines = output.split('\n');
+            const xrRes = await runFileAsync('xrandr', ['--query'], 4000);
+            if (xrRes.ok && xrRes.stdout.trim()) {
+                const lines = xrRes.stdout.split('\n');
                 let currentDisp = null;
 
                 lines.forEach(line => {
-                    const match = line.match(/^([A-Za-z0-9\-_]+)\s+(connected|disconnected)(\s+primary)?\s*([0-9]+x[0-9]+)?/);
-                    if (match) {
-                        const name = match[1];
-                        const connected = match[2] === 'connected';
-                        const isPrimary = !!match[3];
-                        const curRes = match[4] || null;
+                    const headerMatch = line.match(/^([A-Za-z0-9\-_]+)\s+(connected|disconnected)(\s+primary)?(?:\s+([0-9]+x[0-9]+)\+\d+\+\d+)?(?:\s+(inverted|left|right))?/);
+                    if (headerMatch) {
+                        const name = headerMatch[1];
+                        const connected = headerMatch[2] === 'connected';
+                        const isPrimary = !!headerMatch[3];
+                        const activeRes = headerMatch[4] || null;
+                        const activeOrient = headerMatch[5] || 'normal';
                         if (connected) {
-                            currentDisp = { name, isPrimary, curRes, modes: [] };
+                            currentDisp = {
+                                name,
+                                isPrimary,
+                                activeRes,
+                                activeRate: '60',
+                                activeOrient,
+                                realXrandr: true,
+                                modes: []
+                            };
                             detected.push(currentDisp);
                         } else {
                             currentDisp = null;
                         }
-                    } else if (currentDisp && line.match(/^\s+([0-9]+x[0-9]+)/)) {
-                        const m = line.match(/^\s+([0-9]+x[0-9]+)/);
-                        if (m && !currentDisp.modes.includes(m[1])) {
-                            currentDisp.modes.push(m[1]);
+                    } else if (currentDisp) {
+                        const modeMatch = line.match(/^\s+([0-9]+x[0-9]+)\s+(.+)$/);
+                        if (modeMatch) {
+                            const res = modeMatch[1];
+                            const rest = modeMatch[2];
+                            const rateTokens = rest.match(/[0-9]+(?:\.[0-9]+)?[\*\+]*/g) || [];
+                            const cleanRates = [];
+                            rateTokens.forEach(tok => {
+                                const numStr = tok.replace(/[\*\+]/g, '');
+                                if (!cleanRates.includes(numStr)) cleanRates.push(numStr);
+                                if (tok.includes('*')) {
+                                    currentDisp.activeRes = res;
+                                    currentDisp.activeRate = numStr;
+                                }
+                            });
+                            let existing = currentDisp.modes.find(m => m.res === res);
+                            if (!existing) {
+                                existing = { res, rates: cleanRates };
+                                currentDisp.modes.push(existing);
+                            } else {
+                                cleanRates.forEach(r => { if (!existing.rates.includes(r)) existing.rates.push(r); });
+                            }
                         }
                     }
                 });
-            } catch (e) {
-                console.warn("xrandr query failed or non-X11 environment:", e.message);
             }
 
             if (detected.length === 0) {
+                const screenRes = `${window.screen.width || 1920}x${window.screen.height || 1080}`;
+                const modesCopy = JSON.parse(JSON.stringify(FALLBACK_MODES));
+                if (!modesCopy.some(m => m.res === screenRes)) {
+                    modesCopy.unshift({ res: screenRes, rates: ['60'] });
+                }
                 detected.push({
-                    name: 'HDMI-1',
+                    name: 'Primary-Display',
                     isPrimary: true,
-                    curRes: `${window.screen.width}x${window.screen.height}`,
-                    modes: ['3840x2160', '2560x1440', '1920x1080', '1680x1050', '1600x900', '1366x768', '1280x720']
+                    activeRes: localStorage.getItem('system_display_res') || screenRes,
+                    activeRate: localStorage.getItem('system_display_rate') || '60',
+                    activeOrient: localStorage.getItem('system_display_orientation') || 'normal',
+                    realXrandr: false,
+                    modes: modesCopy
                 });
             }
 
-            detected.forEach((disp, idx) => {
+            detectedDisplaysCache = detected;
+            select.innerHTML = '';
+            detected.forEach(disp => {
                 const opt = document.createElement('option');
                 opt.value = disp.name;
                 opt.innerText = `${disp.name} ${disp.isPrimary ? '(Primary TV / Monitor)' : '(Secondary Display)'}`;
@@ -964,13 +2989,35 @@
 
         function onDisplaySelected() {
             const dispName = document.getElementById('display-select').value;
-            document.getElementById('display-status').innerText = 'Connected & Active';
-            
+            const disp = detectedDisplaysCache.find(d => d.name === dispName) || detectedDisplaysCache[0];
+            if (!disp) return;
+
+            document.getElementById('display-status').innerText = disp.realXrandr ? 'Connected & Active' : 'Windowed / Wayland Session';
+
             let ifaceText = 'HDMI Output';
-            if (dispName.toLowerCase().includes('dp')) ifaceText = 'DisplayPort';
-            else if (dispName.toLowerCase().includes('edp')) ifaceText = 'Internal eDP Screen';
+            if (dispName.toLowerCase().includes('dp') && !dispName.toLowerCase().includes('edp')) ifaceText = 'DisplayPort';
+            else if (dispName.toLowerCase().includes('edp')) ifaceText = 'Internal eDP Panel';
             else if (dispName.toLowerCase().includes('vga')) ifaceText = 'VGA Analog';
+            else if (!disp.realXrandr) ifaceText = 'System Display Compositor';
             document.getElementById('display-interface').innerText = `${ifaceText} (${dispName})`;
+
+            const resSelect = document.getElementById('resolution-select');
+            const modes = disp.modes && disp.modes.length > 0 ? disp.modes : FALLBACK_MODES;
+            resSelect.innerHTML = modes.map(m => `<option value="${m.res}">${formatResolutionLabel(m.res)}</option>`).join('');
+
+            const targetRes = disp.activeRes || localStorage.getItem('system_display_res') || modes[0].res;
+            if ([...resSelect.options].some(o => o.value === targetRes)) {
+                resSelect.value = targetRes;
+            }
+
+            const targetRate = disp.activeRate || localStorage.getItem('system_display_rate') || '60';
+            populateRefreshRatesForSelectedMode(targetRate);
+
+            const orientSelect = document.getElementById('orientation-select');
+            orientSelect.value = disp.activeOrient || localStorage.getItem('system_display_orientation') || 'normal';
+
+            updateAspectPill();
+            updateCurrentGeomDisplay(disp);
         }
 
         function onScaleSliderChange(val) {
@@ -980,46 +3027,64 @@
         function setScale(scale) {
             document.getElementById('scale-val').innerText = `${scale}%`;
             document.getElementById('scale-slider').value = scale;
-            
+
             const factor = parseFloat(scale) / 100;
             try {
-                const { webFrame } = require('electron');
-                webFrame.setZoomFactor(factor);
+                if (webFrameRef) webFrameRef.setZoomFactor(factor);
+                else document.documentElement.style.zoom = factor;
             } catch (e) {
                 document.documentElement.style.zoom = factor;
             }
             localStorage.setItem('system_display_scale', scale);
         }
 
-        function updateCurrentGeomDisplay() {
-            const res = localStorage.getItem('system_display_res') || `${window.screen.width} × ${window.screen.height}`;
-            const rate = localStorage.getItem('system_display_rate') || '60';
+        function updateCurrentGeomDisplay(dispOverride = null) {
+            const dispName = document.getElementById('display-select').value;
+            const disp = dispOverride || detectedDisplaysCache.find(d => d.name === dispName);
+            const res = (disp && disp.activeRes) || localStorage.getItem('system_display_res') || `${window.screen.width}x${window.screen.height}`;
+            const rate = (disp && disp.activeRate) || localStorage.getItem('system_display_rate') || '60';
             const parts = res.replace('×', 'x').split('x').map(s => s.trim());
             const ratio = (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) ? calculateAspectRatio(parseInt(parts[0]), parseInt(parts[1])) : '16:9';
             document.getElementById('current-geom-val').innerText = `${parts.join(' × ')} @ ${rate}Hz (${ratio})`;
         }
 
-        function applyDisplaySettings() {
+        async function applyDisplaySettings() {
             const display = document.getElementById('display-select').value;
             const res = document.getElementById('resolution-select').value;
             const rate = document.getElementById('refresh-rate-select').value;
             const orient = document.getElementById('orientation-select').value;
+            const disp = detectedDisplaysCache.find(d => d.name === display);
 
-            previousResolution = localStorage.getItem('system_display_res') || '1920x1080';
-            previousRate = localStorage.getItem('system_display_rate') || '60';
+            previousResolution = (disp && disp.activeRes) || localStorage.getItem('system_display_res') || '1920x1080';
+            previousRate = (disp && disp.activeRate) || localStorage.getItem('system_display_rate') || '60';
+            previousOrientation = (disp && disp.activeOrient) || localStorage.getItem('system_display_orientation') || 'normal';
 
-            try {
-                execSync(`xrandr --output ${display} --mode ${res} --rate ${rate} --rotate ${orient} 2>/dev/null`);
-            } catch (e) {
-                console.warn("xrandr execution note:", e.message);
+            if (!disp || !disp.realXrandr) {
+                localStorage.setItem('system_display_res', res);
+                localStorage.setItem('system_display_output', display);
+                localStorage.setItem('system_display_rate', rate);
+                localStorage.setItem('system_display_orientation', orient);
+                updateCurrentGeomDisplay();
+                notifySettingToast('Display Preferences Saved', 'XRandR output switching requires an active X11 LightDM session.');
+                return;
             }
+
+            const xrApply = await runFileAsync('xrandr', ['--output', display, '--mode', res, '--rate', rate, '--rotate', orient], 6000);
+            if (!xrApply.ok) {
+                notifySettingToast('Display Mode Unsupported', xrApply.stderr.trim() || `Could not apply ${res} @ ${rate}Hz on ${display}.`);
+                return;
+            }
+
+            disp.activeRes = res;
+            disp.activeRate = rate;
+            disp.activeOrient = orient;
 
             localStorage.setItem('system_display_res', res);
             localStorage.setItem('system_display_output', display);
             localStorage.setItem('system_display_rate', rate);
             localStorage.setItem('system_display_orientation', orient);
 
-            updateCurrentGeomDisplay();
+            updateCurrentGeomDisplay(disp);
             showConfirmationModal();
         }
 
@@ -1048,69 +3113,840 @@
             clearInterval(countdownInterval);
             clearTimeout(revertTimeout);
             document.getElementById('confirm-modal').style.display = 'none';
+            notifySettingToast('Display Settings Kept', 'Active resolution and refresh rate saved.');
         }
 
-        function revertDisplayChanges() {
+        async function revertDisplayChanges() {
             clearInterval(countdownInterval);
             clearTimeout(revertTimeout);
             document.getElementById('confirm-modal').style.display = 'none';
 
             const display = document.getElementById('display-select').value;
-            try {
-                execSync(`xrandr --output ${display} --mode ${previousResolution} --rate ${previousRate} 2>/dev/null`);
-            } catch (e) {}
+            await runFileAsync('xrandr', ['--output', display, '--mode', previousResolution, '--rate', previousRate, '--rotate', previousOrientation], 6000);
 
             localStorage.setItem('system_display_res', previousResolution);
             localStorage.setItem('system_display_rate', previousRate);
-            document.getElementById('resolution-select').value = previousResolution;
-            document.getElementById('refresh-rate-select').value = previousRate;
-            updateAspectPill();
-            updateCurrentGeomDisplay();
+            localStorage.setItem('system_display_orientation', previousOrientation);
+            await detectDisplays();
         }
 
-        function resetDisplayDefaults() {
+        async function resetDisplayDefaults() {
             setScale(100);
-            document.getElementById('resolution-select').value = '1920x1080';
-            document.getElementById('refresh-rate-select').value = '60';
+            const resSelect = document.getElementById('resolution-select');
+            if ([...resSelect.options].some(o => o.value === '1920x1080')) {
+                resSelect.value = '1920x1080';
+            }
+            populateRefreshRatesForSelectedMode('60');
             document.getElementById('orientation-select').value = 'normal';
             updateAspectPill();
-            applyDisplaySettings();
+            await applyDisplaySettings();
         }
 
-        function initDisplaySettings() {
-            detectDisplays();
-
-            const savedRes = localStorage.getItem('system_display_res') || '1920x1080';
-            const savedRate = localStorage.getItem('system_display_rate') || '60';
-            const savedOrient = localStorage.getItem('system_display_orientation') || 'normal';
+        async function initDisplaySettings() {
             const savedScale = localStorage.getItem('system_display_scale') || '100';
+            setScale(parseInt(savedScale, 10));
+            await detectDisplays();
+        }
 
-            const resSelect = document.getElementById('resolution-select');
-            if ([...resSelect.options].some(o => o.value === savedRes)) {
-                resSelect.value = savedRes;
+        // 7. Controllers & Bluetooth Settings Integration
+        const TESTER_BTN_LABELS = [
+            'B0 (A/✕)', 'B1 (B/○)', 'B2 (X/□)', 'B3 (Y/△)',
+            'L1/LB', 'R1/RB', 'L2/LT', 'R2/RT',
+            'Select', 'Start', 'L3', 'R3',
+            'Up', 'Down', 'Left', 'Right', 'Guide'
+        ];
+
+        const REMAP_ACTIONS = [
+            { key: 'confirm', label: 'Confirm / Select' },
+            { key: 'back', label: 'Back / Cancel' },
+            { key: 'actionX', label: 'Context Action (Customize / Play-Pause)' },
+            { key: 'actionY', label: 'Secondary Action (Quick Settings / Stats)' },
+            { key: 'lb', label: 'Previous Tab / Slide (L1 / LB)' },
+            { key: 'rb', label: 'Next Tab / Slide (R1 / RB)' },
+            { key: 'lt', label: 'Scroll Up Trigger (L2 / LT)' },
+            { key: 'rt', label: 'Scroll Down Trigger (R2 / RT)' },
+            { key: 'select', label: 'View / Share / Select' },
+            { key: 'start', label: 'Menu / Flyout / Options' },
+            { key: 'l3', label: 'Left Stick Click (L3)' },
+            { key: 'r3', label: 'Toggle Virtual Cursor (R3)' },
+            { key: 'dpadUp', label: 'D-Pad Up' },
+            { key: 'dpadDown', label: 'D-Pad Down' },
+            { key: 'dpadLeft', label: 'D-Pad Left' },
+            { key: 'dpadRight', label: 'D-Pad Right' },
+            { key: 'guide', label: 'Home / Guide Button (Hold = Home)' }
+        ];
+
+        let cachedBtDevices = [];
+
+        function escapeUiText(s) {
+            return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+
+        function saveCtrlSetting(key, val) {
+            if (!window.ControllerManager) return;
+            window.ControllerManager.updateSettings({ [key]: val });
+        }
+
+        function onCtrlSlider(key, val, labelId, suffix = '') {
+            const num = parseInt(val, 10);
+            const lbl = document.getElementById(labelId);
+            if (lbl) lbl.innerText = `${num}${suffix}`;
+            saveCtrlSetting(key, num);
+        }
+
+        function updateDeadzoneRings() {
+            const ldz = parseInt(document.getElementById('ctrl-ldz-slider').value || '18', 10);
+            const rdz = parseInt(document.getElementById('ctrl-rdz-slider').value || '15', 10);
+            const lRing = document.getElementById('tester-ldz-ring');
+            const rRing = document.getElementById('tester-rdz-ring');
+            if (lRing) {
+                const px = Math.round((ldz / 100) * 112);
+                lRing.style.width = `${px}px`;
+                lRing.style.height = `${px}px`;
             }
-            document.getElementById('refresh-rate-select').value = savedRate;
-            document.getElementById('orientation-select').value = savedOrient;
+            if (rRing) {
+                const px = Math.round((rdz / 100) * 112);
+                rRing.style.width = `${px}px`;
+                rRing.style.height = `${px}px`;
+            }
+        }
 
-            setScale(parseInt(savedScale));
-            updateAspectPill();
-            updateCurrentGeomDisplay();
+        function testControllerRumble() {
+            if (!window.ControllerManager) return;
+            const ok = window.ControllerManager.triggerRumble(280, 0.75, 0.9, null);
+            if (!ok) {
+                window.ControllerManager.showToast('Rumble Test', 'No active controller with haptic actuator reported yet (press a button on your controller first).');
+            } else {
+                window.ControllerManager.showToast('Rumble Test', 'Sent dual-motor haptic pulse to active controller(s).');
+            }
+        }
+
+        function getTransportBadgeClass(connType) {
+            const lower = (connType || '').toLowerCase();
+            if (lower.includes('bluetooth')) return 'bt';
+            if (lower.includes('2.4g') || lower.includes('wireless')) return 'dongle';
+            return 'usb';
+        }
+
+        function refreshControllerLists() {
+            if (!window.ControllerManager) return;
+            window.ControllerManager.scanSystemControllers();
+            const list = window.ControllerManager.getConnectedControllers();
+            const container = document.getElementById('connected-controllers-list');
+            const badge = document.getElementById('ctrl-connected-badge');
+
+            if (badge) {
+                badge.innerText = `${list.length} Connected`;
+                badge.style.backgroundColor = list.length > 0 ? 'rgba(46, 213, 115, 0.15)' : 'rgba(255, 255, 255, 0.08)';
+                badge.style.color = list.length > 0 ? 'var(--success-color)' : '#aaa';
+            }
+
+            if (!container) return;
+
+            if (list.length === 0) {
+                container.innerHTML = `
+                    <div style="color: var(--text-muted); padding: 14px; border: 1px dashed #333; border-radius: 12px; line-height: 1.5;">
+                        No active controllers detected yet. Plug in any <b>USB controller</b> or <b>2.4GHz wireless adapter</b>, press a button to wake a paired controller, or pair a <b>Bluetooth controller</b> below.
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = list.map(c => {
+                const badgeCls = getTransportBadgeClass(c.connectionType);
+                const battHtml = c.battery !== null && c.battery !== undefined
+                    ? `<span class="pill-tag battery">&#128267; ${c.battery}%${c.batteryStatus ? ' • ' + escapeUiText(c.batteryStatus) : ''}</span>`
+                    : '';
+                const subDetails = [
+                    `Player ${c.slot}`,
+                    c.brand ? c.brand.toUpperCase() : 'HID',
+                    c.vpId && c.vpId !== '0000:0000' ? `ID ${c.vpId}` : '',
+                    c.mac ? `MAC ${c.mac}` : '',
+                    c.activeInWebApi ? `${c.buttonsCount} btns / ${c.axesCount} axes` : 'Standby (press any button)'
+                ].filter(Boolean).join(' • ');
+
+                return `
+                    <div class="device-item">
+                        <div class="device-meta">
+                            <div class="device-icon-box">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="2" y="6" width="20" height="12" rx="5"></rect>
+                                    <path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"></path>
+                                </svg>
+                            </div>
+                            <div>
+                                <div class="device-title">
+                                    <span>${escapeUiText(c.name)}</span>
+                                    <span class="pill-tag ${badgeCls}">${escapeUiText(c.connectionType)}</span>
+                                    ${battHtml}
+                                </div>
+                                <div class="device-sub">${escapeUiText(subDetails)}</div>
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 8px; align-items: center;">
+                            ${c.activeInWebApi ? `<button class="btn-mini" onclick="window.ControllerManager.triggerRumble(220, 0.7, 0.8, ${c.index})">Ping Rumble</button>` : ''}
+                            ${c.mac ? `<button class="btn-mini danger" onclick="disconnectBtDevice('${escapeUiText(c.mac)}')">Disconnect</button>` : ''}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function refreshBluetoothAll() {
+            if (!window.ControllerManager) return;
+            const status = await window.ControllerManager.bluetooth.getAdapterStatus();
+            const sub = document.getElementById('bt-adapter-sub');
+            const badge = document.getElementById('bt-status-badge');
+            const toggle = document.getElementById('bt-power-toggle');
+
+            if (!status.available) {
+                if (sub) sub.innerText = 'No BlueZ Bluetooth hardware adapter detected on this machine';
+                if (badge) {
+                    badge.innerText = 'Unavailable';
+                    badge.style.backgroundColor = 'rgba(255, 71, 87, 0.15)';
+                    badge.style.color = 'var(--danger-color)';
+                }
+                if (toggle) { toggle.checked = false; toggle.disabled = true; }
+                document.getElementById('bt-devices-list').innerHTML = `<div style="color: var(--text-muted); padding: 10px 0;">Plug in a USB Bluetooth adapter to pair wireless Bluetooth controllers.</div>`;
+                return;
+            }
+
+            if (toggle) {
+                toggle.disabled = false;
+                toggle.checked = status.powered;
+            }
+            if (sub) {
+                sub.innerText = `${status.name}${status.address ? ' (' + status.address + ')' : ''}`;
+            }
+            if (badge) {
+                if (status.discovering) {
+                    badge.innerText = 'Scanning...';
+                    badge.style.backgroundColor = 'rgba(255, 215, 0, 0.18)';
+                    badge.style.color = 'var(--accent-color)';
+                } else if (status.powered) {
+                    badge.innerText = 'Powered On';
+                    badge.style.backgroundColor = 'rgba(46, 213, 115, 0.15)';
+                    badge.style.color = 'var(--success-color)';
+                } else {
+                    badge.innerText = 'Powered Off';
+                    badge.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
+                    badge.style.color = '#aaa';
+                }
+            }
+
+            if (status.powered) {
+                await refreshBluetoothDevices();
+            } else {
+                document.getElementById('bt-devices-list').innerHTML = `<div style="color: var(--text-muted); padding: 10px 0;">Turn on the Bluetooth adapter above to connect or pair wireless controllers.</div>`;
+            }
+        }
+
+        async function onBtPowerToggle(enabled) {
+            if (!window.ControllerManager) return;
+            document.getElementById('bt-status-badge').innerText = enabled ? 'Starting...' : 'Stopping...';
+            await window.ControllerManager.bluetooth.setPower(enabled);
+            await refreshBluetoothAll();
+        }
+
+        function onBtFilterChange(checked) {
+            saveCtrlSetting('bluetoothControllersOnly', checked);
+            renderBluetoothDeviceList(cachedBtDevices);
+        }
+
+        async function refreshBluetoothDevices() {
+            if (!window.ControllerManager) return;
+            const devs = await window.ControllerManager.bluetooth.getDevices();
+            cachedBtDevices = devs;
+            renderBluetoothDeviceList(devs);
+        }
+
+        function renderBluetoothDeviceList(devs) {
+            const container = document.getElementById('bt-devices-list');
+            if (!container) return;
+            const filterOnly = document.getElementById('bt-filter-controllers').checked;
+            const filtered = filterOnly ? devs.filter(d => d.isController || d.paired || d.connected) : devs;
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div style="color: var(--text-muted); padding: 12px; border: 1px dashed #333; border-radius: 12px;">
+                        ${window.ControllerManager.bluetooth.isScanning()
+                            ? 'Scanning nearby Bluetooth devices... Put your controller into pairing mode now.'
+                            : 'No paired or discovered Bluetooth devices shown. Click "Scan for Bluetooth Controllers" to discover nearby gamepads.'}
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = filtered.map(d => {
+                const statePill = d.connected
+                    ? `<span class="pill-tag connected">Connected</span>`
+                    : (d.paired ? `<span class="pill-tag bt">Paired</span>` : `<span class="pill-tag">Available</span>`);
+                const ctrlPill = d.isController ? `<span class="pill-tag usb">Controller</span>` : '';
+                const battPill = d.battery !== null ? `<span class="pill-tag battery">&#128267; ${d.battery}%</span>` : '';
+
+                let actionsHtml = '';
+                if (d.connected) {
+                    actionsHtml = `
+                        <button class="btn-mini" onclick="disconnectBtDevice('${escapeUiText(d.mac)}')">Disconnect</button>
+                        <button class="btn-mini danger" onclick="forgetBtDevice('${escapeUiText(d.mac)}', '${escapeUiText(d.name)}')">Forget</button>
+                    `;
+                } else if (d.paired) {
+                    actionsHtml = `
+                        <button class="btn-mini primary" onclick="connectBtDevice('${escapeUiText(d.mac)}', '${escapeUiText(d.name)}', this)">Connect</button>
+                        <button class="btn-mini danger" onclick="forgetBtDevice('${escapeUiText(d.mac)}', '${escapeUiText(d.name)}')">Forget</button>
+                    `;
+                } else {
+                    actionsHtml = `
+                        <button class="btn-mini primary" onclick="connectBtDevice('${escapeUiText(d.mac)}', '${escapeUiText(d.name)}', this)">Pair &amp; Connect</button>
+                    `;
+                }
+
+                return `
+                    <div class="device-item">
+                        <div class="device-meta">
+                            <div class="device-icon-box" style="${d.connected ? 'border-color: var(--success-color); color: var(--success-color); background: rgba(46,213,115,0.12);' : ''}">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5"></polyline>
+                                </svg>
+                            </div>
+                            <div>
+                                <div class="device-title">
+                                    <span>${escapeUiText(d.name)}</span>
+                                    ${statePill}
+                                    ${ctrlPill}
+                                    ${battPill}
+                                </div>
+                                <div class="device-sub">MAC ${escapeUiText(d.mac)}${d.icon ? ' • ' + escapeUiText(d.icon) : ''}</div>
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 8px; align-items: center;">
+                            ${actionsHtml}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function toggleBluetoothScan() {
+            if (!window.ControllerManager) return;
+            const btn = document.getElementById('bt-scan-btn');
+            if (window.ControllerManager.bluetooth.isScanning()) {
+                window.ControllerManager.bluetooth.stopScan();
+                btn.innerText = 'Scan for Bluetooth Controllers';
+                refreshBluetoothAll();
+                return;
+            }
+            btn.innerText = 'Stop Scanning...';
+            document.getElementById('bt-status-badge').innerText = 'Scanning...';
+            await window.ControllerManager.bluetooth.startScan(14000, (devs, stillScanning) => {
+                cachedBtDevices = devs;
+                renderBluetoothDeviceList(devs);
+                if (!stillScanning) {
+                    btn.innerText = 'Scan for Bluetooth Controllers';
+                    refreshBluetoothAll();
+                }
+            });
+        }
+
+        async function connectBtDevice(mac, name, btnEl) {
+            if (!window.ControllerManager) return;
+            if (btnEl) {
+                btnEl.disabled = true;
+                btnEl.innerText = 'Connecting...';
+            }
+            window.ControllerManager.showToast(name, 'Pairing & connecting via Bluetooth...');
+            const res = await window.ControllerManager.bluetooth.pairAndConnect(mac);
+            if (res.connected) {
+                window.ControllerManager.showToast(name, 'Bluetooth Connected!');
+            } else {
+                window.ControllerManager.showToast(name, res.message || 'Could not complete connection. Ensure device is in pairing mode.');
+            }
+            await refreshBluetoothDevices();
+            refreshControllerLists();
+        }
+
+        async function disconnectBtDevice(mac) {
+            if (!window.ControllerManager) return;
+            await window.ControllerManager.bluetooth.disconnect(mac);
+            await refreshBluetoothDevices();
+            refreshControllerLists();
+        }
+
+        async function forgetBtDevice(mac, name) {
+            if (!window.ControllerManager) return;
+            if (!confirm(`Forget Bluetooth device "${name}" (${mac})?`)) return;
+            await window.ControllerManager.bluetooth.remove(mac);
+            await refreshBluetoothDevices();
+            refreshControllerLists();
+        }
+
+        function openRemapModal() {
+            const modal = document.getElementById('gp-remap-modal');
+            if (!modal || !window.ControllerManager) return;
+            renderRemapList();
+            modal.style.display = 'flex';
+        }
+
+        function closeRemapModal() {
+            if (window.ControllerManager) window.ControllerManager.cancelButtonCapture();
+            const modal = document.getElementById('gp-remap-modal');
+            if (modal) modal.style.display = 'none';
+        }
+
+        function renderRemapList(listeningKey = null) {
+            const listEl = document.getElementById('gp-remap-rows');
+            if (!listEl || !window.ControllerManager) return;
+            const s = window.ControllerManager.getSettings();
+            const bmap = s.buttonMap || {};
+
+            listEl.innerHTML = REMAP_ACTIONS.map(act => {
+                const curIdx = bmap[act.key];
+                const isListening = listeningKey === act.key;
+                const btnLabel = isListening
+                    ? 'Press any controller button...'
+                    : (TESTER_BTN_LABELS[curIdx] || `Button ${curIdx}`);
+                return `
+                    <div class="remap-row">
+                        <span style="font-size: 0.96rem; font-weight: 500;">${escapeUiText(act.label)}</span>
+                        <button class="btn-mini ${isListening ? 'primary' : ''}" onclick="startRemapCapture('${act.key}')">
+                            ${escapeUiText(btnLabel)}
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function startRemapCapture(actionKey) {
+            if (!window.ControllerManager) return;
+            renderRemapList(actionKey);
+            window.ControllerManager.captureNextButton((buttonIndex) => {
+                window.ControllerManager.updateSettings({
+                    buttonMap: { [actionKey]: buttonIndex }
+                });
+                renderRemapList(null);
+            });
+        }
+
+        function resetRemapDefaults() {
+            if (!window.ControllerManager) return;
+            window.ControllerManager.cancelButtonCapture();
+            window.ControllerManager.resetButtonMap();
+            renderRemapList(null);
+        }
+
+        function resetAllControllerDefaults() {
+            if (!window.ControllerManager) return;
+            window.ControllerManager.resetButtonMap();
+            window.ControllerManager.updateSettings({
+                enabled: true,
+                profile: 'auto',
+                confirmLayout: 'auto',
+                vibration: true,
+                vibrationIntensity: 70,
+                showHud: true,
+                uiSounds: true,
+                leftDeadzone: 18,
+                rightDeadzone: 15,
+                cursorMode: 'auto',
+                cursorSpeed: 100,
+                scrollSpeed: 100,
+                bluetoothControllersOnly: false
+            });
+            syncControllerSettingsForm();
+            window.ControllerManager.showToast('Controller Settings', 'Restored all controller settings to defaults.');
+        }
+
+        function syncControllerSettingsForm() {
+            if (!window.ControllerManager) return;
+            const s = window.ControllerManager.getSettings();
+            document.getElementById('ctrl-enabled-toggle').checked = !!s.enabled;
+            document.getElementById('ctrl-profile-select').value = s.profile || 'auto';
+            document.getElementById('ctrl-confirm-select').value = s.confirmLayout || 'auto';
+            document.getElementById('ctrl-hud-toggle').checked = !!s.showHud;
+            document.getElementById('ctrl-sounds-toggle').checked = !!s.uiSounds;
+            document.getElementById('ctrl-vibration-toggle').checked = !!s.vibration;
+            document.getElementById('ctrl-vib-slider').value = s.vibrationIntensity ?? 70;
+            document.getElementById('ctrl-vib-val').innerText = `${s.vibrationIntensity ?? 70}%`;
+
+            document.getElementById('ctrl-cursor-mode').value = s.cursorMode || 'auto';
+            document.getElementById('ctrl-cursor-speed').value = s.cursorSpeed ?? 100;
+            document.getElementById('ctrl-cursor-speed-val').innerText = `${s.cursorSpeed ?? 100}%`;
+            document.getElementById('ctrl-scroll-speed').value = s.scrollSpeed ?? 100;
+            document.getElementById('ctrl-scroll-speed-val').innerText = `${s.scrollSpeed ?? 100}%`;
+
+            document.getElementById('ctrl-ldz-slider').value = s.leftDeadzone ?? 18;
+            document.getElementById('ctrl-ldz-val').innerText = `${s.leftDeadzone ?? 18}%`;
+            document.getElementById('ctrl-rdz-slider').value = s.rightDeadzone ?? 15;
+            document.getElementById('ctrl-rdz-val').innerText = `${s.rightDeadzone ?? 15}%`;
+            document.getElementById('bt-filter-controllers').checked = !!s.bluetoothControllersOnly;
+
+            updateDeadzoneRings();
+        }
+
+        function initControllerSettings() {
+            const btnWrap = document.getElementById('tester-buttons-container');
+            if (btnWrap) {
+                btnWrap.innerHTML = TESTER_BTN_LABELS.map((lbl, idx) =>
+                    `<span class="tester-btn-chip" id="tester-chip-${idx}">${escapeUiText(lbl)}</span>`
+                ).join('');
+            }
+
+            syncControllerSettingsForm();
+            refreshControllerLists();
+            refreshBluetoothAll();
+
+            if (window.ControllerManager) {
+                window.ControllerManager.on('controllers-changed', () => {
+                    refreshControllerLists();
+                });
+
+                window.ControllerManager.on('frame', ({ pads }) => {
+                    const ctrlView = document.getElementById('controllers');
+                    if (!ctrlView || !ctrlView.classList.contains('active')) return;
+                    const p = pads && pads[0];
+                    const nameEl = document.getElementById('tester-active-name');
+                    if (!p) {
+                        if (nameEl) nameEl.innerText = 'Move sticks or press buttons on any connected controller to test';
+                        return;
+                    }
+                    if (nameEl) nameEl.innerText = `Testing: ${p.id}`;
+
+                    const lx = (p.axes && p.axes[0]) || 0;
+                    const ly = (p.axes && p.axes[1]) || 0;
+                    const rx = (p.axes && p.axes[2]) || 0;
+                    const ry = (p.axes && p.axes[3]) || 0;
+
+                    const lDot = document.getElementById('tester-lstick-dot');
+                    const rDot = document.getElementById('tester-rstick-dot');
+                    if (lDot) lDot.style.transform = `translate(${(lx * 46).toFixed(1)}px, ${(ly * 46).toFixed(1)}px)`;
+                    if (rDot) rDot.style.transform = `translate(${(rx * 46).toFixed(1)}px, ${(ry * 46).toFixed(1)}px)`;
+
+                    document.getElementById('tester-lstick-coords').innerText = `L-Stick: ${lx.toFixed(2)}, ${ly.toFixed(2)}`;
+                    document.getElementById('tester-rstick-coords').innerText = `R-Stick: ${rx.toFixed(2)}, ${ry.toFixed(2)}`;
+
+                    const lt = (p.buttons && p.buttons[6]) ? (typeof p.buttons[6] === 'object' ? p.buttons[6].value : p.buttons[6]) : 0;
+                    const rt = (p.buttons && p.buttons[7]) ? (typeof p.buttons[7] === 'object' ? p.buttons[7].value : p.buttons[7]) : 0;
+                    const ltPct = Math.round(lt * 100);
+                    const rtPct = Math.round(rt * 100);
+                    document.getElementById('tester-lt-val').innerText = `${ltPct}%`;
+                    document.getElementById('tester-lt-bar').style.width = `${ltPct}%`;
+                    document.getElementById('tester-rt-val').innerText = `${rtPct}%`;
+                    document.getElementById('tester-rt-bar').style.width = `${rtPct}%`;
+
+                    for (let i = 0; i < TESTER_BTN_LABELS.length; i++) {
+                        const chip = document.getElementById(`tester-chip-${i}`);
+                        if (!chip) continue;
+                        const b = p.buttons && p.buttons[i];
+                        const pressed = b ? (typeof b === 'object' ? (b.pressed || b.value > 0.5) : b > 0.5) : false;
+                        chip.classList.toggle('pressed', pressed);
+                    }
+                });
+            }
+
+            if (window.location.hash === '#controllers') {
+                activateSettingsTab('controllers');
+            } else if (window.location.hash === '#api') {
+                activateSettingsTab('api');
+            } else if (window.location.hash === '#network') {
+                activateSettingsTab('network');
+            }
+        }
+
+        // 8. API & Services Configuration Integration
+        const API_CONFIG_STORAGE_KEY = 'streaming_api_config_v1';
+
+        function setApiBadge(id, text, variant) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.innerText = text;
+            el.classList.remove('muted', 'error', 'warn');
+            if (variant) el.classList.add(variant);
+        }
+
+        function toggleSecretVisibility(inputId, btnEl) {
+            const input = document.getElementById(inputId);
+            if (!input) return;
+            if (input.type === 'password') {
+                input.type = 'text';
+                if (btnEl) btnEl.innerText = 'Hide';
+            } else {
+                input.type = 'password';
+                if (btnEl) btnEl.innerText = 'Show';
+            }
+        }
+
+        function updateApiConfiguredBadges() {
+            const tmdbKey = document.getElementById('api-tmdb-key').value.trim();
+            const jfUrl = document.getElementById('api-jellyfin-url').value.trim();
+            const jfKey = document.getElementById('api-jellyfin-key').value.trim();
+            const jfUser = document.getElementById('api-jellyfin-userid').value.trim();
+            const roweUrl = document.getElementById('api-rowe-url').value.trim();
+            const roweKey = document.getElementById('api-rowe-key').value.trim();
+
+            setApiBadge('tmdb-status-badge', tmdbKey ? 'Configured' : 'Not Configured', tmdbKey ? null : 'muted');
+
+            if (jfUrl && jfKey && jfUser) {
+                setApiBadge('jellyfin-status-badge', 'Configured', null);
+            } else if (jfUrl || jfKey || jfUser) {
+                setApiBadge('jellyfin-status-badge', 'Incomplete', 'warn');
+            } else {
+                setApiBadge('jellyfin-status-badge', 'Not Configured', 'muted');
+            }
+
+            if (roweUrl && roweKey) {
+                setApiBadge('rowe-status-badge', 'Configured', null);
+            } else if (roweUrl || roweKey) {
+                setApiBadge('rowe-status-badge', 'Incomplete', 'warn');
+            } else {
+                setApiBadge('rowe-status-badge', 'Not Configured', 'muted');
+            }
+        }
+
+        function initApiConfigSettings() {
+            try {
+                const saved = JSON.parse(localStorage.getItem(API_CONFIG_STORAGE_KEY) || '{}');
+                document.getElementById('api-tmdb-key').value = saved.tmdbApiKey || '';
+                document.getElementById('api-jellyfin-url').value = saved.jellyfinUrl || '';
+                document.getElementById('api-jellyfin-userid').value = saved.jellyfinUserId || '';
+                document.getElementById('api-jellyfin-key').value = saved.jellyfinApiKey || '';
+            } catch (e) {}
+
+            document.getElementById('api-rowe-url').value = localStorage.getItem('roweApiUrl') || '';
+            document.getElementById('api-rowe-key').value = localStorage.getItem('roweApiKey') || '';
+
+            updateApiConfiguredBadges();
+        }
+
+        function saveApiConfigSettings(silent = false) {
+            let jfUrl = document.getElementById('api-jellyfin-url').value.trim().replace(/\/+$/, '');
+            if (jfUrl && !jfUrl.startsWith('http://') && !jfUrl.startsWith('https://')) {
+                jfUrl = 'https://' + jfUrl;
+                document.getElementById('api-jellyfin-url').value = jfUrl;
+            }
+
+            const payload = {
+                tmdbApiKey: document.getElementById('api-tmdb-key').value.trim(),
+                jellyfinUrl: jfUrl,
+                jellyfinUserId: document.getElementById('api-jellyfin-userid').value.trim(),
+                jellyfinApiKey: document.getElementById('api-jellyfin-key').value.trim()
+            };
+            localStorage.setItem(API_CONFIG_STORAGE_KEY, JSON.stringify(payload));
+
+            let roweUrl = document.getElementById('api-rowe-url').value.trim().replace(/\/+$/, '');
+            if (roweUrl && !roweUrl.startsWith('http://') && !roweUrl.startsWith('https://')) {
+                roweUrl = 'https://' + roweUrl;
+                document.getElementById('api-rowe-url').value = roweUrl;
+            }
+            const roweKey = document.getElementById('api-rowe-key').value.trim();
+            if (roweUrl) localStorage.setItem('roweApiUrl', roweUrl);
+            else localStorage.removeItem('roweApiUrl');
+            if (roweKey) localStorage.setItem('roweApiKey', roweKey);
+            else localStorage.removeItem('roweApiKey');
+
+            updateApiConfiguredBadges();
+            if (!silent && window.ControllerManager) {
+                window.ControllerManager.showToast('API Settings Saved', 'Home banners and services will use the updated credentials.');
+            }
+        }
+
+        async function testTmdbConnection() {
+            saveApiConfigSettings(true);
+            const key = document.getElementById('api-tmdb-key').value.trim();
+            if (!key) {
+                setApiBadge('tmdb-status-badge', 'Missing Key', 'error');
+                return;
+            }
+            setApiBadge('tmdb-status-badge', 'Testing...', 'warn');
+            try {
+                const res = await fetch(`https://api.themoviedb.org/3/configuration?api_key=${encodeURIComponent(key)}`);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                setApiBadge('tmdb-status-badge', 'Connected ✓', null);
+                if (window.ControllerManager) window.ControllerManager.showToast('TMDB Connected', 'API key verified successfully.');
+            } catch (err) {
+                setApiBadge('tmdb-status-badge', 'Invalid / Offline', 'error');
+                if (window.ControllerManager) window.ControllerManager.showToast('TMDB Test Failed', err.message || 'Check API key or network.');
+            }
+        }
+
+        async function fetchJellyfinUsers() {
+            let jfUrl = document.getElementById('api-jellyfin-url').value.trim().replace(/\/+$/, '');
+            const jfKey = document.getElementById('api-jellyfin-key').value.trim();
+            if (!jfUrl || !jfKey) {
+                if (window.ControllerManager) {
+                    window.ControllerManager.showToast('Jellyfin Setup', 'Enter both Jellyfin Server URL and API Key first.');
+                }
+                return;
+            }
+            if (!jfUrl.startsWith('http://') && !jfUrl.startsWith('https://')) {
+                jfUrl = 'https://' + jfUrl;
+                document.getElementById('api-jellyfin-url').value = jfUrl;
+            }
+            setApiBadge('jellyfin-status-badge', 'Fetching Users...', 'warn');
+            try {
+                const res = await fetch(`${jfUrl}/Users?api_key=${encodeURIComponent(jfKey)}`);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const users = await res.json();
+                if (!Array.isArray(users) || users.length === 0) {
+                    throw new Error('No users returned');
+                }
+                const picker = document.getElementById('api-jellyfin-user-picker');
+                picker.innerHTML = users.map(u => `<option value="${escapeUiText(u.Id)}">${escapeUiText(u.Name)} (${escapeUiText(u.Id.slice(0, 8))}...)</option>`).join('');
+                picker.style.display = 'block';
+                document.getElementById('api-jellyfin-userid').value = users[0].Id;
+                saveApiConfigSettings(true);
+                setApiBadge('jellyfin-status-badge', `${users.length} User(s) Found`, null);
+                if (window.ControllerManager) {
+                    window.ControllerManager.showToast('Jellyfin Users Loaded', `Selected user "${users[0].Name}".`);
+                }
+            } catch (err) {
+                setApiBadge('jellyfin-status-badge', 'Fetch Failed', 'error');
+                if (window.ControllerManager) {
+                    window.ControllerManager.showToast('Jellyfin Error', `Could not fetch users (${err.message}).`);
+                }
+            }
+        }
+
+        async function testJellyfinConnection() {
+            saveApiConfigSettings(true);
+            const jfUrl = document.getElementById('api-jellyfin-url').value.trim().replace(/\/+$/, '');
+            const jfKey = document.getElementById('api-jellyfin-key').value.trim();
+            const jfUser = document.getElementById('api-jellyfin-userid').value.trim();
+            if (!jfUrl || !jfKey || !jfUser) {
+                setApiBadge('jellyfin-status-badge', 'Incomplete', 'warn');
+                return;
+            }
+            setApiBadge('jellyfin-status-badge', 'Testing...', 'warn');
+            try {
+                const res = await fetch(`${jfUrl}/Users/${encodeURIComponent(jfUser)}/Items?Recursive=true&IncludeItemTypes=Movie,Series&Limit=1&api_key=${encodeURIComponent(jfKey)}`);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                setApiBadge('jellyfin-status-badge', 'Connected ✓', null);
+                if (window.ControllerManager) window.ControllerManager.showToast('Jellyfin Connected', 'Library access verified.');
+            } catch (err) {
+                setApiBadge('jellyfin-status-badge', 'Connection Failed', 'error');
+                if (window.ControllerManager) window.ControllerManager.showToast('Jellyfin Test Failed', err.message || 'Check URL, User ID, and API Key.');
+            }
+        }
+
+        async function testRoweListsApi() {
+            saveApiConfigSettings(true);
+            const url = document.getElementById('api-rowe-url').value.trim().replace(/\/+$/, '');
+            const key = document.getElementById('api-rowe-key').value.trim();
+            if (!url || !key) {
+                setApiBadge('rowe-status-badge', 'Incomplete', 'warn');
+                return;
+            }
+            setApiBadge('rowe-status-badge', 'Testing...', 'warn');
+            try {
+                const res = await fetch(`${url}/list/getlists`, { headers: { 'x-api-key': key } });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                setApiBadge('rowe-status-badge', 'Connected ✓', null);
+                if (window.ControllerManager) window.ControllerManager.showToast('Lists API Connected', 'Rowe Network Lists API verified.');
+            } catch (err) {
+                setApiBadge('rowe-status-badge', 'Connection Failed', 'error');
+                if (window.ControllerManager) window.ControllerManager.showToast('Lists API Failed', err.message || 'Check URL and API key.');
+            }
+        }
+
+        async function testAllApiConnections() {
+            saveApiConfigSettings(true);
+            await Promise.all([
+                document.getElementById('api-tmdb-key').value.trim() ? testTmdbConnection() : Promise.resolve(),
+                (document.getElementById('api-jellyfin-url').value.trim() && document.getElementById('api-jellyfin-key').value.trim()) ? testJellyfinConnection() : Promise.resolve(),
+                (document.getElementById('api-rowe-url').value.trim() && document.getElementById('api-rowe-key').value.trim()) ? testRoweListsApi() : Promise.resolve()
+            ]);
+        }
+
+        function clearApiConfigSettings() {
+            if (!confirm('Clear all saved API keys and server URLs?')) return;
+            localStorage.removeItem(API_CONFIG_STORAGE_KEY);
+            localStorage.removeItem('roweApiUrl');
+            localStorage.removeItem('roweApiKey');
+            document.getElementById('api-tmdb-key').value = '';
+            document.getElementById('api-jellyfin-url').value = '';
+            document.getElementById('api-jellyfin-userid').value = '';
+            document.getElementById('api-jellyfin-key').value = '';
+            document.getElementById('api-rowe-url').value = '';
+            document.getElementById('api-rowe-key').value = '';
+            document.getElementById('api-jellyfin-user-picker').style.display = 'none';
+            updateApiConfiguredBadges();
+            if (window.ControllerManager) {
+                window.ControllerManager.showToast('API Keys Cleared', 'Removed all stored API credentials.');
+            }
         }
 
         // Initialize all metrics on load
         loadSystemInfo();
+        refreshGithubUpdaterUi();
         loadHardwareInfo();
         loadNetworkInfo();
+        refreshWifiAll(false);
         loadStorageInfo();
         initAudio();
         initDisplaySettings();
+        initControllerSettings();
+        initApiConfigSettings();
 
         // Background metric refreshing interval
         setInterval(() => {
+            loadSystemInfo();
             loadStorageInfo();
             loadHardwareInfo();
         }, 5000);
     </script>
+
+    <!-- WI-FI PASSWORD & HIDDEN NETWORK MODAL -->
+    <div id="wifi-connect-modal" onclick="if(event.target===this) closeWifiModal()">
+        <div class="remap-box" style="max-width: 480px;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h3 id="wifi-modal-title" style="margin: 0; color: var(--accent-color); font-size: 1.35rem;">Connect to Wi-Fi</h3>
+                <button class="btn-mini" onclick="closeWifiModal()">Cancel</button>
+            </div>
+            <span id="wifi-modal-sec" style="color: var(--text-muted); font-size: 0.9rem;">Security: WPA2</span>
+
+            <div id="wifi-hidden-ssid-group" class="api-field-group" style="display: none;">
+                <label class="setting-sub" for="wifi-hidden-ssid-input" style="color: #ccc; font-weight: 600;">Network Name (SSID)</label>
+                <input type="text" id="wifi-hidden-ssid-input" class="api-input" placeholder="Enter hidden network SSID" autocomplete="off">
+            </div>
+
+            <div class="api-field-group">
+                <label class="setting-sub" for="wifi-password-input" style="color: #ccc; font-weight: 600;">Wi-Fi Password</label>
+                <div class="api-input-row">
+                    <input type="password" id="wifi-password-input" class="api-input" placeholder="Enter wireless password" autocomplete="off" onkeydown="if(event.key==='Enter') submitWifiModal()">
+                    <button type="button" id="wifi-pass-toggle-btn" class="btn-mini" onclick="toggleSecretVisibility('wifi-password-input', this)">Show</button>
+                </div>
+            </div>
+
+            <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; color: #ccc; font-size: 0.92rem;">
+                <input type="checkbox" id="wifi-autoconnect-check" checked style="width: 18px; height: 18px; accent-color: var(--accent-color);">
+                Connect automatically when in range
+            </label>
+
+            <div id="wifi-modal-error" style="color: var(--danger-color); font-size: 0.88rem; min-height: 18px;"></div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 12px; padding-top: 8px; border-top: 1px solid #2b2b32;">
+                <button class="btn-mini" onclick="closeWifiModal()">Cancel</button>
+                <button class="btn-mini primary" id="wifi-modal-submit" onclick="submitWifiModal()">Join Network</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CONTROLLER BUTTON REMAPPING MODAL -->
+    <div id="gp-remap-modal" onclick="if(event.target===this) closeRemapModal()">
+        <div class="remap-box">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h3 style="margin: 0; color: var(--accent-color); font-size: 1.4rem;">Remap Controller Buttons</h3>
+                <button class="btn-mini" onclick="closeRemapModal()">Close</button>
+            </div>
+            <p style="margin: 0; color: var(--text-muted); font-size: 0.9rem;">
+                Select an action below, then press the desired physical button on your controller.
+            </p>
+            <div class="remap-list" id="gp-remap-rows"></div>
+            <div style="display: flex; justify-content: flex-end; gap: 12px; padding-top: 8px; border-top: 1px solid #2b2b32;">
+                <button class="btn-mini danger" onclick="resetRemapDefaults()">Reset Default Mapping</button>
+                <button class="btn-mini primary" onclick="closeRemapModal()">Done</button>
+            </div>
+        </div>
+    </div>
 
     <!-- CONFIRMATION MODAL FOR DISPLAY RESOLUTION CHANGES -->
     <div id="confirm-modal">
