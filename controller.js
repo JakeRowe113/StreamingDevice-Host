@@ -1951,7 +1951,32 @@
 
         if (best) {
             setFocus(best, true);
+            // If moving up onto a fixed top <header>, also glide the page back to the top default view
+            if (dir === 'up' && best.closest('header') && (window.scrollY > 2 || document.documentElement.scrollTop > 2)) {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
             return true;
+        }
+
+        // Already on the topmost focusable element: one more Up press scrolls smoothly back to the default top-of-page view
+        if (dir === 'up') {
+            let didScroll = false;
+            let parent = cur.parentElement;
+            while (parent && parent !== document.body && parent !== document.documentElement) {
+                if (parent.scrollTop > 2) {
+                    parent.scrollTo({ top: 0, behavior: 'smooth' });
+                    didScroll = true;
+                }
+                parent = parent.parentElement;
+            }
+            if (window.scrollY > 2 || document.documentElement.scrollTop > 2 || document.body.scrollTop > 2) {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                didScroll = true;
+            }
+            if (didScroll) {
+                playUiTone('move');
+                return true;
+            }
         }
         return false;
     }
