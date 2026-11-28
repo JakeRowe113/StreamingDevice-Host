@@ -176,7 +176,7 @@ async function getLocalRepoStatus() {
     const [branchRes, logRes, statusRes] = await Promise.all([
         execGit(['rev-parse', '--abbrev-ref', 'HEAD']),
         execGit(['log', '-1', '--format=%h|%s|%cr']),
-        execGit(['status', '--porcelain'])
+        execGit(['status', '--porcelain', '--untracked-files=no'])
     ]);
 
     if (!branchRes.ok || !logRes.ok) {
@@ -354,10 +354,17 @@ async function installUpdate(options = {}) {
         };
     }
 
+    const mainJsPath = path.join(REPO_DIR, 'main.js');
+    let mainJsBefore = '';
+    try {
+        if (fs.existsSync(mainJsPath)) mainJsBefore = fs.readFileSync(mainJsPath, 'utf8');
+    } catch (e) {}
+
     let stashedBackup = false;
     if (!initCheck.initializedNow && beforeInfo.isGitRepo && !beforeInfo.isClean && forceStashLocal) {
         const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-        const stashRes = await execGit(['stash', 'push', '-u', '-m', `pre-ota-backup-${stamp}`], ctx, 15000);
+        // Never pass -u/--include-untracked: local runtime files like package.json, node_modules/, and bass.mp3 are untracked and must stay on disk
+        const stashRes = await execGit(['stash', 'push', '-m', `pre-ota-backup-${stamp}`], ctx, 15000);
         stashedBackup = stashRes.ok;
     }
 
@@ -395,11 +402,18 @@ async function installUpdate(options = {}) {
         }
     }
 
+    let mainJsAfter = '';
+    try {
+        if (fs.existsSync(mainJsPath)) mainJsAfter = fs.readFileSync(mainJsPath, 'utf8');
+    } catch (e) {}
+    const mainProcessChanged = mainJsBefore !== mainJsAfter;
+
     const afterInfo = await getLocalRepoStatus();
     return {
         ok: true,
         initializedGit: initCheck.initializedNow,
         stashedBackup,
+        mainProcessChanged,
         beforeHash: beforeInfo.commitHash,
         afterHash: afterInfo.commitHash,
         afterInfo,

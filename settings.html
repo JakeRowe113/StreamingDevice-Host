@@ -1078,6 +1078,13 @@
                     <span class="setting-label">Output Interface</span>
                     <span class="setting-value" id="display-interface">HDMI / Kiosk Display</span>
                 </div>
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Detected Resolutions</span>
+                        <span class="setting-sub" id="display-scan-info">Scanning display hardware for supported modes...</span>
+                    </div>
+                    <button class="btn-mini" id="btn-scan-resolutions" onclick="detectDisplays(true)">Scan Resolutions</button>
+                </div>
             </div>
 
             <!-- CARD 2: RESOLUTION & ASPECT RATIO -->
@@ -1100,7 +1107,7 @@
                 <div class="setting-row">
                     <div>
                         <span class="setting-label">Screen Resolution</span>
-                        <span class="setting-sub">Resolution and calculated aspect ratio</span>
+                        <span class="setting-sub" id="resolution-sub">Hardware-supported resolutions for this display</span>
                     </div>
                     <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
                         <span id="aspect-ratio-pill" class="aspect-pill">16:9 Widescreen</span>
@@ -1186,7 +1193,7 @@
 
             <div class="controls">
                 <button class="btn btn-primary" onclick="applyDisplaySettings()">Apply Display Settings</button>
-                <button class="btn" onclick="detectDisplays()">Scan Displays</button>
+                <button class="btn" onclick="detectDisplays(true)">Scan Displays</button>
                 <button class="btn" onclick="resetDisplayDefaults()">Reset to Defaults</button>
             </div>
         </div>
@@ -1824,12 +1831,14 @@
             }
 
             setApiBadge('sys-update-badge', 'Updated ✓', null);
-            document.getElementById('sys-update-sub').innerText = `${res.message} — Restarting application...`;
-            notifySettingToast('Update Installed', `${res.message}. Restarting...`);
+            const restartVerb = res.mainProcessChanged ? 'Restarting application...' : 'Reloading application...';
+            document.getElementById('sys-update-sub').innerText = `${res.message} — ${restartVerb}`;
+            notifySettingToast('Update Installed', `${res.message}. ${restartVerb}`);
 
             setTimeout(() => {
                 if (ipcRenderer) {
-                    ipcRenderer.invoke('restart-app').catch(() => { window.location.href = 'index.html'; });
+                    ipcRenderer.invoke('restart-app', { relaunchProcess: !!res.mainProcessChanged })
+                        .catch(() => { window.location.href = 'index.html'; });
                 } else {
                     window.location.href = 'index.html';
                 }
@@ -2728,14 +2737,85 @@
         }
 
         // ==========================================
-        // 6. DISPLAY & SCREEN SETTINGS (Dynamic xrandr)
+        // 6. DISPLAY & SCREEN SETTINGS (Dynamic XRandR / Wayland / DRM EDID)
         // ==========================================
         let revertTimeout = null;
         let countdownInterval = null;
         let previousResolution = '1920x1080';
+        let previousModeName = '1920x1080';
         let previousRate = '60';
         let previousOrientation = 'normal';
         let detectedDisplaysCache = [];
+        let lastDisplayScanError = '';
+
+        function getDisplayEnv() {
+            const env = Object.assign({}, process.env);
+            if (!env.DISPLAY) env.DISPLAY = ':0';
+            if (!env.XAUTHORITY) {
+                const homeXauth = path.join(os.homedir(), '.Xauthority');
+                if (fs.existsSync(homeXauth)) env.XAUTHORITY = homeXauth;
+            }
+            return env;
+        }
+
+        function runDisplayCmd(bin, args = [], timeout = 5000) {
+            return new Promise(resolve => {
+                execFile(bin, args, { timeout, env: getDisplayEnv() }, (error, stdout, stderr) => {
+                    resolve({
+                        ok: !error,
+                        stdout: (stdout || '').toString(),
+                        stderr: (stderr || '').toString(),
+                        error
+                    });
+                });
+            });
+        }
+
+        function readDrmSysfsDisplays() {
+            const displays = [];
+            try {
+                const drmDir = '/sys/class/drm';
+                if (!fs.existsSync(drmDir)) return displays;
+                const entries = fs.readdirSync(drmDir).filter(e => /^card\d+-/.test(e));
+                entries.forEach(entry => {
+                    const base = path.join(drmDir, entry);
+                    const statusPath = path.join(base, 'status');
+                    const modesPath = path.join(base, 'modes');
+                    if (!fs.existsSync(statusPath) || !fs.existsSync(modesPath)) return;
+                    const status = fs.readFileSync(statusPath, 'utf8').trim();
+                    if (status !== 'connected') return;
+                    const rawModes = fs.readFileSync(modesPath, 'utf8').split('\n').map(l => l.trim()).filter(Boolean);
+                    const modes = [];
+                    rawModes.forEach((m, idx) => {
+                        const match = m.match(/^(\d+x\d+)(?:i)?(?:p)?(?:@([0-9.]+))?$/i);
+                        if (!match) return;
+                        const res = match[1];
+                        const rate = match[2] || '60';
+                        let existing = modes.find(x => x.res === res);
+                        if (!existing) {
+                            modes.push({ res, modeName: res, rates: [rate], isPreferred: idx === 0, isActive: idx === 0, isNative: true });
+                        } else if (!existing.rates.includes(rate)) {
+                            existing.rates.push(rate);
+                        }
+                    });
+                    if (modes.length > 0) {
+                        const connName = entry.replace(/^card\d+-/, '');
+                        displays.push({
+                            name: connName,
+                            isPrimary: displays.length === 0,
+                            activeRes: modes[0].res,
+                            activeModeName: modes[0].modeName,
+                            activeRate: modes[0].rates[0] || '60',
+                            activeOrient: 'normal',
+                            realXrandr: false,
+                            backend: 'drm-edid',
+                            modes
+                        });
+                    }
+                });
+            } catch (e) {}
+            return displays;
+        }
 
         const FALLBACK_MODES = [
             { res: '3840x2160', rates: ['60', '59.94', '50', '30'] },
@@ -2798,8 +2878,10 @@
 
         function populateResolutionsForDisplay(disp, preferredRes = null) {
             const resSelect = document.getElementById('resolution-select');
+            const resSub = document.getElementById('resolution-sub');
             const aspectFilter = document.getElementById('aspect-ratio-select').value || 'all';
             const rawModes = (disp && disp.modes && disp.modes.length > 0) ? disp.modes : FALLBACK_MODES;
+            let usingCustomFallback = false;
 
             let filtered = rawModes.filter(m => {
                 if (aspectFilter === 'all') return true;
@@ -2807,8 +2889,9 @@
                 return getAspectKey(w, h) === aspectFilter;
             });
 
-            // Always ensure standard resolutions for the selected aspect ratio (especially 16:10) are selectable
+            // If selected aspect ratio has no hardware-reported modes, offer standard fallback presets with a clear note
             if (filtered.length === 0 && aspectFilter !== 'all') {
+                usingCustomFallback = true;
                 filtered = FALLBACK_MODES.filter(m => {
                     const [w, h] = m.res.split('x').map(Number);
                     return getAspectKey(w, h) === aspectFilter;
@@ -2817,7 +2900,22 @@
 
             if (filtered.length === 0) filtered = rawModes;
 
-            resSelect.innerHTML = filtered.map(m => `<option value="${m.res}">${formatResolutionLabel(m.res)}</option>`).join('');
+            resSelect.innerHTML = filtered.map(m => {
+                let suffix = '';
+                if (disp && disp.activeRes === m.res) suffix += ' • Active';
+                else if (m.isPreferred) suffix += ' • Recommended';
+                return `<option value="${m.res}">${formatResolutionLabel(m.res)}${suffix}</option>`;
+            }).join('');
+
+            if (resSub) {
+                if (usingCustomFallback) {
+                    resSub.innerText = `No native ${aspectFilter} modes reported by display — showing custom fallback modes`;
+                } else if (disp && (disp.backend === 'xrandr' || disp.backend === 'wlr-randr' || disp.backend === 'drm-edid')) {
+                    resSub.innerText = `Showing ${filtered.length} hardware-supported resolution${filtered.length === 1 ? '' : 's'} for ${disp.name}`;
+                } else {
+                    resSub.innerText = 'Showing fallback resolutions (hardware scan unavailable)';
+                }
+            }
 
             const targetRes = preferredRes || resSelect.value || filtered[0].res;
             if ([...resSelect.options].some(o => o.value === targetRes)) {
@@ -2859,17 +2957,25 @@
             if (match) rateSelect.value = match;
         }
 
-        async function detectDisplays() {
+        async function detectDisplays(userTriggered = false) {
             const select = document.getElementById('display-select');
-            let detected = [];
+            const scanBtn = document.getElementById('btn-scan-resolutions');
+            const scanInfo = document.getElementById('display-scan-info');
+            if (scanBtn) { scanBtn.disabled = true; scanBtn.innerText = 'Scanning...'; }
+            if (scanInfo) scanInfo.innerText = 'Querying display hardware for available resolutions...';
 
-            const xrRes = await runFileAsync('xrandr', ['--query'], 4000);
+            let detected = [];
+            lastDisplayScanError = '';
+
+            // 1. Primary backend: XRandR (X11 / LightDM)
+            const xrRes = await runDisplayCmd('xrandr', ['--query'], 4000);
             if (xrRes.ok && xrRes.stdout.trim()) {
                 const lines = xrRes.stdout.split('\n');
                 let currentDisp = null;
 
                 lines.forEach(line => {
-                    const headerMatch = line.match(/^([A-Za-z0-9\-_]+)\s+(connected|disconnected)(\s+primary)?(?:\s+([0-9]+x[0-9]+)\+\d+\+\d+)?(?:\s+(inverted|left|right))?/);
+                    // Match output names including dots/colons (e.g. HDMI-1, DP-1.1, eDP-1, XWAYLAND0)
+                    const headerMatch = line.match(/^(\S+)\s+(connected|disconnected)(\s+primary)?(?:\s+([0-9]+x[0-9]+)\+\d+\+\d+)?(?:\s+(inverted|left|right))?/);
                     if (headerMatch) {
                         const name = headerMatch[1];
                         const connected = headerMatch[2] === 'connected';
@@ -2881,9 +2987,11 @@
                                 name,
                                 isPrimary,
                                 activeRes,
+                                activeModeName: activeRes,
                                 activeRate: '60',
                                 activeOrient,
                                 realXrandr: true,
+                                backend: 'xrandr',
                                 modes: []
                             };
                             detected.push(currentDisp);
@@ -2891,45 +2999,130 @@
                             currentDisp = null;
                         }
                     } else if (currentDisp) {
-                        const modeMatch = line.match(/^\s+([0-9]+x[0-9]+)\s+(.+)$/);
+                        // Capture exact modeName (e.g. 1920x1080, 1920x1080i, 1920x1080_60.00) and numeric WxH
+                        const modeMatch = line.match(/^\s+(([0-9]+x[0-9]+)\S*)\s+(.+)$/);
                         if (modeMatch) {
-                            const res = modeMatch[1];
-                            const rest = modeMatch[2];
+                            const modeName = modeMatch[1];
+                            const res = modeMatch[2];
+                            const rest = modeMatch[3];
                             const rateTokens = rest.match(/[0-9]+(?:\.[0-9]+)?[\*\+]*/g) || [];
                             const cleanRates = [];
+                            let isModeActive = false;
+                            let isModePreferred = false;
+
                             rateTokens.forEach(tok => {
                                 const numStr = tok.replace(/[\*\+]/g, '');
                                 if (!cleanRates.includes(numStr)) cleanRates.push(numStr);
                                 if (tok.includes('*')) {
+                                    isModeActive = true;
                                     currentDisp.activeRes = res;
+                                    currentDisp.activeModeName = modeName;
                                     currentDisp.activeRate = numStr;
                                 }
+                                if (tok.includes('+')) {
+                                    isModePreferred = true;
+                                }
                             });
+
+                            if (cleanRates.length === 0) return;
+
                             let existing = currentDisp.modes.find(m => m.res === res);
                             if (!existing) {
-                                existing = { res, rates: cleanRates };
+                                existing = {
+                                    res,
+                                    modeName,
+                                    rates: cleanRates,
+                                    isPreferred: isModePreferred,
+                                    isActive: isModeActive,
+                                    isNative: true
+                                };
                                 currentDisp.modes.push(existing);
                             } else {
                                 cleanRates.forEach(r => { if (!existing.rates.includes(r)) existing.rates.push(r); });
+                                // Prefer exact active or non-interlaced modeName over interlaced/custom suffix
+                                if (isModeActive || (isModePreferred && !existing.isActive) || (!/i$/i.test(modeName) && /i$/i.test(existing.modeName))) {
+                                    existing.modeName = modeName;
+                                }
+                                if (isModePreferred) existing.isPreferred = true;
+                                if (isModeActive) existing.isActive = true;
                             }
                         }
                     }
                 });
+            } else if (!xrRes.ok) {
+                lastDisplayScanError = (xrRes.stderr || (xrRes.error && xrRes.error.message) || 'xrandr unavailable').trim();
             }
 
+            // 2. Secondary backend: wlr-randr (Wayland wlroots compositors)
+            if (detected.length === 0) {
+                const wlrRes = await runDisplayCmd('wlr-randr', ['--json'], 4000);
+                if (wlrRes.ok && wlrRes.stdout.trim()) {
+                    try {
+                        const outputs = JSON.parse(wlrRes.stdout);
+                        if (Array.isArray(outputs)) {
+                            outputs.forEach((out, idx) => {
+                                if (!out || !out.name || out.enabled === false) return;
+                                const modes = [];
+                                let activeRes = null;
+                                let activeRate = '60';
+                                (out.modes || []).forEach(m => {
+                                    if (!m.width || !m.height) return;
+                                    const res = `${m.width}x${m.height}`;
+                                    const rate = m.refresh ? Number(m.refresh).toFixed(2).replace(/\.00$/, '') : '60';
+                                    if (m.current) {
+                                        activeRes = res;
+                                        activeRate = rate;
+                                    }
+                                    let existing = modes.find(x => x.res === res);
+                                    if (!existing) {
+                                        modes.push({ res, modeName: res, rates: [rate], isPreferred: !!m.preferred, isActive: !!m.current, isNative: true });
+                                    } else if (!existing.rates.includes(rate)) {
+                                        existing.rates.push(rate);
+                                        if (m.preferred) existing.isPreferred = true;
+                                        if (m.current) existing.isActive = true;
+                                    }
+                                });
+                                if (modes.length > 0) {
+                                    detected.push({
+                                        name: out.name,
+                                        isPrimary: idx === 0,
+                                        activeRes: activeRes || modes[0].res,
+                                        activeModeName: activeRes || modes[0].res,
+                                        activeRate,
+                                        activeOrient: out.transform || 'normal',
+                                        realXrandr: false,
+                                        backend: 'wlr-randr',
+                                        modes
+                                    });
+                                }
+                            });
+                        }
+                    } catch (e) {}
+                }
+            }
+
+            // 3. Hardware EDID read fallback via Linux /sys/class/drm
+            if (detected.length === 0) {
+                const drmDisplays = readDrmSysfsDisplays();
+                if (drmDisplays.length > 0) detected = drmDisplays;
+            }
+
+            // 4. Static fallback (non-Linux / headless)
             if (detected.length === 0) {
                 const screenRes = `${window.screen.width || 1920}x${window.screen.height || 1080}`;
-                const modesCopy = JSON.parse(JSON.stringify(FALLBACK_MODES));
+                const modesCopy = JSON.parse(JSON.stringify(FALLBACK_MODES)).map(m => Object.assign({ modeName: m.res, isNative: false }, m));
                 if (!modesCopy.some(m => m.res === screenRes)) {
-                    modesCopy.unshift({ res: screenRes, rates: ['60'] });
+                    modesCopy.unshift({ res: screenRes, modeName: screenRes, rates: ['60'], isNative: false });
                 }
                 detected.push({
                     name: 'Primary-Display',
                     isPrimary: true,
                     activeRes: localStorage.getItem('system_display_res') || screenRes,
+                    activeModeName: localStorage.getItem('system_display_res') || screenRes,
                     activeRate: localStorage.getItem('system_display_rate') || '60',
                     activeOrient: localStorage.getItem('system_display_orientation') || 'normal',
                     realXrandr: false,
+                    backend: 'fallback',
                     modes: modesCopy
                 });
             }
@@ -2949,6 +3142,20 @@
             }
 
             onDisplaySelected();
+
+            if (scanBtn) { scanBtn.disabled = false; scanBtn.innerText = 'Scan Resolutions'; }
+
+            if (userTriggered) {
+                const activeDisp = detectedDisplaysCache.find(d => d.name === select.value) || detectedDisplaysCache[0];
+                if (activeDisp && (activeDisp.backend === 'xrandr' || activeDisp.backend === 'wlr-randr')) {
+                    const label = activeDisp.backend === 'xrandr' ? 'XRandR' : 'wlr-randr';
+                    notifySettingToast('Display Scan Complete', `Found ${detected.length} display(s) and ${activeDisp.modes.length} supported resolution(s) on ${activeDisp.name} via ${label}.`);
+                } else if (activeDisp && activeDisp.backend === 'drm-edid') {
+                    notifySettingToast('EDID Modes Found (Read-Only)', `Found ${activeDisp.modes.length} hardware mode(s) from kernel DRM, but xrandr could not connect (${lastDisplayScanError || 'no X11 session'}).`);
+                } else {
+                    notifySettingToast('Display Scan Unavailable', lastDisplayScanError || 'Could not query xrandr or Wayland display outputs.');
+                }
+            }
         }
 
         function onDisplaySelected() {
@@ -2956,13 +3163,28 @@
             const disp = detectedDisplaysCache.find(d => d.name === dispName) || detectedDisplaysCache[0];
             if (!disp) return;
 
-            document.getElementById('display-status').innerText = disp.realXrandr ? 'Connected & Active' : 'Windowed / Wayland Session';
+            const statusEl = document.getElementById('display-status');
+            if (disp.backend === 'xrandr') statusEl.innerText = 'Connected & Active (XRandR)';
+            else if (disp.backend === 'wlr-randr') statusEl.innerText = 'Connected & Active (Wayland)';
+            else if (disp.backend === 'drm-edid') statusEl.innerText = 'EDID Detected (XRandR Unavailable)';
+            else statusEl.innerText = 'Fallback Mode (No XRandR)';
+
+            const scanInfo = document.getElementById('display-scan-info');
+            if (scanInfo) {
+                if (disp.backend === 'xrandr' || disp.backend === 'wlr-randr') {
+                    scanInfo.innerText = `${disp.modes.length} supported hardware resolution(s) found on ${disp.name}`;
+                } else if (disp.backend === 'drm-edid') {
+                    scanInfo.innerText = `${disp.modes.length} EDID mode(s) read from kernel (${lastDisplayScanError || 'xrandr unavailable'})`;
+                } else {
+                    scanInfo.innerText = `Hardware scan unavailable (${lastDisplayScanError || 'xrandr not found'}) — showing preset list`;
+                }
+            }
 
             let ifaceText = 'HDMI Output';
             if (dispName.toLowerCase().includes('dp') && !dispName.toLowerCase().includes('edp')) ifaceText = 'DisplayPort';
             else if (dispName.toLowerCase().includes('edp')) ifaceText = 'Internal eDP Panel';
             else if (dispName.toLowerCase().includes('vga')) ifaceText = 'VGA Analog';
-            else if (!disp.realXrandr) ifaceText = 'System Display Compositor';
+            else if (!disp.realXrandr && disp.backend === 'fallback') ifaceText = 'System Display Compositor';
             document.getElementById('display-interface').innerText = `${ifaceText} (${dispName})`;
 
             const aspectSelect = document.getElementById('aspect-ratio-select');
@@ -3013,49 +3235,94 @@
             document.getElementById('current-geom-val').innerText = `${parts.join(' × ')} @ ${rate}Hz (${ratio})`;
         }
 
+        async function applyXrandrMode(display, modeName, rate, orient, prevOrient = 'normal') {
+            const baseArgs = ['--output', display, '--mode', modeName];
+            const includeRotate = orient && (orient !== 'normal' || prevOrient !== 'normal');
+            const fullArgs = [...baseArgs];
+            if (rate) fullArgs.push('--rate', String(rate));
+            if (includeRotate) fullArgs.push('--rotate', orient);
+
+            let res = await runDisplayCmd('xrandr', fullArgs, 6000);
+            if (!res.ok && rate) {
+                // Retry without --rate (some HDMI/TV drivers reject exact float rate matching)
+                const noRateArgs = includeRotate ? [...baseArgs, '--rotate', orient] : [...baseArgs];
+                res = await runDisplayCmd('xrandr', noRateArgs, 6000);
+            }
+            if (!res.ok && includeRotate) {
+                // Retry without --rotate (some drivers do not support RandR rotation)
+                res = await runDisplayCmd('xrandr', baseArgs, 6000);
+            }
+            return res;
+        }
+
         async function applyDisplaySettings() {
             const display = document.getElementById('display-select').value;
             const res = document.getElementById('resolution-select').value;
             const rate = document.getElementById('refresh-rate-select').value;
             const orient = document.getElementById('orientation-select').value;
             const disp = detectedDisplaysCache.find(d => d.name === display);
+            const selectedMode = disp && disp.modes.find(m => m.res === res);
+            const targetModeName = (selectedMode && selectedMode.modeName) || res;
 
             previousResolution = (disp && disp.activeRes) || localStorage.getItem('system_display_res') || '1920x1080';
+            previousModeName = (disp && disp.activeModeName) || previousResolution;
             previousRate = (disp && disp.activeRate) || localStorage.getItem('system_display_rate') || '60';
             previousOrientation = (disp && disp.activeOrient) || localStorage.getItem('system_display_orientation') || 'normal';
 
-            if (!disp || !disp.realXrandr) {
+            if (!disp || (disp.backend !== 'xrandr' && disp.backend !== 'wlr-randr')) {
                 localStorage.setItem('system_display_res', res);
                 localStorage.setItem('system_display_output', display);
                 localStorage.setItem('system_display_rate', rate);
                 localStorage.setItem('system_display_orientation', orient);
                 updateCurrentGeomDisplay();
-                notifySettingToast('Display Preferences Saved', 'XRandR output switching requires an active X11 LightDM session.');
+                notifySettingToast(
+                    'Display Preferences Saved',
+                    lastDisplayScanError
+                        ? `Cannot switch live mode (${lastDisplayScanError}).`
+                        : 'Live resolution switching requires X11 (xrandr) or wlroots Wayland (wlr-randr).'
+                );
                 return;
             }
 
-            let xrApply = await runFileAsync('xrandr', ['--output', display, '--mode', res, '--rate', rate, '--rotate', orient], 6000);
-            if (!xrApply.ok) {
-                // If user selected a non-EDID mode (e.g. a 16:10 resolution via Aspect Ratio filter), attempt CVT modeline creation
-                const [w, h] = res.split('x').map(Number);
-                if (w && h) {
-                    const cvtRes = await runFileAsync('cvt', [String(w), String(h), String(Math.round(parseFloat(rate) || 60))], 4000);
-                    const mlMatch = cvtRes.ok && cvtRes.stdout.match(/Modeline\s+"([^"]+)"\s+(.+)/);
-                    if (mlMatch) {
-                        const modeName = mlMatch[1];
-                        const modeParams = mlMatch[2].trim().split(/\s+/);
-                        await runFileAsync('xrandr', ['--newmode', modeName, ...modeParams], 4000);
-                        await runFileAsync('xrandr', ['--addmode', display, modeName], 4000);
-                        xrApply = await runFileAsync('xrandr', ['--output', display, '--mode', modeName, '--rotate', orient], 6000);
+            let applyRes = { ok: false, stderr: '' };
+
+            if (disp.backend === 'wlr-randr') {
+                const wlrArgs = ['--output', display, '--mode', `${res}@${rate}Hz`];
+                if (orient && orient !== 'normal') {
+                    const tMap = { inverted: '180', left: '90', right: '270' };
+                    if (tMap[orient]) wlrArgs.push('--transform', tMap[orient]);
+                }
+                applyRes = await runDisplayCmd('wlr-randr', wlrArgs, 6000);
+                if (!applyRes.ok) {
+                    applyRes = await runDisplayCmd('wlr-randr', ['--output', display, '--mode', res], 6000);
+                }
+            } else {
+                applyRes = await applyXrandrMode(display, targetModeName, rate, orient, previousOrientation);
+                if (!applyRes.ok && (!selectedMode || !selectedMode.isNative)) {
+                    // Only attempt CVT modeline creation for non-EDID custom resolutions
+                    const [w, h] = res.split('x').map(Number);
+                    if (w && h) {
+                        const cvtRes = await runDisplayCmd('cvt', [String(w), String(h), String(Math.round(parseFloat(rate) || 60))], 4000);
+                        const mlMatch = cvtRes.ok && cvtRes.stdout.match(/Modeline\s+"([^"]+)"\s+(.+)/);
+                        if (mlMatch) {
+                            const customModeName = mlMatch[1];
+                            const modeParams = mlMatch[2].trim().split(/\s+/);
+                            await runDisplayCmd('xrandr', ['--newmode', customModeName, ...modeParams], 4000);
+                            await runDisplayCmd('xrandr', ['--addmode', display, customModeName], 4000);
+                            applyRes = await applyXrandrMode(display, customModeName, null, orient, previousOrientation);
+                        }
                     }
                 }
             }
-            if (!xrApply.ok) {
-                notifySettingToast('Display Mode Unsupported', xrApply.stderr.trim() || `Could not apply ${res} @ ${rate}Hz on ${display}.`);
+
+            if (!applyRes.ok) {
+                const reason = (applyRes.stderr || (applyRes.error && applyRes.error.message) || '').trim();
+                notifySettingToast('Display Mode Unsupported', reason || `Could not apply ${res} @ ${rate}Hz on ${display}.`);
                 return;
             }
 
             disp.activeRes = res;
+            disp.activeModeName = targetModeName;
             disp.activeRate = rate;
             disp.activeOrient = orient;
 
@@ -3102,12 +3369,17 @@
             document.getElementById('confirm-modal').style.display = 'none';
 
             const display = document.getElementById('display-select').value;
-            await runFileAsync('xrandr', ['--output', display, '--mode', previousResolution, '--rate', previousRate, '--rotate', previousOrientation], 6000);
+            const disp = detectedDisplaysCache.find(d => d.name === display);
+            if (disp && disp.backend === 'wlr-randr') {
+                await runDisplayCmd('wlr-randr', ['--output', display, '--mode', `${previousResolution}@${previousRate}Hz`], 6000);
+            } else {
+                await applyXrandrMode(display, previousModeName || previousResolution, previousRate, previousOrientation, 'normal');
+            }
 
             localStorage.setItem('system_display_res', previousResolution);
             localStorage.setItem('system_display_rate', previousRate);
             localStorage.setItem('system_display_orientation', previousOrientation);
-            await detectDisplays();
+            await detectDisplays(false);
         }
 
         async function resetDisplayDefaults() {

@@ -1,3 +1,4 @@
+const path = require('path');
 const { app, BrowserWindow, session, ipcMain } = require('electron');
 const updater = require('./updater');
 
@@ -32,13 +33,16 @@ function configurePermissions(ses) {
   }
 }
 
+let mainWindow = null;
+
 function createWindow () {
   configurePermissions(session.defaultSession);
 
-  const mainWindow = new BrowserWindow({
+  mainWindow = new BrowserWindow({
     kiosk: true,              // Locks to full screen
     autoHideMenuBar: true,    // Hides the top menu
     alwaysOnTop: true,        // Prevents other windows from overlapping
+    backgroundColor: '#000000',
     webPreferences: {
       nodeIntegration: true,
       contextIsolation: false,
@@ -50,7 +54,11 @@ function createWindow () {
     configurePermissions(wc.session);
   });
 
-  mainWindow.loadFile('index.html');
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+
+  mainWindow.loadFile(path.join(__dirname, 'index.html'));
 }
 
 let startupSoundPlayed = false;
@@ -73,9 +81,32 @@ app.whenReady().then(async () => {
     return { clearedBytes: Math.max(0, beforeBytes - afterBytes), beforeBytes, afterBytes };
   });
 
-  ipcMain.handle('restart-app', () => {
-    app.relaunch();
-    app.exit(0);
+  ipcMain.handle('restart-app', async (_event, options = {}) => {
+    const needsRelaunch = !!(options && options.relaunchProcess);
+
+    // When main.js didn't change, reload the window in-place so LightDM/Openbox never drops to a black desktop
+    if (!needsRelaunch) {
+      try {
+        await session.defaultSession.clearCache();
+      } catch (e) {}
+      const targetWin = (mainWindow && !mainWindow.isDestroyed())
+        ? mainWindow
+        : BrowserWindow.getAllWindows()[0];
+      if (targetWin && !targetWin.isDestroyed()) {
+        await targetWin.loadFile(path.join(__dirname, 'index.html'));
+        return { ok: true, mode: 'reload' };
+      }
+      createWindow();
+      return { ok: true, mode: 'recreate' };
+    }
+
+    // Main process changed: finish IPC response first, then relaunch with cwd pinned to __dirname
+    setTimeout(() => {
+      app.relaunch({ cwd: __dirname });
+      app.quit();
+      setTimeout(() => app.exit(0), 2000);
+    }, 150);
+    return { ok: true, mode: 'relaunch' };
   });
 
   // Optional automatic GitHub fast-forward update on boot (only if enabled & working tree is clean)
