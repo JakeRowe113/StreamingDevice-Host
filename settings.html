@@ -1057,78 +1057,31 @@
         
         <!-- DISPLAY & SCREEN TAB -->
         <div id="display" class="view">
-            <h2>Display & Screen Settings</h2>
+            <h2>Display &amp; Screen Settings</h2>
 
-            <!-- CARD 1: DISPLAY SELECTION -->
+            <!-- CARD 1: DISPLAY & RESOLUTION -->
             <div class="settings-card">
                 <div class="setting-row">
                     <div>
-                        <span class="setting-label">Connected Display</span>
-                        <span class="setting-sub" id="display-sub">Select active output device</span>
+                        <span class="setting-label">Display Output</span>
+                        <span class="setting-sub" id="display-summary-sub">Scanning connected displays...</span>
                     </div>
-                    <select id="display-select" class="custom-select" onchange="onDisplaySelected()">
-                        <option value="HDMI-1">HDMI-1 (Primary TV / Monitor)</option>
-                    </select>
-                </div>
-                <div class="setting-row">
-                    <span class="setting-label">Display Status</span>
-                    <span class="status-badge" id="display-status">Active / Primary</span>
-                </div>
-                <div class="setting-row">
-                    <span class="setting-label">Output Interface</span>
-                    <span class="setting-value" id="display-interface">HDMI / Kiosk Display</span>
-                </div>
-                <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Detected Resolutions</span>
-                        <span class="setting-sub" id="display-scan-info">Scanning display hardware for supported modes...</span>
-                    </div>
-                    <button class="btn-mini" id="btn-scan-resolutions" onclick="detectDisplays(true)">Scan Resolutions</button>
-                </div>
-            </div>
-
-            <!-- CARD 2: RESOLUTION & ASPECT RATIO -->
-            <div class="settings-card">
-                <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Aspect Ratio</span>
-                        <span class="setting-sub">Filter and choose screen aspect ratio (includes 16:10 &amp; 16:9)</span>
-                    </div>
-                    <select id="aspect-ratio-select" class="custom-select" aria-label="Aspect Ratio" onchange="onAspectRatioChanged()">
-                        <option value="all">All Aspect Ratios</option>
-                        <option value="16:9">16:9 Widescreen (TV)</option>
-                        <option value="16:10">16:10 Widescreen (Tablet / Monitor)</option>
-                        <option value="21:9">21:9 UltraWide</option>
-                        <option value="4:3">4:3 Standard</option>
-                        <option value="5:4">5:4 Classic</option>
-                    </select>
-                </div>
-
-                <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Screen Resolution</span>
-                        <span class="setting-sub" id="resolution-sub">Hardware-supported resolutions for this display</span>
-                    </div>
-                    <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-                        <span id="aspect-ratio-pill" class="aspect-pill">16:9 Widescreen</span>
-                        <select id="resolution-select" class="custom-select" aria-label="Screen Resolution" onchange="updateAspectPill()">
-                            <option value="3840x2160">3840 × 2160 (16:9 - 4K UHD)</option>
-                            <option value="2560x1600">2560 × 1600 (16:10 - WQXGA)</option>
-                            <option value="2560x1440">2560 × 1440 (16:9 - 2K QHD)</option>
-                            <option value="1920x1200">1920 × 1200 (16:10 - WUXGA)</option>
-                            <option value="1920x1080" selected>1920 × 1080 (16:9 - 1080p FHD - Recommended)</option>
-                            <option value="1680x1050">1680 × 1050 (16:10 - WSXGA+)</option>
-                            <option value="1600x900">1600 × 900 (16:9 - HD+)</option>
-                            <option value="1440x900">1440 × 900 (16:10 - WXGA+)</option>
-                            <option value="1366x768">1366 × 768 (16:9 - WXGA)</option>
-                            <option value="1280x800">1280 × 800 (16:10 - WXGA)</option>
-                            <option value="1280x720">1280 × 720 (16:9 - 720p HD)</option>
-                            <option value="2560x1080">2560 × 1080 (21:9 - UltraWide)</option>
-                            <option value="3440x1440">3440 × 1440 (21:9 - UWQHD)</option>
-                            <option value="1280x1024">1280 × 1024 (5:4 - SXGA)</option>
-                            <option value="1024x768">1024 × 768 (4:3 - XGA Standard)</option>
+                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                        <select id="display-select" class="custom-select" onchange="onDisplaySelected()">
+                            <option value="HDMI-1">HDMI-1</option>
                         </select>
+                        <button class="btn-mini" id="btn-scan-resolutions" onclick="detectDisplays(true)">Scan</button>
                     </div>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Resolution</span>
+                        <span class="setting-sub" id="resolution-sub">Hardware-supported display modes</span>
+                    </div>
+                    <select id="resolution-select" class="custom-select" aria-label="Screen Resolution" onchange="populateRefreshRatesForSelectedMode()">
+                        <option value="1920x1080" selected>1920 × 1080 (16:9 - 1080p FHD)</option>
+                    </select>
                 </div>
 
                 <div class="setting-row">
@@ -1137,27 +1090,30 @@
                         <span class="setting-sub">Display refresh frequency</span>
                     </div>
                     <select id="refresh-rate-select" class="custom-select">
-                        <option value="60">60 Hz (Standard 60p)</option>
-                        <option value="120">120 Hz (High Refresh)</option>
-                        <option value="144">144 Hz (Gaming)</option>
-                        <option value="59.94">59.94 Hz (NTSC Broadcast)</option>
-                        <option value="50">50 Hz (PAL Broadcast)</option>
-                        <option value="30">30 Hz (4K Legacy)</option>
+                        <option value="60">60 Hz</option>
                     </select>
                 </div>
 
                 <div class="setting-row">
-                    <span class="setting-label">Current Active Geometry</span>
-                    <span class="setting-value" id="current-geom-val">1920 × 1080 @ 60Hz</span>
+                    <div>
+                        <span class="setting-label">Orientation</span>
+                        <span class="setting-sub">Screen rotation</span>
+                    </div>
+                    <select id="orientation-select" class="custom-select">
+                        <option value="normal">Normal (0°)</option>
+                        <option value="inverted">Inverted (180°)</option>
+                        <option value="left">Left (90°)</option>
+                        <option value="right">Right (270°)</option>
+                    </select>
                 </div>
             </div>
 
-            <!-- CARD 3: DISPLAY SCALING -->
+            <!-- CARD 2: DISPLAY SCALING -->
             <div class="settings-card">
                 <div class="setting-row">
                     <div>
                         <span class="setting-label">Display Scaling (UI Zoom)</span>
-                        <span class="setting-sub">Scale UI elements for 10-foot living room couch viewing</span>
+                        <span class="setting-sub">Adjust interface size for couch viewing</span>
                     </div>
                     <span class="setting-value" id="scale-val" style="color: var(--accent-color); font-weight: 700;">100%</span>
                 </div>
@@ -1167,33 +1123,16 @@
                 </div>
 
                 <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;">
-                    <button class="scale-preset-btn" onclick="setScale(100)">100% (Default)</button>
-                    <button class="scale-preset-btn" onclick="setScale(125)">125% (Comfortable)</button>
-                    <button class="scale-preset-btn" onclick="setScale(150)">150% (Living Room TV)</button>
-                    <button class="scale-preset-btn" onclick="setScale(175)">175% (Large TV)</button>
-                    <button class="scale-preset-btn" onclick="setScale(200)">200% (4K Ultra TV)</button>
-                </div>
-            </div>
-
-            <!-- CARD 4: DISPLAY ORIENTATION -->
-            <div class="settings-card">
-                <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Display Orientation</span>
-                        <span class="setting-sub">Screen rotation</span>
-                    </div>
-                    <select id="orientation-select" class="custom-select">
-                        <option value="normal">Normal (Landscape 0°)</option>
-                        <option value="inverted">Inverted (Landscape 180°)</option>
-                        <option value="left">Left (Portrait 90°)</option>
-                        <option value="right">Right (Portrait 270°)</option>
-                    </select>
+                    <button class="scale-preset-btn" onclick="setScale(100)">100%</button>
+                    <button class="scale-preset-btn" onclick="setScale(125)">125%</button>
+                    <button class="scale-preset-btn" onclick="setScale(150)">150%</button>
+                    <button class="scale-preset-btn" onclick="setScale(175)">175%</button>
+                    <button class="scale-preset-btn" onclick="setScale(200)">200%</button>
                 </div>
             </div>
 
             <div class="controls">
                 <button class="btn btn-primary" onclick="applyDisplaySettings()">Apply Display Settings</button>
-                <button class="btn" onclick="detectDisplays(true)">Scan Displays</button>
                 <button class="btn" onclick="resetDisplayDefaults()">Reset to Defaults</button>
             </div>
         </div>
@@ -2901,28 +2840,9 @@
         function populateResolutionsForDisplay(disp, preferredRes = null) {
             const resSelect = document.getElementById('resolution-select');
             const resSub = document.getElementById('resolution-sub');
-            const aspectFilter = document.getElementById('aspect-ratio-select').value || 'all';
-            const rawModes = (disp && disp.modes && disp.modes.length > 0) ? disp.modes : FALLBACK_MODES;
-            let usingCustomFallback = false;
+            const modes = (disp && disp.modes && disp.modes.length > 0) ? disp.modes : FALLBACK_MODES;
 
-            let filtered = rawModes.filter(m => {
-                if (aspectFilter === 'all') return true;
-                const [w, h] = m.res.split('x').map(Number);
-                return getAspectKey(w, h) === aspectFilter;
-            });
-
-            // If selected aspect ratio has no hardware-reported modes, offer standard fallback presets with a clear note
-            if (filtered.length === 0 && aspectFilter !== 'all') {
-                usingCustomFallback = true;
-                filtered = FALLBACK_MODES.filter(m => {
-                    const [w, h] = m.res.split('x').map(Number);
-                    return getAspectKey(w, h) === aspectFilter;
-                });
-            }
-
-            if (filtered.length === 0) filtered = rawModes;
-
-            resSelect.innerHTML = filtered.map(m => {
+            resSelect.innerHTML = modes.map(m => {
                 let suffix = '';
                 if (disp && disp.activeRes === m.res) suffix += ' • Active';
                 else if (m.isPreferred) suffix += ' • Recommended';
@@ -2930,37 +2850,18 @@
             }).join('');
 
             if (resSub) {
-                if (usingCustomFallback) {
-                    resSub.innerText = `No native ${aspectFilter} modes reported by display — showing custom fallback modes`;
-                } else if (disp && (disp.backend === 'xrandr' || disp.backend === 'wlr-randr' || disp.backend === 'drm-edid')) {
-                    resSub.innerText = `Showing ${filtered.length} hardware-supported resolution${filtered.length === 1 ? '' : 's'} for ${disp.name}`;
+                if (disp && (disp.backend === 'xrandr' || disp.backend === 'wlr-randr' || disp.backend === 'drm-edid')) {
+                    resSub.innerText = `${modes.length} supported resolution${modes.length === 1 ? '' : 's'} detected`;
                 } else {
-                    resSub.innerText = 'Showing fallback resolutions (hardware scan unavailable)';
+                    resSub.innerText = 'Fallback resolution list (hardware scan unavailable)';
                 }
             }
 
-            const targetRes = preferredRes || resSelect.value || filtered[0].res;
+            const targetRes = preferredRes || resSelect.value || modes[0].res;
             if ([...resSelect.options].some(o => o.value === targetRes)) {
                 resSelect.value = targetRes;
             } else {
-                resSelect.value = filtered[0].res;
-            }
-            updateAspectPill();
-        }
-
-        function onAspectRatioChanged() {
-            const aspectVal = document.getElementById('aspect-ratio-select').value;
-            localStorage.setItem('system_display_aspect', aspectVal);
-            const dispName = document.getElementById('display-select').value;
-            const disp = detectedDisplaysCache.find(d => d.name === dispName) || detectedDisplaysCache[0];
-            populateResolutionsForDisplay(disp, null);
-        }
-
-        function updateAspectPill() {
-            const resVal = document.getElementById('resolution-select').value;
-            const parts = resVal.split('x').map(Number);
-            if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
-                document.getElementById('aspect-ratio-pill').innerText = calculateAspectRatio(parts[0], parts[1]);
+                resSelect.value = modes[0].res;
             }
             populateRefreshRatesForSelectedMode();
         }
@@ -2982,9 +2883,9 @@
         async function detectDisplays(userTriggered = false) {
             const select = document.getElementById('display-select');
             const scanBtn = document.getElementById('btn-scan-resolutions');
-            const scanInfo = document.getElementById('display-scan-info');
+            const summarySub = document.getElementById('display-summary-sub');
             if (scanBtn) { scanBtn.disabled = true; scanBtn.innerText = 'Scanning...'; }
-            if (scanInfo) scanInfo.innerText = 'Querying display hardware for available resolutions...';
+            if (summarySub) summarySub.innerText = 'Scanning connected displays...';
 
             let detected = [];
             lastDisplayScanError = '';
@@ -3165,7 +3066,7 @@
 
             onDisplaySelected();
 
-            if (scanBtn) { scanBtn.disabled = false; scanBtn.innerText = 'Scan Resolutions'; }
+            if (scanBtn) { scanBtn.disabled = false; scanBtn.innerText = 'Scan'; }
 
             if (userTriggered) {
                 const activeDisp = detectedDisplaysCache.find(d => d.name === select.value) || detectedDisplaysCache[0];
@@ -3184,38 +3085,6 @@
             const dispName = document.getElementById('display-select').value;
             const disp = detectedDisplaysCache.find(d => d.name === dispName) || detectedDisplaysCache[0];
             if (!disp) return;
-
-            const statusEl = document.getElementById('display-status');
-            if (disp.backend === 'xrandr') statusEl.innerText = 'Connected & Active (XRandR)';
-            else if (disp.backend === 'wlr-randr') statusEl.innerText = 'Connected & Active (Wayland)';
-            else if (disp.backend === 'drm-edid') statusEl.innerText = 'EDID Detected (XRandR Unavailable)';
-            else statusEl.innerText = 'Fallback Mode (No XRandR)';
-
-            const scanInfo = document.getElementById('display-scan-info');
-            if (scanInfo) {
-                if (disp.backend === 'xrandr' || disp.backend === 'wlr-randr') {
-                    scanInfo.innerText = `${disp.modes.length} supported hardware resolution(s) found on ${disp.name}`;
-                } else if (disp.backend === 'drm-edid') {
-                    scanInfo.innerText = `${disp.modes.length} EDID mode(s) read from kernel (${lastDisplayScanError || 'xrandr unavailable'})`;
-                } else {
-                    scanInfo.innerText = `Hardware scan unavailable (${lastDisplayScanError || 'xrandr not found'}) — showing preset list`;
-                }
-            }
-
-            let ifaceText = 'HDMI Output';
-            if (dispName.toLowerCase().includes('dp') && !dispName.toLowerCase().includes('edp')) ifaceText = 'DisplayPort';
-            else if (dispName.toLowerCase().includes('edp')) ifaceText = 'Internal eDP Panel';
-            else if (dispName.toLowerCase().includes('vga')) ifaceText = 'VGA Analog';
-            else if (!disp.realXrandr && disp.backend === 'fallback') ifaceText = 'System Display Compositor';
-            document.getElementById('display-interface').innerText = `${ifaceText} (${dispName})`;
-
-            const aspectSelect = document.getElementById('aspect-ratio-select');
-            const savedAspect = localStorage.getItem('system_display_aspect');
-            if (savedAspect && [...aspectSelect.options].some(o => o.value === savedAspect)) {
-                aspectSelect.value = savedAspect;
-            } else {
-                aspectSelect.value = 'all';
-            }
 
             const targetRes = disp.activeRes || localStorage.getItem('system_display_res') || (disp.modes[0] && disp.modes[0].res) || '1920x1080';
             populateResolutionsForDisplay(disp, targetRes);
@@ -3248,13 +3117,15 @@
         }
 
         function updateCurrentGeomDisplay(dispOverride = null) {
+            const summarySub = document.getElementById('display-summary-sub');
+            if (!summarySub) return;
             const dispName = document.getElementById('display-select').value;
             const disp = dispOverride || detectedDisplaysCache.find(d => d.name === dispName);
             const res = (disp && disp.activeRes) || localStorage.getItem('system_display_res') || `${window.screen.width}x${window.screen.height}`;
             const rate = (disp && disp.activeRate) || localStorage.getItem('system_display_rate') || '60';
             const parts = res.replace('×', 'x').split('x').map(s => s.trim());
-            const ratio = (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) ? calculateAspectRatio(parseInt(parts[0]), parseInt(parts[1])) : '16:9';
-            document.getElementById('current-geom-val').innerText = `${parts.join(' × ')} @ ${rate}Hz (${ratio})`;
+            const status = (disp && (disp.backend === 'xrandr' || disp.backend === 'wlr-randr')) ? 'Active' : 'Fallback';
+            summarySub.innerText = `${parts.join(' × ')} @ ${rate}Hz • ${status}`;
         }
 
         async function applyXrandrMode(display, modeName, rate, orient, prevOrient = 'normal') {
@@ -3412,7 +3283,6 @@
             }
             populateRefreshRatesForSelectedMode('60');
             document.getElementById('orientation-select').value = 'normal';
-            updateAspectPill();
             await applyDisplaySettings();
         }
 
