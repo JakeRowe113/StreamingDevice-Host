@@ -198,10 +198,10 @@ log_ok "System, X11, LightDM, audio, network, and Bluetooth packages installed"
 # ==============================================================================
 # 2. Node.js 20 LTS
 # ==============================================================================
-log_step "Ensuring Node.js 20 LTS is installed"
+log_step "Ensuring Node.js 20 LTS and npm are installed"
 
 NEED_NODE=true
-if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
+if command -v node >/dev/null 2>&1; then
     NODE_MAJOR="$(node -v | sed 's/^v//' | cut -d. -f1)"
     if [[ "${NODE_MAJOR}" -ge 18 ]]; then
         NEED_NODE=false
@@ -217,8 +217,14 @@ if [[ "$NEED_NODE" == true ]]; then
         > /etc/apt/sources.list.d/nodesource.list
     apt-get update -y
     apt-get install -y nodejs
-    log_ok "Installed Node.js $(node -v) and npm $(npm -v)"
 fi
+
+if ! command -v npm >/dev/null 2>&1; then
+    apt-get update -y
+    apt-get install -y npm
+fi
+
+log_ok "Ready with Node.js $(node -v) and npm $(npm -v)"
 
 # ==============================================================================
 # 3. Create Kiosk User & Hardware Groups
