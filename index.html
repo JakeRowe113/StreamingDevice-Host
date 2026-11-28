@@ -418,38 +418,32 @@
             gap: 16px;
         }
 
-        /* Banner Buttons — Modern Frosted Glass & Gold Squircle CTA */
+        /* Banner Buttons - Ultra Clean & Crisp (No Dropshadow on Text) */
         .banner-btn-group {
             display: flex;
             align-items: center;
-            gap: 14px;
-            margin-top: 32px;
+            gap: 16px;
+            margin-top: 36px;
         }
 
         .banner-btn {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 12px;
-            margin-top: 32px;
-            padding: 9px 22px 9px 10px;
-            background: rgba(20, 20, 24, 0.72);
-            color: #ffffff;
+            gap: 10px;
+            margin-top: 36px;
+            padding: 13px 32px;
+            background: #ffffff;
+            color: #000000;
             text-decoration: none;
-            font-weight: 600;
-            font-size: 0.98rem;
-            letter-spacing: 0.015em;
-            border-radius: 14px;
-            border: 1px solid rgba(255, 255, 255, 0.18);
-            backdrop-filter: blur(18px) saturate(160%);
-            -webkit-backdrop-filter: blur(18px) saturate(160%);
+            font-weight: 700;
+            font-size: 1.05rem;
+            letter-spacing: 0.2px;
+            border-radius: 9999px;
+            border: none;
             text-shadow: none !important;
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-            transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-                        background 0.22s ease,
-                        color 0.22s ease,
-                        border-color 0.22s ease,
-                        box-shadow 0.22s ease;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+            transition: all 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
             cursor: pointer;
             line-height: 1;
         }
@@ -458,81 +452,52 @@
             text-shadow: none !important;
         }
         
-        .banner-btn-group .banner-btn,
-        .espn-btn-group .banner-btn {
+        .banner-btn-group .banner-btn {
             margin-top: 0;
         }
 
-        .banner-btn-icon {
-            width: 34px;
-            height: 34px;
-            border-radius: 10px;
-            background: var(--accent-color);
-            color: #000000;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-            box-shadow: 0 2px 10px rgba(255, 215, 0, 0.3);
-            transition: background 0.22s ease, transform 0.22s ease, box-shadow 0.22s ease;
-        }
-
         .banner-btn svg {
-            width: 15px;
-            height: 15px;
-            fill: currentColor;
+            width: 16px;
+            height: 16px;
+            fill: #000000;
             stroke: none;
             flex-shrink: 0;
         }
 
-        .banner-btn:hover,
-        .banner-btn.gp-focused {
-            background: var(--accent-color);
+        .banner-btn:hover {
+            background: #ffd700;
             color: #000000;
-            border-color: var(--accent-color);
-            transform: translateY(-2px) scale(1.02);
-            box-shadow: 0 10px 28px rgba(255, 215, 0, 0.38);
+            transform: translateY(-2px) scale(1.03);
+            box-shadow: 0 6px 22px rgba(255, 215, 0, 0.45);
             text-shadow: none !important;
-        }
-
-        .banner-btn:hover .banner-btn-icon,
-        .banner-btn.gp-focused .banner-btn-icon {
-            background: rgba(0, 0, 0, 0.14);
-            box-shadow: none;
         }
         
         .banner-btn:active {
-            transform: translateY(0) scale(0.98);
+            transform: translateY(0) scale(0.97);
         }
 
         .banner-btn.secondary-btn {
-            padding: 15px 22px;
-            background: rgba(255, 255, 255, 0.08);
-            color: rgba(255, 255, 255, 0.92);
-            border: 1px solid rgba(255, 255, 255, 0.16);
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
-            backdrop-filter: blur(18px);
-            -webkit-backdrop-filter: blur(18px);
+            background: rgba(255, 255, 255, 0.14);
+            color: #ffffff;
+            border: 1px solid rgba(255, 255, 255, 0.32);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
             text-shadow: none !important;
         }
 
         .banner-btn.secondary-btn svg {
-            width: 16px;
-            height: 16px;
             fill: none;
-            stroke: currentColor;
+            stroke: #ffffff;
             stroke-width: 2;
-            stroke-linecap: round;
-            stroke-linejoin: round;
         }
 
-        .banner-btn.secondary-btn:hover,
-        .banner-btn.secondary-btn.gp-focused {
-            background: rgba(255, 255, 255, 0.2);
+        .banner-btn.secondary-btn:hover {
+            background: rgba(255, 255, 255, 0.26);
             color: #ffffff;
-            border-color: rgba(255, 255, 255, 0.55);
-            box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
-            transform: translateY(-2px) scale(1.02);
+            border-color: rgba(255, 255, 255, 0.85);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+            transform: translateY(-2px) scale(1.03);
             text-shadow: none !important;
         }
 
@@ -1535,17 +1500,14 @@
         // ==========================================
         // DYNAMIC BANNER SLIDES (TMDB, JELLYFIN, ESPN)
         // ==========================================
-        function buildSlide(tag, tagColor, title, desc, bgUrl, linkUrl = null, btnText = "Watch Now", logoUrl = null, invertLogo = false, iconType = "play") {
+        function buildSlide(tag, tagColor, title, desc, bgUrl, linkUrl = null, btnText = "Watch Now", logoUrl = null, invertLogo = false) {
             let btnHtml = '';
             if (linkUrl) {
-                const svgIcon = iconType === 'update'
-                    ? `<svg viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;"><path d="M12 3v12"></path><path d="m7 11 5 5 5-5"></path><path d="M5 20h14"></path></svg>`
-                    : `<svg viewBox="0 0 24 24"><path d="M7.5 5.65c0-1.08 1.18-1.75 2.11-1.19l10.05 6.09c.89.54.89 1.84 0 2.38L9.61 19.02c-.93.56-2.11-.11-2.11-1.19V5.65z"></path></svg>`;
                 btnHtml = `
                     <div class="banner-btn-group">
                         <a href="${linkUrl}" class="banner-btn">
-                            <span class="banner-btn-icon">${svgIcon}</span>
-                            <span>${btnText}</span>
+                            <svg viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>
+                            ${btnText}
                         </a>
                     </div>
                 `;
@@ -1723,14 +1685,12 @@
                         <!-- Action Buttons -->
                         <div class="espn-btn-group">
                             <a href="${watchUrl}" class="banner-btn">
-                                <span class="banner-btn-icon">
-                                    <svg viewBox="0 0 24 24"><path d="M7.5 5.65c0-1.08 1.18-1.75 2.11-1.19l10.05 6.09c.89.54.89 1.84 0 2.38L9.61 19.02c-.93.56-2.11-.11-2.11-1.19V5.65z"></path></svg>
-                                </span>
-                                <span>${btnText}</span>
+                                <svg viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>
+                                ${btnText}
                             </a>
                             <a href="${statsUrl}" class="banner-btn secondary-btn">
                                 <svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
-                                <span>All Matchups</span>
+                                All Matchups
                             </a>
                         </div>
                     </div>
@@ -1799,7 +1759,7 @@
 
                 const bgUrl = 'https://images.unsplash.com/photo-1533335121856-52d185e85ec1?q=80&w=2340&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D';
                 const roweLogo = 'https://resources.jakerowe.me/logos/rowe/logo-white.png';
-                return [buildSlide('Update Available', '#ffd700', 'System Update Ready', desc, bgUrl, 'settings.html#update', 'Update Now', roweLogo, false, 'update')];
+                return [buildSlide('Update Available', '#ffd700', 'System Update Ready', desc, bgUrl, 'settings.html#update', 'Update Now', roweLogo)];
             } catch (err) {
                 return [];
             }
