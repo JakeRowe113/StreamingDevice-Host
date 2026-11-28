@@ -276,6 +276,13 @@ EOF
 
 systemctl enable NetworkManager.service >/dev/null 2>&1 || true
 systemctl start NetworkManager.service >/dev/null 2>&1 || true
+
+# Remove 2-minute boot hang waiting for network connectivity
+systemctl disable --now systemd-networkd-wait-online.service >/dev/null 2>&1 || true
+systemctl mask systemd-networkd-wait-online.service >/dev/null 2>&1 || true
+systemctl disable --now NetworkManager-wait-online.service >/dev/null 2>&1 || true
+systemctl mask NetworkManager-wait-online.service >/dev/null 2>&1 || true
+
 systemctl enable bluetooth.service >/dev/null 2>&1 || true
 systemctl start bluetooth.service >/dev/null 2>&1 || true
 rfkill unblock wifi bluetooth >/dev/null 2>&1 || true
