@@ -374,6 +374,8 @@
                     if (deviceKind === 'remote') {
                         const vpKeyCheck = `${vendor}:${product}`;
                         const physBase = phys.replace(/\/input\d+$/i, '');
+                        const evMatch = handlers.match(/\b(event\d+)\b/);
+                        const evPath = evMatch ? `/dev/input/${evMatch[1]}` : null;
                         const cleanRemoteName = (name || 'USB TV Remote')
                             .replace(/\s*(Consumer Control|System Control|Keyboard|Mouse)\s*$/i, '')
                             .trim() || 'USB TV Remote';
@@ -382,6 +384,9 @@
                             ((vpKeyCheck !== '0000:0000' && r.vpId === vpKeyCheck) || (physBase && r.physBase === physBase))
                         );
                         if (existingRemote) {
+                            if (evPath && !existingRemote.eventDevices.includes(evPath)) {
+                                existingRemote.eventDevices.push(evPath);
+                            }
                             if (cleanRemoteName.length > existingRemote.name.length && !/consumer control/i.test(cleanRemoteName)) {
                                 existingRemote.name = cleanRemoteName;
                             }
@@ -404,6 +409,7 @@
                             physBase,
                             mac: /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/i.test(uniq) ? uniq.toUpperCase() : '',
                             jsDevice: null,
+                            eventDevices: evPath ? [evPath] : [],
                             connectionType: remoteConn,
                             brand: 'remote',
                             battery: null,
@@ -2578,16 +2584,13 @@
 
         if (matchesRemoteKey(e, rmap.back, ['Escape', 'BrowserBack', 'GoBack', 'XF86Back', 'Backspace']) || (e.altKey && key === 'ArrowLeft')) {
             e.preventDefault();
-            handleBack();
+            triggerDebouncedRemoteAction('back');
             return;
         }
 
         if (matchesRemoteKey(e, rmap.home, ['Home', 'GoHome', 'BrowserHome', 'XF86HomePage', 'ACHome'])) {
             e.preventDefault();
-            playUiTone('confirm');
-            if (!window.location.pathname.endsWith('index.html')) {
-                window.location.href = 'index.html';
-            }
+            triggerDebouncedRemoteAction('home');
             return;
         }
 
@@ -2615,9 +2618,200 @@
         if (isEditableElementFocused()) return;
         // Many 2.4GHz USB TV remotes (G20, MX3, WeChip, etc.) emit Right-Click for their physical Back button
         e.preventDefault();
-        if (remoteRemapCaptureCallback) return;
-        emitEvent('remote-key', { key: 'MouseBack (Right-Click)', code: 'ContextMenu', timestamp: Date.now() });
-        handleBack();
+        e.stopPropagation();
+        emitEvent('remote-key', { key: 'MouseBack', code: 'MouseBack', timestamp: Date.now() });
+        if (remoteRemapCaptureCallback) {
+            const cb = remoteRemapCaptureCallback;
+            remoteRemapCaptureCallback = null;
+            playUiTone('confirm');
+            cb('MouseBack');
+            return;
+        }
+        triggerDebouncedRemoteAction('back');
+    }
+
+    const lastRemoteActionTimes = {};
+    function triggerDebouncedRemoteAction(action) {
+        const now = Date.now();
+        const cooldown = (action.startsWith('volume-')) ? 90 : 200;
+        if (lastRemoteActionTimes[action] && now - lastRemoteActionTimes[action] < cooldown) return;
+        lastRemoteActionTimes[action] = now;
+
+        if (action === 'home') {
+            if (settings.remoteEnabled === false) return;
+            playUiTone('confirm');
+            if (!window.location.pathname.endsWith('index.html')) {
+                window.location.href = 'index.html';
+            }
+        } else if (action === 'back') {
+            if (settings.remoteEnabled === false) return;
+            handleBack();
+        } else if (action === 'menu') {
+            if (settings.remoteEnabled === false) return;
+            handleStartOrGuide(false);
+        } else if (action === 'confirm') {
+            if (settings.remoteEnabled === false) return;
+            if (!navActive) { injectControllerUI(); setNavActive(true); ensureValidFocus(); }
+            handleConfirm();
+        } else if (action === 'prevTab') {
+            if (settings.remoteEnabled === false) return;
+            handleBumper(-1);
+        } else if (action === 'nextTab') {
+            if (settings.remoteEnabled === false) return;
+            handleBumper(1);
+        } else if (action === 'volume-up' && settings.remoteMediaKeys !== false) {
+            adjustSystemVolumeFromRemote('up');
+        } else if (action === 'volume-down' && settings.remoteMediaKeys !== false) {
+            adjustSystemVolumeFromRemote('down');
+        } else if (action === 'volume-mute' && settings.remoteMediaKeys !== false) {
+            adjustSystemVolumeFromRemote('mute');
+        } else if (action === 'playpause' && settings.remoteMediaKeys !== false && isViewerPage()) {
+            sendWebviewKey('Space');
+        }
+    }
+
+    // Linux /dev/input/event* raw evdev reader for USB TV Remotes
+    // Catches kernel remote keys (KEY_HOMEPAGE=172, KEY_BACK=158, KEY_EXIT=174, KEY_OK=352, etc.)
+    // that X11 or Chromium otherwise drops or fails to deliver to the remap screen!
+    const EVDEV_KEY_NAMES = {
+        1: 'EV_ESC',
+        14: 'EV_BACKSPACE',
+        28: 'EV_ENTER',
+        102: 'EV_HOME',
+        103: 'EV_UP',
+        105: 'EV_LEFT',
+        106: 'EV_RIGHT',
+        108: 'EV_DOWN',
+        113: 'EV_MUTE',
+        114: 'EV_VOLUMEDOWN',
+        115: 'EV_VOLUMEUP',
+        127: 'EV_COMPOSE',
+        128: 'EV_STOP',
+        139: 'EV_MENU',
+        158: 'EV_BACK',
+        163: 'EV_NEXTSONG',
+        164: 'EV_PLAYPAUSE',
+        165: 'EV_PREVIOUSSONG',
+        168: 'EV_REWIND',
+        172: 'EV_HOMEPAGE',
+        174: 'EV_EXIT',
+        208: 'EV_FASTFORWARD',
+        273: 'MouseBack',
+        352: 'EV_OK',
+        353: 'EV_SELECT',
+        358: 'EV_INFO',
+        362: 'EV_EPG',
+        402: 'EV_CHANNELUP',
+        403: 'EV_CHANNELDOWN',
+        438: 'EV_CONTEXT_MENU'
+    };
+
+    const rawRemoteEvdevStreams = new Map();
+
+    function handleRawEvdevKey(code) {
+        const keyName = EVDEV_KEY_NAMES[code] || `EV_KEY_${code}`;
+        emitEvent('remote-key', { key: keyName, code: keyName, timestamp: Date.now() });
+
+        if (remoteRemapCaptureCallback) {
+            const cb = remoteRemapCaptureCallback;
+            remoteRemapCaptureCallback = null;
+            playUiTone('confirm');
+            cb(keyName);
+            return;
+        }
+
+        const rmap = settings.remoteKeyMap || DEFAULT_REMOTE_KEY_MAP;
+
+        // Check custom user-remapped EV_* keys first
+        if (rmap.home === keyName) { triggerDebouncedRemoteAction('home'); return; }
+        if (rmap.back === keyName) { triggerDebouncedRemoteAction('back'); return; }
+        if (rmap.menu === keyName) { triggerDebouncedRemoteAction('menu'); return; }
+        if (rmap.confirm === keyName) { triggerDebouncedRemoteAction('confirm'); return; }
+        if (rmap.prevTab === keyName) { triggerDebouncedRemoteAction('prevTab'); return; }
+        if (rmap.nextTab === keyName) { triggerDebouncedRemoteAction('nextTab'); return; }
+        if (rmap.up === keyName) { dispatchDirection('up'); return; }
+        if (rmap.down === keyName) { dispatchDirection('down'); return; }
+        if (rmap.left === keyName) { dispatchDirection('left'); return; }
+        if (rmap.right === keyName) { dispatchDirection('right'); return; }
+
+        // Built-in handling for Linux TV Remote special evdev keys that X11/Chromium often drops
+        if (code === 172 || code === 102) { // KEY_HOMEPAGE, KEY_HOME
+            triggerDebouncedRemoteAction('home');
+        } else if (code === 158 || code === 174) { // KEY_BACK, KEY_EXIT
+            triggerDebouncedRemoteAction('back');
+        } else if (code === 139 || code === 358 || code === 438) { // KEY_MENU, KEY_INFO, KEY_CONTEXT_MENU
+            triggerDebouncedRemoteAction('menu');
+        } else if (code === 352 || code === 353) { // KEY_OK, KEY_SELECT
+            triggerDebouncedRemoteAction('confirm');
+        } else if (code === 402) { // KEY_CHANNELUP
+            triggerDebouncedRemoteAction('prevTab');
+        } else if (code === 403) { // KEY_CHANNELDOWN
+            triggerDebouncedRemoteAction('nextTab');
+        } else if (code === 115) { // KEY_VOLUMEUP
+            triggerDebouncedRemoteAction('volume-up');
+        } else if (code === 114) { // KEY_VOLUMEDOWN
+            triggerDebouncedRemoteAction('volume-down');
+        } else if (code === 113) { // KEY_MUTE
+            triggerDebouncedRemoteAction('volume-mute');
+        } else if (code === 164) { // KEY_PLAYPAUSE
+            triggerDebouncedRemoteAction('playpause');
+        }
+    }
+
+    function syncLinuxRemoteEvdev() {
+        if (!fs) return;
+        const osDevs = scanSystemControllers();
+        const activePaths = new Set();
+
+        osDevs.forEach(dev => {
+            if (dev.deviceKind !== 'remote' || !Array.isArray(dev.eventDevices)) return;
+            dev.eventDevices.forEach(evPath => {
+                activePaths.add(evPath);
+                if (rawRemoteEvdevStreams.has(evPath)) return;
+                try {
+                    if (!fs.existsSync(evPath)) return;
+                    const is64 = (typeof process !== 'undefined' && (process.arch === 'x64' || process.arch === 'arm64' || process.arch === 'ppc64' || process.arch === 's390x'));
+                    const eventSize = is64 ? 24 : 16;
+                    const typeOff = is64 ? 16 : 8;
+                    const codeOff = is64 ? 18 : 10;
+                    const valOff = is64 ? 20 : 12;
+
+                    const stream = fs.createReadStream(evPath, { highWaterMark: eventSize * 8 });
+                    let leftover = Buffer.alloc(0);
+
+                    stream.on('data', (chunk) => {
+                        const buf = leftover.length ? Buffer.concat([leftover, chunk]) : chunk;
+                        let offset = 0;
+                        while (offset + eventSize <= buf.length) {
+                            const type = buf.readUInt16LE(offset + typeOff);
+                            const code = buf.readUInt16LE(offset + codeOff);
+                            const value = buf.readInt32LE(offset + valOff);
+                            // EV_KEY === 1, key press === 1 (and repeat === 2 for volume keys)
+                            if (type === 1 && (value === 1 || (value === 2 && (code === 114 || code === 115)))) {
+                                handleRawEvdevKey(code);
+                            }
+                            offset += eventSize;
+                        }
+                        leftover = offset < buf.length ? buf.subarray(offset) : Buffer.alloc(0);
+                    });
+                    stream.on('error', () => {
+                        rawRemoteEvdevStreams.delete(evPath);
+                    });
+                    stream.on('close', () => {
+                        rawRemoteEvdevStreams.delete(evPath);
+                    });
+                    rawRemoteEvdevStreams.set(evPath, stream);
+                } catch (e) {}
+            });
+        });
+
+        // Clean up disconnected remote evdev streams
+        for (const [evPath, stream] of rawRemoteEvdevStreams.entries()) {
+            if (!activePaths.has(evPath)) {
+                try { stream.destroy(); } catch (e) {}
+                rawRemoteEvdevStreams.delete(evPath);
+            }
+        }
     }
 
     function initMainRemoteIpc() {
@@ -2625,22 +2819,27 @@
             const { ipcRenderer } = require('electron');
             ipcRenderer.on('remote-nav-action', (_event, action) => {
                 if (action === 'home') {
-                    if (settings.remoteEnabled === false) return;
-                    emitEvent('remote-key', { key: 'Home', code: 'BrowserHome', timestamp: Date.now() });
-                    playUiTone('confirm');
-                    if (!window.location.pathname.endsWith('index.html')) {
-                        window.location.href = 'index.html';
+                    emitEvent('remote-key', { key: 'BrowserHome', code: 'BrowserHome', timestamp: Date.now() });
+                    if (remoteRemapCaptureCallback) {
+                        const cb = remoteRemapCaptureCallback;
+                        remoteRemapCaptureCallback = null;
+                        playUiTone('confirm');
+                        cb('BrowserHome');
+                        return;
                     }
+                    triggerDebouncedRemoteAction('home');
                 } else if (action === 'back') {
-                    if (settings.remoteEnabled === false) return;
-                    emitEvent('remote-key', { key: 'Back', code: 'BrowserBack', timestamp: Date.now() });
-                    handleBack();
-                } else if (action === 'volume-up' && settings.remoteMediaKeys !== false) {
-                    adjustSystemVolumeFromRemote('up');
-                } else if (action === 'volume-down' && settings.remoteMediaKeys !== false) {
-                    adjustSystemVolumeFromRemote('down');
-                } else if (action === 'volume-mute' && settings.remoteMediaKeys !== false) {
-                    adjustSystemVolumeFromRemote('mute');
+                    emitEvent('remote-key', { key: 'BrowserBack', code: 'BrowserBack', timestamp: Date.now() });
+                    if (remoteRemapCaptureCallback) {
+                        const cb = remoteRemapCaptureCallback;
+                        remoteRemapCaptureCallback = null;
+                        playUiTone('confirm');
+                        cb('BrowserBack');
+                        return;
+                    }
+                    triggerDebouncedRemoteAction('back');
+                } else if (action === 'volume-up' || action === 'volume-down' || action === 'volume-mute') {
+                    triggerDebouncedRemoteAction(action);
                 }
             });
         } catch (e) {}
@@ -2650,6 +2849,7 @@
         injectControllerUI();
         scanSystemControllers(true);
         syncLinuxJoydevFallback();
+        syncLinuxRemoteEvdev();
         window.addEventListener('keydown', handleRemoteKeyDown, true);
         window.addEventListener('contextmenu', handleRemoteContextMenu, true);
         initMainRemoteIpc();
@@ -2658,6 +2858,7 @@
         setInterval(() => {
             scanSystemControllers(true);
             syncLinuxJoydevFallback();
+            syncLinuxRemoteEvdev();
         }, 4000);
 
         if (getAllActiveGamepads().length > 0) {
