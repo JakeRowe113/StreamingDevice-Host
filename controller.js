@@ -309,6 +309,22 @@
         return batteries;
     }
 
+    function evdevBitmapHasBit(hexStr, bit) {
+        if (!hexStr) return false;
+        const words = hexStr.trim().split(/\s+/).filter(Boolean);
+        const bitsPerWord = (typeof process !== 'undefined' && (process.arch === 'x64' || process.arch === 'arm64' || process.arch === 'ppc64' || process.arch === 's390x')) ? 64 : 32;
+        const wordIdxFromRight = Math.floor(bit / bitsPerWord);
+        const bitInWord = bit % bitsPerWord;
+        const arrIdx = words.length - 1 - wordIdxFromRight;
+        if (arrIdx < 0 || arrIdx >= words.length) return false;
+        try {
+            const val = BigInt('0x' + words[arrIdx]);
+            return ((val >> BigInt(bitInWord)) & 1n) === 1n;
+        } catch (e) {
+            return false;
+        }
+    }
+
     function scanSystemControllers(force = false) {
         const now = Date.now();
         if (!force && now - lastOsScanTime < 2500) {
@@ -327,7 +343,7 @@
 
                 blocks.forEach(block => {
                     if (!block.trim()) return;
-                    let bus = '', vendor = '', product = '', name = '', phys = '', uniq = '', handlers = '', sysfs = '', ev = '';
+                    let bus = '', vendor = '', product = '', name = '', phys = '', uniq = '', handlers = '', sysfs = '', ev = '', keyBitmap = '';
                     block.split('\n').forEach(line => {
                         if (line.startsWith('I:')) {
                             const mBus = line.match(/Bus=([0-9a-fA-F]+)/);
@@ -349,6 +365,8 @@
                             handlers = line.slice(2).trim().replace(/^Handlers=/, '');
                         } else if (line.startsWith('B: EV=')) {
                             ev = line.replace('B: EV=', '').trim();
+                        } else if (line.startsWith('B: KEY=')) {
+                            keyBitmap = line.replace('B: KEY=', '').trim();
                         }
                     });
 
@@ -358,9 +376,20 @@
                     const isMouseOrSysKbd = /\b(mouse\d+|sysrq)\b/.test(handlers);
                     const hasKbdHandler = /\bkbd\b/.test(handlers);
 
-                    // Detect USB / 2.4GHz / IR / Bluetooth TV Remotes (they expose HID keyboard + consumer control instead of js*)
+                    // Detect USB / 2.4GHz / IR / Bluetooth TV Remotes by name OR by advertised evdev remote key capabilities
+                    // (KEY_HOMEPAGE=172, KEY_BACK=158, KEY_EXIT=174, KEY_OK=352, KEY_CHANNELUP=402)
                     const isUsbOrBtOrIr = (bus === '0003' || bus === '0005' || bus === '0018' || bus === '0019');
-                    const looksLikeRemote = isUsbOrBtOrIr && (isLikelyRemoteName(name) || (bus === '0003' && lowerName.includes('consumer control') && hasKbdHandler));
+                    const hasRemoteEvdevKeys =
+                        evdevBitmapHasBit(keyBitmap, 172) ||
+                        evdevBitmapHasBit(keyBitmap, 158) ||
+                        evdevBitmapHasBit(keyBitmap, 174) ||
+                        evdevBitmapHasBit(keyBitmap, 352) ||
+                        evdevBitmapHasBit(keyBitmap, 402);
+                    const looksLikeRemote = isUsbOrBtOrIr && (
+                        isLikelyRemoteName(name) ||
+                        hasRemoteEvdevKeys ||
+                        (bus === '0003' && lowerName.includes('consumer control') && hasKbdHandler)
+                    );
 
                     if (!looksLikeRemote && IGNORE_SUBDEVICE_KEYWORDS.some(k => lowerName.includes(k))) return;
 
