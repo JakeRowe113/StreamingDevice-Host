@@ -4031,6 +4031,15 @@
                 activateSettingsTab('api');
             } else if (window.location.hash === '#network') {
                 activateSettingsTab('network');
+            } else if (window.location.hash === '#update') {
+                activateSettingsTab('system');
+                setTimeout(() => {
+                    const btn = document.getElementById('btn-install-update');
+                    if (btn) {
+                        btn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        if (window.ControllerManager) window.ControllerManager.setFocus(btn, false);
+                    }
+                }, 250);
             }
         }
 

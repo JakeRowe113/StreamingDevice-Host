@@ -1523,7 +1523,7 @@
                 <div class="banner-slide" style="background-image: linear-gradient(to right, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.18) 70%), url('${bgUrl}');">
                     <div class="banner-content">
                         <div class="banner-tag-group">
-                            <span class="banner-tag" style="background-color: ${tagColor}; color: ${tagColor === '#ffffff' ? '#000' : '#fff'};">${tag}</span>
+                            <span class="banner-tag" style="background-color: ${tagColor}; color: ${(tagColor === '#ffffff' || tagColor === '#ffd700') ? '#000' : '#fff'};">${tag}</span>
                             ${logoHtml}
                         </div>
                         <h2 class="banner-title">${title}</h2>
@@ -1743,17 +1743,40 @@
             }
         }
 
+        async function fetchSystemUpdateSlide() {
+            try {
+                const path = require('path');
+                const updater = require(path.join(__dirname, 'updater.js'));
+                const res = await updater.checkForUpdates();
+                if (!res || !res.ok || !res.updateAvailable) return [];
+
+                const count = res.behindCount || 1;
+                const branch = res.branch || 'main';
+                const latestSubject = (res.remoteHead && res.remoteHead.subject) ? ` — "${res.remoteHead.subject}"` : '';
+                const desc = res.needsGitInit
+                    ? `A new build (${(res.remoteHead && res.remoteHead.hash) || branch}) is ready on GitHub. Open Settings to link and install.`
+                    : `${count} new update${count === 1 ? '' : 's'} available on ${branch}${latestSubject}.`;
+
+                const bgUrl = 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=2400&auto=format&fit=crop';
+                const roweLogo = 'https://resources.jakerowe.me/logos/rowe/logo-white.png';
+                return [buildSlide('Update Available', '#ffd700', 'System Update Ready', desc, bgUrl, 'settings.html#update', 'Update Now', roweLogo)];
+            } catch (err) {
+                return [];
+            }
+        }
+
         async function initBanners() {
-            // Fetch TMDB, Jellyfin, and ESPN (Weather removed per user request)
-            const [theaterHtml, trendingHtml, jellyfinHtml, espnHtml] = await Promise.all([
+            // Check for system updates alongside TMDB, Jellyfin, and ESPN
+            const [updateHtml, theaterHtml, trendingHtml, jellyfinHtml, espnHtml] = await Promise.all([
+                fetchSystemUpdateSlide(),
                 fetchInTheaters(),
                 fetchTrending(),
                 fetchJellyfin(),
                 fetchESPN()
             ]);
 
-            // Combine sports and movies/tv slides
-            let allSlides = [...espnHtml, ...theaterHtml, ...trendingHtml, ...jellyfinHtml];
+            // Put System Update slide first whenever an update is available
+            let allSlides = [...updateHtml, ...espnHtml, ...theaterHtml, ...trendingHtml, ...jellyfinHtml];
 
             if (loader) loader.remove();
             
