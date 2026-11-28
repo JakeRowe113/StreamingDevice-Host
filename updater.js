@@ -2,7 +2,8 @@
  * updater.js
  * GitHub Repository Self-Updater for StreamingDevice-Host (Public HTTPS)
  * Pulls updates directly from https://github.com/JakeRowe113/StreamingDevice-Host.git
- * with zero authentication required.
+ * Automatically initializes git if the app was deployed without a .git directory
+ * and preserves untracked local files (like bass.mp3) and ~/.config/streaming-device settings.
  */
 const fs = require('fs');
 const os = require('os');
@@ -83,8 +84,9 @@ function buildGitContext(cfgOverride = null) {
 
 function execGit(gitArgs, ctx = null, timeout = 15000) {
     const context = ctx || buildGitContext();
+    const safeArgs = ['-c', `safe.directory=${REPO_DIR}`, ...gitArgs];
     return new Promise((resolve) => {
-        execFile('git', gitArgs, { cwd: REPO_DIR, env: context.env, timeout }, (error, stdout, stderr) => {
+        execFile('git', safeArgs, { cwd: REPO_DIR, env: context.env, timeout }, (error, stdout, stderr) => {
             resolve({
                 ok: !error,
                 stdout: (stdout || '').toString(),
@@ -116,20 +118,84 @@ function formatGitError(stderr) {
     if (/Repository not found/i.test(msg)) {
         return 'Repository not found. Verify the GitHub repository URL.';
     }
+    if (/Permission denied|Read-only file system|EACCES/i.test(msg)) {
+        return `App folder (${REPO_DIR}) is not writable by the current user. Check folder permissions.`;
+    }
     return msg || 'Failed to communicate with GitHub.';
 }
 
+function hasLocalGitDir() {
+    try {
+        return fs.existsSync(path.join(REPO_DIR, '.git'));
+    } catch (e) {
+        return false;
+    }
+}
+
+async function ensureGitInitialized(ctx) {
+    if (hasLocalGitDir()) {
+        const inside = await execGit(['rev-parse', '--is-inside-work-tree'], ctx, 5000);
+        if (inside.ok && inside.stdout.trim() === 'true') {
+            // Ensure origin remote points to configured URL
+            const curOrigin = await execGit(['remote', 'get-url', 'origin'], ctx, 4000);
+            if (!curOrigin.ok) {
+                await execGit(['remote', 'add', 'origin', ctx.targetUrl], ctx, 4000);
+            }
+            return { ok: true, initializedNow: false };
+        }
+    }
+
+    const initRes = await execGit(['init'], ctx, 10000);
+    if (!initRes.ok) {
+        return { ok: false, message: formatGitError(initRes.stderr) };
+    }
+
+    const curOrigin = await execGit(['remote', 'get-url', 'origin'], ctx, 4000);
+    if (curOrigin.ok) {
+        await execGit(['remote', 'set-url', 'origin', ctx.targetUrl], ctx, 4000);
+    } else {
+        await execGit(['remote', 'add', 'origin', ctx.targetUrl], ctx, 4000);
+    }
+
+    return { ok: true, initializedNow: true };
+}
+
 async function getLocalRepoStatus() {
+    if (!hasLocalGitDir()) {
+        return {
+            isGitRepo: false,
+            branch: 'standalone',
+            commitHash: 'unlinked',
+            commitSubject: 'Installed without .git (click Pull Latest to link & update)',
+            commitRelativeTime: '',
+            dirtyCount: 0,
+            isClean: true
+        };
+    }
+
     const [branchRes, logRes, statusRes] = await Promise.all([
         execGit(['rev-parse', '--abbrev-ref', 'HEAD']),
         execGit(['log', '-1', '--format=%h|%s|%cr']),
         execGit(['status', '--porcelain'])
     ]);
 
+    if (!branchRes.ok || !logRes.ok) {
+        return {
+            isGitRepo: false,
+            branch: 'standalone',
+            commitHash: 'unlinked',
+            commitSubject: 'Not linked to GitHub yet (click Pull Latest to sync)',
+            commitRelativeTime: '',
+            dirtyCount: 0,
+            isClean: true
+        };
+    }
+
     const parts = (logRes.stdout || '').trim().split('|');
     const dirtyLines = (statusRes.stdout || '').trim().split('\n').filter(Boolean);
 
     return {
+        isGitRepo: true,
         branch: (branchRes.stdout || '').trim() || 'main',
         commitHash: parts[0] || 'unknown',
         commitSubject: parts[1] || '',
@@ -143,18 +209,22 @@ async function listRemoteBranches(cfgOverride = null) {
     const ctx = buildGitContext(cfgOverride);
     const res = await execGit(['ls-remote', '--heads', ctx.targetUrl], ctx, 12000);
     if (!res.ok) {
-        return { ok: false, branches: [], message: formatGitError(res.stderr) };
+        return { ok: false, branches: [], refs: {}, message: formatGitError(res.stderr) };
     }
-    const branches = res.stdout
-        .split('\n')
-        .map(l => {
-            const m = l.match(/refs\/heads\/(.+)$/);
-            return m ? m[1].trim() : null;
-        })
-        .filter(Boolean);
+    const branches = [];
+    const refs = {};
+    res.stdout.split('\n').forEach(l => {
+        const m = l.match(/^([0-9a-f]{7,40})\s+refs\/heads\/(.+)$/i);
+        if (m) {
+            const name = m[2].trim();
+            branches.push(name);
+            refs[name] = m[1].slice(0, 7);
+        }
+    });
     return {
         ok: true,
         branches,
+        refs,
         message: `Connected to ${ctx.parsed.owner}/${ctx.parsed.repo}`
     };
 }
@@ -163,6 +233,39 @@ async function checkForUpdates(cfgOverride = null) {
     const ctx = buildGitContext(cfgOverride);
     const branch = (ctx.cfg.branch || 'main').trim();
     const localInfo = await getLocalRepoStatus();
+
+    // If app was copied/extracted without .git, check GitHub directly using ls-remote (needs no local .git!)
+    if (!localInfo.isGitRepo) {
+        const remote = await listRemoteBranches(ctx.cfg);
+        if (!remote.ok) {
+            return {
+                ok: false,
+                localInfo,
+                branch,
+                message: remote.message
+            };
+        }
+        saveConfig({ lastCheckedAt: new Date().toISOString() });
+        const latestHash = remote.refs[branch] || '';
+        return {
+            ok: true,
+            needsGitInit: true,
+            branch,
+            branches: remote.branches,
+            localInfo,
+            aheadCount: 0,
+            behindCount: 1,
+            updateAvailable: true,
+            incomingCommits: latestHash
+                ? [`Latest GitHub ${branch} build is ${latestHash} — click "Pull Latest & Restart App" to link and update.`]
+                : [`Click "Pull Latest & Restart App" to link this device to GitHub (${branch}).`],
+            remoteHead: {
+                hash: latestHash,
+                subject: 'Latest GitHub release',
+                relativeTime: ''
+            }
+        };
+    }
 
     const fetchRes = await execGit(
         ['fetch', '--quiet', ctx.targetUrl, `+refs/heads/${branch}:refs/remotes/origin/${branch}`],
@@ -224,7 +327,13 @@ async function installUpdate(options = {}) {
     const branch = (ctx.cfg.branch || 'main').trim();
     const beforeInfo = await getLocalRepoStatus();
 
-    if (!beforeInfo.isClean && !forceStashLocal) {
+    // Auto-initialize git if the device installation has no .git directory
+    const initCheck = await ensureGitInitialized(ctx);
+    if (!initCheck.ok) {
+        return { ok: false, message: initCheck.message };
+    }
+
+    if (!initCheck.initializedNow && beforeInfo.isGitRepo && !beforeInfo.isClean && !forceStashLocal) {
         return {
             ok: false,
             needsForceConfirm: true,
@@ -246,14 +355,17 @@ async function installUpdate(options = {}) {
     }
 
     let stashedBackup = false;
-    if (!beforeInfo.isClean && forceStashLocal) {
+    if (!initCheck.initializedNow && beforeInfo.isGitRepo && !beforeInfo.isClean && forceStashLocal) {
         const stamp = new Date().toISOString().replace(/[:.]/g, '-');
         const stashRes = await execGit(['stash', 'push', '-u', '-m', `pre-ota-backup-${stamp}`], ctx, 15000);
         stashedBackup = stashRes.ok;
     }
 
     let applyRes;
-    if (beforeInfo.branch !== branch) {
+    if (initCheck.initializedNow || !beforeInfo.isGitRepo) {
+        // Freshly initialized .git: force-checkout tracked files from GitHub while preserving untracked files (e.g. bass.mp3)
+        applyRes = await execGit(['checkout', '-f', '-B', branch, `refs/remotes/origin/${branch}`], ctx, 20000);
+    } else if (beforeInfo.branch !== branch) {
         applyRes = await execGit(['checkout', '-B', branch, `refs/remotes/origin/${branch}`], ctx, 15000);
     } else if (forceStashLocal) {
         applyRes = await execGit(['reset', '--hard', `refs/remotes/origin/${branch}`], ctx, 15000);
@@ -272,11 +384,11 @@ async function installUpdate(options = {}) {
     if (!applyRes.ok) {
         return {
             ok: false,
-            message: applyRes.stderr.trim() || applyRes.stdout.trim() || 'Git update failed.'
+            message: formatGitError(applyRes.stderr || applyRes.stdout)
         };
     }
 
-    if (fs.existsSync(path.join(REPO_DIR, 'package.json')) && beforeInfo.commitHash !== 'unknown') {
+    if (fs.existsSync(path.join(REPO_DIR, 'package.json')) && beforeInfo.isGitRepo && beforeInfo.commitHash !== 'unknown') {
         const diffPkg = await execGit(['diff', '--name-only', beforeInfo.commitHash, 'HEAD', '--', 'package.json'], ctx, 5000);
         if (diffPkg.ok && diffPkg.stdout.includes('package.json')) {
             await execBin('npm', ['install', '--omit=dev'], 60000);
@@ -286,13 +398,16 @@ async function installUpdate(options = {}) {
     const afterInfo = await getLocalRepoStatus();
     return {
         ok: true,
+        initializedGit: initCheck.initializedNow,
         stashedBackup,
         beforeHash: beforeInfo.commitHash,
         afterHash: afterInfo.commitHash,
         afterInfo,
-        message: beforeInfo.commitHash === afterInfo.commitHash
-            ? `Already on latest ${branch} (${afterInfo.commitHash})`
-            : `Updated ${beforeInfo.commitHash} → ${afterInfo.commitHash}`
+        message: initCheck.initializedNow
+            ? `Linked to GitHub & updated to ${branch} (${afterInfo.commitHash})`
+            : (beforeInfo.commitHash === afterInfo.commitHash
+                ? `Already on latest ${branch} (${afterInfo.commitHash})`
+                : `Updated ${beforeInfo.commitHash} → ${afterInfo.commitHash}`)
     };
 }
 
