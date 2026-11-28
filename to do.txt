@@ -3,8 +3,12 @@ Plugins!
 - Steam Link Plugin
 - Travel Router plugin. Let's you choose which interface is used for WAN and LAN. Runs a mini, secure network where everything is tunneled through PIA VPN. Lets user choose SSID and password
 
-When no network is detected, open up the network settings by default
+When an update is available, its the only slide that shows up.
+When no network is detected, there is a slide saying no network, its the only one that shows up.
+
+Add power options next to pencil and gear
 
 Long Term:
 - Add all of the sports that ESPN supports in stats.html
 - Remote control options
+- Retheme app. Instead of gold and black, make it black and white.
