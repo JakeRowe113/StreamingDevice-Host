@@ -1,0 +1,514 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# StreamingDevice-Host — Fresh Ubuntu Server Kiosk Installer
+# ==============================================================================
+# Configures a fresh Ubuntu Server (22.04 LTS / 24.04 LTS+) installation into a
+# turnkey living-room streaming appliance:
+#   - X11 + LightDM autologin + Openbox kiosk session (DPMS/blanking disabled)
+#   - Dedicated kiosk user with GPU, audio, input, HID, Wi-Fi & Bluetooth access
+#   - PipeWire + PulseAudio + ALSA audio stack (HDMI & analog output switching)
+#   - NetworkManager (nmcli Wi-Fi management) & BlueZ (bluetoothctl pairing)
+#   - Polkit & udev rules for passwordless reboot/shutdown, Wi-Fi, and gamepads
+#   - Node.js 20 LTS, StreamingDevice-Host repository, and Electron runtime
+#
+# Usage:
+#   sudo bash install.sh [options]
+#   OR
+#   curl -fsSL https://raw.githubusercontent.com/JakeRowe113/StreamingDevice-Host/main/install.sh | sudo bash -s -- --reboot
+#
+# Options:
+#   --user <username>     Kiosk Linux username (default: kiosk)
+#   --repo <git-url>      Git repository URL
+#   --branch <branch>     Git branch to track (default: main)
+#   --reboot              Automatically reboot when installation finishes
+# ==============================================================================
+
+set -euo pipefail
+
+KIOSK_USER="${KIOSK_USER:-kiosk}"
+REPO_URL="${REPO_URL:-https://github.com/JakeRowe113/StreamingDevice-Host.git}"
+REPO_BRANCH="${REPO_BRANCH:-main}"
+AUTO_REBOOT=false
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --user)
+            KIOSK_USER="$2"
+            shift 2
+            ;;
+        --repo)
+            REPO_URL="$2"
+            shift 2
+            ;;
+        --branch)
+            REPO_BRANCH="$2"
+            shift 2
+            ;;
+        --reboot)
+            AUTO_REBOOT=true
+            shift
+            ;;
+        -h|--help)
+            sed -n '2,23p' "$0" | sed 's/^# \?//'
+            exit 0
+            ;;
+        *)
+            echo "Unknown option: $1" >&2
+            exit 1
+            ;;
+    esac
+done
+
+APP_DIR="/home/${KIOSK_USER}/StreamingDevice-Host"
+
+log_step() {
+    printf '\n\033[1;33m==> %s\033[0m\n' "$1"
+}
+
+log_ok() {
+    printf '\033[1;32m  ✓ %s\033[0m\n' "$1"
+}
+
+log_warn() {
+    printf '\033[1;31m  ! %s\033[0m\n' "$1" >&2
+}
+
+if [[ "${EUID}" -ne 0 ]]; then
+    log_warn "Please run this installer as root (e.g. sudo bash install.sh)"
+    exit 1
+fi
+
+if [[ -f /etc/os-release ]]; then
+    # shellcheck disable=SC1091
+    . /etc/os-release
+    if [[ "${ID:-}" != "ubuntu" && "${ID_LIKE:-}" != *"ubuntu"* && "${ID_LIKE:-}" != *"debian"* ]]; then
+        log_warn "Detected OS '${PRETTY_NAME:-unknown}'. This script targets Ubuntu Server 22.04/24.04+."
+    fi
+fi
+
+# Pick the first available package candidate across Ubuntu 22.04 / 24.04 (t64)
+pick_pkg() {
+    local candidate
+    for candidate in "$@"; do
+        if apt-cache show "$candidate" >/dev/null 2>&1; then
+            echo "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# ==============================================================================
+# 1. APT Update & System Packages
+# ==============================================================================
+log_step "Updating apt package index and installing system dependencies"
+
+export DEBIAN_FRONTEND=noninteractive
+
+apt-get update -y
+
+# Preseed LightDM as the default display manager so apt never prompts interactively
+apt-get install -y debconf-utils
+echo "lightdm shared/default-x-display-manager select lightdm" | debconf-set-selections
+
+PKG_ASOUND="$(pick_pkg libasound2t64 libasound2 || true)"
+PKG_GTK3="$(pick_pkg libgtk-3-0t64 libgtk-3-0 || true)"
+PKG_ATK="$(pick_pkg libatk1.0-0t64 libatk1.0-0 || true)"
+PKG_ATK_BRIDGE="$(pick_pkg libatk-bridge2.0-0t64 libatk-bridge2.0-0 || true)"
+PKG_CUPS="$(pick_pkg libcups2t64 libcups2 || true)"
+PKG_POLKIT="$(pick_pkg polkitd policykit-1 || true)"
+PKG_UNCLUTTER="$(pick_pkg unclutter-xfixes unclutter || true)"
+PKG_XCVT="$(pick_pkg xcvt || true)"
+
+PACKAGES=(
+    # Core utilities
+    ca-certificates
+    curl
+    gnupg
+    git
+    jq
+    sudo
+    dbus-x11
+    dbus-user-session
+    libpam-systemd
+    pciutils
+    usbutils
+    iproute2
+    # X11, LightDM & Openbox window manager
+    xorg
+    xserver-xorg-video-all
+    xserver-xorg-input-all
+    x11-xserver-utils
+    xinit
+    openbox
+    lightdm
+    lightdm-gtk-greeter
+    # GPU / VA-API / Mesa hardware acceleration
+    libgl1-mesa-dri
+    mesa-va-drivers
+    mesa-vulkan-drivers
+    # Electron shared libraries & fonts
+    libnss3
+    libdrm2
+    libxkbcommon0
+    libxcomposite1
+    libxdamage1
+    libxfixes3
+    libxrandr2
+    libgbm1
+    libpango-1.0-0
+    libcairo2
+    libxss1
+    libxtst6
+    libxshmfence1
+    fonts-liberation
+    fonts-dejavu-core
+    fonts-noto-color-emoji
+    # Audio stack (PipeWire + PulseAudio compatibility + ALSA + Bluetooth audio + test sounds)
+    pipewire
+    pipewire-pulse
+    pipewire-alsa
+    libspa-0.2-bluetooth
+    wireplumber
+    pulseaudio-utils
+    alsa-utils
+    sound-theme-freedesktop
+    rtkit
+    # Networking (nmcli Wi-Fi management)
+    network-manager
+    wpasupplicant
+    wireless-tools
+    rfkill
+    # Bluetooth & Gamepad support
+    bluez
+    joystick
+)
+
+for opt_pkg in "$PKG_ASOUND" "$PKG_GTK3" "$PKG_ATK" "$PKG_ATK_BRIDGE" "$PKG_CUPS" "$PKG_POLKIT" "$PKG_UNCLUTTER" "$PKG_XCVT"; do
+    if [[ -n "$opt_pkg" ]]; then
+        PACKAGES+=("$opt_pkg")
+    fi
+done
+
+apt-get install -y --no-install-recommends "${PACKAGES[@]}"
+log_ok "System, X11, LightDM, audio, network, and Bluetooth packages installed"
+
+# ==============================================================================
+# 2. Node.js 20 LTS
+# ==============================================================================
+log_step "Ensuring Node.js 20 LTS is installed"
+
+NEED_NODE=true
+if command -v node >/dev/null 2>&1; then
+    NODE_MAJOR="$(node -v | sed 's/^v//' | cut -d. -f1)"
+    if [[ "${NODE_MAJOR}" -ge 18 ]]; then
+        NEED_NODE=false
+        log_ok "Existing Node.js $(node -v) satisfies requirements"
+    fi
+fi
+
+if [[ "$NEED_NODE" == true ]]; then
+    mkdir -p /etc/apt/keyrings
+    curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
+        | gpg --dearmor --yes -o /etc/apt/keyrings/nodesource.gpg
+    echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_20.x nodistro main" \
+        > /etc/apt/sources.list.d/nodesource.list
+    apt-get update -y
+    apt-get install -y nodejs
+    log_ok "Installed Node.js $(node -v) and npm $(npm -v)"
+fi
+
+# ==============================================================================
+# 3. Create Kiosk User & Hardware Groups
+# ==============================================================================
+log_step "Configuring kiosk user '${KIOSK_USER}' and device groups"
+
+groupadd -f nopasswdlogin
+groupadd -f plugdev
+groupadd -f netdev
+
+if ! id -u "${KIOSK_USER}" >/dev/null 2>&1; then
+    useradd -m -s /bin/bash "${KIOSK_USER}"
+    passwd -d "${KIOSK_USER}" >/dev/null 2>&1 || true
+    log_ok "Created user '${KIOSK_USER}'"
+else
+    log_ok "User '${KIOSK_USER}' already exists"
+fi
+
+KIOSK_GROUPS=(video render audio input plugdev bluetooth netdev dialout nopasswdlogin)
+for grp in "${KIOSK_GROUPS[@]}"; do
+    if getent group "$grp" >/dev/null 2>&1; then
+        usermod -aG "$grp" "${KIOSK_USER}"
+    fi
+done
+log_ok "Added '${KIOSK_USER}' to hardware, audio, input, and autologin groups"
+
+# ==============================================================================
+# 4. NetworkManager, Bluetooth, Udev & Polkit Privileges
+# ==============================================================================
+log_step "Configuring NetworkManager, Bluetooth, udev controller rules, and Polkit"
+
+# Allow NetworkManager to manage Wi-Fi and Ethernet interfaces on Ubuntu Server
+mkdir -p /etc/NetworkManager/conf.d
+touch /etc/NetworkManager/conf.d/10-globally-managed-devices.conf
+cat > /etc/NetworkManager/conf.d/99-streaming-kiosk.conf <<'EOF'
+[main]
+plugins=ifupdown,keyfile
+
+[ifupdown]
+managed=true
+
+[device]
+wifi.scan-rand-mac-address=no
+EOF
+
+systemctl enable NetworkManager.service >/dev/null 2>&1 || true
+systemctl start NetworkManager.service >/dev/null 2>&1 || true
+systemctl enable bluetooth.service >/dev/null 2>&1 || true
+systemctl start bluetooth.service >/dev/null 2>&1 || true
+rfkill unblock wifi bluetooth >/dev/null 2>&1 || true
+
+# Udev rules for USB / 2.4GHz / Bluetooth gamepads and WebHID access
+cat > /etc/udev/rules.d/99-streaming-kiosk-input.rules <<'EOF'
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", MODE="0660", GROUP="plugdev", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="js[0-9]*", MODE="0660", GROUP="input", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event[0-9]*", MODE="0660", GROUP="input", TAG+="uaccess"
+EOF
+udevadm control --reload-rules >/dev/null 2>&1 || true
+udevadm trigger >/dev/null 2>&1 || true
+
+# Polkit JS rules (Ubuntu 24.04+ / polkit >= 0.106)
+if [[ -d /etc/polkit-1/rules.d ]] || mkdir -p /etc/polkit-1/rules.d; then
+    cat > /etc/polkit-1/rules.d/49-streaming-kiosk.rules <<EOF
+polkit.addRule(function(action, subject) {
+    if (subject.user === "${KIOSK_USER}") {
+        if (action.id === "org.freedesktop.login1.reboot" ||
+            action.id === "org.freedesktop.login1.reboot-multiple-sessions" ||
+            action.id === "org.freedesktop.login1.power-off" ||
+            action.id === "org.freedesktop.login1.power-off-multiple-sessions" ||
+            action.id.indexOf("org.freedesktop.NetworkManager.") === 0 ||
+            action.id.indexOf("org.bluez.") === 0 ||
+            action.id === "org.freedesktop.urfkill.block" ||
+            action.id === "org.freedesktop.rfkill.privilege") {
+            return polkit.Result.YES;
+        }
+    }
+});
+EOF
+fi
+
+# Polkit .pkla fallback (Ubuntu 22.04 / polkit < 0.106)
+mkdir -p /etc/polkit-1/localauthority/50-local.d
+cat > /etc/polkit-1/localauthority/50-local.d/49-streaming-kiosk.pkla <<EOF
+[Streaming Kiosk Power, Wi-Fi, and Bluetooth Permissions]
+Identity=unix-user:${KIOSK_USER}
+Action=org.freedesktop.login1.reboot;org.freedesktop.login1.reboot-multiple-sessions;org.freedesktop.login1.power-off;org.freedesktop.login1.power-off-multiple-sessions;org.freedesktop.NetworkManager.*;org.bluez.*
+ResultAny=yes
+ResultInactive=yes
+ResultActive=yes
+EOF
+
+# Sudoers fallback for shutdown/rfkill commands
+cat > /etc/sudoers.d/streaming-kiosk <<EOF
+${KIOSK_USER} ALL=(root) NOPASSWD: /sbin/shutdown, /usr/sbin/rfkill, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff
+EOF
+chmod 0440 /etc/sudoers.d/streaming-kiosk
+
+log_ok "Configured NetworkManager, Bluetooth, udev input rules, and Polkit permissions"
+
+# ==============================================================================
+# 5. Clone StreamingDevice-Host & Install Electron
+# ==============================================================================
+log_step "Downloading StreamingDevice-Host (${REPO_BRANCH}) into ${APP_DIR}"
+
+if [[ -d "${APP_DIR}/.git" ]]; then
+    sudo -u "${KIOSK_USER}" git -C "${APP_DIR}" remote set-url origin "${REPO_URL}"
+    sudo -u "${KIOSK_USER}" git -C "${APP_DIR}" fetch origin "${REPO_BRANCH}"
+    sudo -u "${KIOSK_USER}" git -C "${APP_DIR}" checkout -B "${REPO_BRANCH}" "origin/${REPO_BRANCH}"
+else
+    rm -rf "${APP_DIR}"
+    sudo -u "${KIOSK_USER}" git clone --branch "${REPO_BRANCH}" "${REPO_URL}" "${APP_DIR}"
+fi
+
+# Create untracked local package.json (preserved across OTA git updates)
+if [[ ! -f "${APP_DIR}/package.json" ]]; then
+    cat > "${APP_DIR}/package.json" <<'EOF'
+{
+  "name": "streaming-device-host",
+  "version": "1.0.0",
+  "private": true,
+  "description": "StreamingDevice-Host Kiosk Application",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  }
+}
+EOF
+    chown "${KIOSK_USER}:${KIOSK_USER}" "${APP_DIR}/package.json"
+fi
+
+# Configure updater.json for the kiosk user
+CONFIG_DIR="/home/${KIOSK_USER}/.config/streaming-device"
+mkdir -p "${CONFIG_DIR}"
+if [[ ! -f "${CONFIG_DIR}/updater.json" ]]; then
+    cat > "${CONFIG_DIR}/updater.json" <<EOF
+{
+  "repoUrl": "${REPO_URL}",
+  "branch": "${REPO_BRANCH}",
+  "autoUpdateOnBoot": false,
+  "lastCheckedAt": null
+}
+EOF
+fi
+chmod 0700 "${CONFIG_DIR}"
+chown -R "${KIOSK_USER}:${KIOSK_USER}" "/home/${KIOSK_USER}/.config"
+
+log_step "Installing Electron runtime in ${APP_DIR} (this may take a minute)"
+sudo -u "${KIOSK_USER}" bash -lc "cd '${APP_DIR}' && npm install --omit=dev electron"
+
+# Fix Electron SUID sandbox permissions & Ubuntu 24.04+ AppArmor userns profile
+CHROME_SANDBOX="${APP_DIR}/node_modules/electron/dist/chrome-sandbox"
+ELECTRON_BIN="${APP_DIR}/node_modules/electron/dist/electron"
+if [[ -f "${CHROME_SANDBOX}" ]]; then
+    chown root:root "${CHROME_SANDBOX}"
+    chmod 4755 "${CHROME_SANDBOX}"
+fi
+
+if [[ -d /etc/apparmor.d ]] && command -v apparmor_parser >/dev/null 2>&1; then
+    cat > /etc/apparmor.d/streaming-device-electron <<EOF
+abi <abi/4.0>,
+include <tunables/global>
+
+profile streaming-device-electron "${ELECTRON_BIN}" flags=(unconfined) {
+  userns,
+  include if exists <local/streaming-device-electron>
+}
+EOF
+    apparmor_parser -r /etc/apparmor.d/streaming-device-electron >/dev/null 2>&1 || true
+fi
+
+log_ok "StreamingDevice-Host and Electron installed successfully"
+
+# ==============================================================================
+# 6. Configure PipeWire, Openbox, Kiosk Session & LightDM Autologin
+# ==============================================================================
+log_step "Configuring X11 kiosk session and LightDM autologin"
+
+# Enable PipeWire user sockets globally so audio works immediately on autologin
+systemctl --global enable pipewire.socket pipewire-pulse.socket wireplumber.service >/dev/null 2>&1 || true
+
+# Minimal Openbox config (disables window borders & accidental desktop popups)
+OPENBOX_DIR="/home/${KIOSK_USER}/.config/openbox"
+mkdir -p "${OPENBOX_DIR}"
+cat > "${OPENBOX_DIR}/rc.xml" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_config xmlns="http://openbox.org/3.4/rc" xmlns:xi="http://www.w3.org/2001/XInclude">
+  <Desktops><number>1</number></Desktops>
+  <applications>
+    <application class="*">
+      <decor>no</decor>
+      <maximized>yes</maximized>
+    </application>
+  </applications>
+</openbox_config>
+EOF
+chown -R "${KIOSK_USER}:${KIOSK_USER}" "/home/${KIOSK_USER}/.config"
+
+# Create the X11 kiosk session launcher with automatic Electron respawn
+cat > /usr/local/bin/streaming-kiosk-session <<EOF
+#!/usr/bin/env bash
+export HOME="/home/${KIOSK_USER}"
+export XDG_RUNTIME_DIR="\${XDG_RUNTIME_DIR:-/run/user/\$(id -u)}"
+cd "${APP_DIR}" || exit 1
+
+# Ensure D-Bus user session is active
+if [[ -z "\${DBUS_SESSION_BUS_ADDRESS:-}" ]] && command -v dbus-launch >/dev/null 2>&1; then
+    eval "\$(dbus-launch --sh-syntax --exit-with-session)"
+fi
+
+# Start PipeWire audio services if not already started by systemd --user
+systemctl --user start pipewire.socket pipewire-pulse.socket wireplumber.service >/dev/null 2>&1 || true
+
+# Prevent TV screen blanking, screensaver, and DPMS standby during playback
+xset s off || true
+xset s noblank || true
+xset -dpms || true
+
+# Set solid black root window background
+xsetroot -solid "#000000" >/dev/null 2>&1 || true
+
+# Hide mouse cursor after 4 seconds of inactivity (reappears immediately on move)
+if command -v unclutter >/dev/null 2>&1; then
+    unclutter -idle 4 -root >/dev/null 2>&1 &
+fi
+
+# Launch lightweight window manager for fullscreen/webview/xrandr handling
+openbox --config-file "${OPENBOX_DIR}/rc.xml" &
+
+# Keep kiosk running — automatically respawns Electron after updates or exits
+while true; do
+    cd "${APP_DIR}" || sleep 2
+    SANDBOX_ARGS=()
+    if [[ ! -u "${APP_DIR}/node_modules/electron/dist/chrome-sandbox" ]]; then
+        SANDBOX_ARGS+=(--no-sandbox)
+    fi
+    "${APP_DIR}/node_modules/.bin/electron" "${APP_DIR}" \\
+        --enable-gpu-rasterization \\
+        --ignore-gpu-blocklist \\
+        "\${SANDBOX_ARGS[@]}" >> "/home/${KIOSK_USER}/.config/streaming-device/kiosk.log" 2>&1 || true
+    sleep 1
+done
+EOF
+chmod 0755 /usr/local/bin/streaming-kiosk-session
+
+# Register XSession entry for LightDM
+mkdir -p /usr/share/xsessions
+cat > /usr/share/xsessions/streaming-kiosk.desktop <<'EOF'
+[Desktop Entry]
+Name=Streaming Device Kiosk
+Comment=Fullscreen Electron Streaming Hub
+Exec=/usr/local/bin/streaming-kiosk-session
+Type=Application
+EOF
+
+# Pin AccountsService session for the kiosk user
+mkdir -p /var/lib/AccountsService/users
+cat > "/var/lib/AccountsService/users/${KIOSK_USER}" <<'EOF'
+[User]
+Session=streaming-kiosk
+XSession=streaming-kiosk
+SystemAccount=false
+EOF
+
+# Configure LightDM autologin
+echo "/usr/sbin/lightdm" > /etc/X11/default-display-manager
+mkdir -p /etc/lightdm/lightdm.conf.d
+cat > /etc/lightdm/lightdm.conf.d/50-streaming-kiosk.conf <<EOF
+[Seat:*]
+autologin-guest=false
+autologin-user=${KIOSK_USER}
+autologin-user-timeout=0
+autologin-session=streaming-kiosk
+user-session=streaming-kiosk
+xserver-command=X -bs -core
+EOF
+
+systemctl set-default graphical.target
+systemctl enable lightdm.service
+
+log_ok "Configured LightDM autologin and streaming-kiosk X11 session"
+
+printf '\n\033[1;32m======================================================================\033[0m\n'
+printf '\033[1;32m  StreamingDevice-Host Kiosk Setup Complete!\033[0m\n'
+printf '\033[1;32m======================================================================\033[0m\n'
+printf '  Kiosk User : %s\n' "${KIOSK_USER}"
+printf '  App Folder : %s\n' "${APP_DIR}"
+printf '  Log File   : /home/%s/.config/streaming-device/kiosk.log\n' "${KIOSK_USER}"
+printf '  Session    : LightDM -> Openbox -> Electron Kiosk (auto-respawn)\n\n'
+
+if [[ "${AUTO_REBOOT}" == true ]]; then
+    log_step "Rebooting into kiosk mode now..."
+    reboot
+else
+    printf 'Run \033[1;33msudo reboot\033[0m (or \033[1;33msudo systemctl start lightdm\033[0m) to launch the kiosk!\n\n'
+fi

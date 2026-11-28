@@ -6,6 +6,18 @@ const updater = require('./updater');
 app.commandLine.appendSwitch('enable-features', 'GamepadButtonAxisEvents');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+}
+
 function configurePermissions(ses) {
   if (!ses) return;
   const allowedPermissions = new Set([
@@ -64,6 +76,8 @@ function createWindow () {
 let startupSoundPlayed = false;
 
 app.whenReady().then(async () => {
+  if (!gotSingleInstanceLock) return;
+
   ipcMain.handle('consume-startup-sound', () => {
     if (startupSoundPlayed) return false;
     startupSoundPlayed = true;
