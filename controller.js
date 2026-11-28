@@ -502,23 +502,74 @@
     }
 
     // =========================================================================
-    // LINUX /dev/input/js* RAW JOYDEV FALLBACK READER
-    // Activates automatically if Linux has /dev/input/js* devices that Chromium's
-    // navigator.getGamepads() hasn't surfaced yet.
+    // LINUX /dev/input/js* RAW JOYDEV FALLBACK READER (Non-Blocking O_NONBLOCK)
+    // Uses O_NONBLOCK + fs.readSync so Node's libuv threadpool is NEVER blocked
+    // and Electron page navigation never freezes on teardown.
     // =========================================================================
-    const rawJoypads = new Map(); // path -> { stream, name, axes: [], buttons: [], timestamp }
+    const rawJoypads = new Map(); // path -> { fd, name, axes: [], buttons: [], timestamp }
+    const joydevScratchBuf = (typeof Buffer !== 'undefined') ? Buffer.alloc(64) : null;
+
+    function pollRawJoypads() {
+        if (!fs || rawJoypads.size === 0 || !joydevScratchBuf) return;
+        for (const [devPath, padState] of rawJoypads.entries()) {
+            let guard = 0;
+            while (guard++ < 32) {
+                let bytesRead = 0;
+                try {
+                    bytesRead = fs.readSync(padState.fd, joydevScratchBuf, 0, joydevScratchBuf.length, null);
+                } catch (err) {
+                    if (err && (err.code === 'EAGAIN' || err.code === 'EWOULDBLOCK')) break;
+                    try { fs.closeSync(padState.fd); } catch (e) {}
+                    rawJoypads.delete(devPath);
+                    emitEvent('controllers-changed', getConnectedControllers());
+                    break;
+                }
+                if (bytesRead <= 0) break;
+                let offset = 0;
+                while (offset + 8 <= bytesRead) {
+                    const value = joydevScratchBuf.readInt16LE(offset + 4);
+                    const type = joydevScratchBuf.readUInt8(offset + 6) & ~0x80; // strip JS_EVENT_INIT
+                    const number = joydevScratchBuf.readUInt8(offset + 7);
+                    if (type === 0x01 && number < 24) {
+                        while (padState.buttons.length <= number) {
+                            padState.buttons.push({ pressed: false, value: 0 });
+                        }
+                        const pressed = value !== 0;
+                        padState.buttons[number] = { pressed, value: pressed ? 1 : 0 };
+                        padState.timestamp = performance.now();
+                    } else if (type === 0x02 && number < 12) {
+                        const norm = Math.max(-1, Math.min(1, value / 32767));
+                        if (number === 6) {
+                            padState.buttons[14] = { pressed: norm < -0.5, value: norm < -0.5 ? 1 : 0 };
+                            padState.buttons[15] = { pressed: norm > 0.5, value: norm > 0.5 ? 1 : 0 };
+                        } else if (number === 7) {
+                            padState.buttons[12] = { pressed: norm < -0.5, value: norm < -0.5 ? 1 : 0 };
+                            padState.buttons[13] = { pressed: norm > 0.5, value: norm > 0.5 ? 1 : 0 };
+                        } else {
+                            while (padState.axes.length <= number) padState.axes.push(0);
+                            padState.axes[number] = norm;
+                        }
+                        padState.timestamp = performance.now();
+                    }
+                    offset += 8;
+                }
+            }
+        }
+    }
+
+    function closeAllRawJoypads() {
+        for (const pad of rawJoypads.values()) {
+            try { fs.closeSync(pad.fd); } catch (e) {}
+        }
+        rawJoypads.clear();
+    }
 
     function syncLinuxJoydevFallback() {
         if (!fs) return;
         const webPads = getNativeWebGamepads();
         // If native Web Gamepad API already sees active controllers, close raw readers to avoid duplicate events
         if (webPads.length > 0) {
-            if (rawJoypads.size > 0) {
-                rawJoypads.forEach(pad => {
-                    try { pad.stream.destroy(); } catch (e) {}
-                });
-                rawJoypads.clear();
-            }
+            if (rawJoypads.size > 0) closeAllRawJoypads();
             return;
         }
 
@@ -532,7 +583,7 @@
 
             try {
                 if (!fs.existsSync(dev.jsDevice)) return;
-                const stream = fs.createReadStream(dev.jsDevice, { highWaterMark: 64 });
+                const fd = fs.openSync(dev.jsDevice, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
                 const padState = {
                     index: 100 + idx,
                     id: `${dev.name} (${dev.vpId} Linux Joydev)`,
@@ -542,50 +593,8 @@
                     buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
                     timestamp: performance.now(),
                     osMeta: dev,
-                    stream,
-                    leftover: Buffer.alloc(0)
+                    fd
                 };
-
-                stream.on('data', chunk => {
-                    const buf = padState.leftover.length ? Buffer.concat([padState.leftover, chunk]) : chunk;
-                    let offset = 0;
-                    while (offset + 8 <= buf.length) {
-                        const value = buf.readInt16LE(offset + 4);
-                        const type = buf.readUInt8(offset + 6) & ~0x80; // strip JS_EVENT_INIT
-                        const number = buf.readUInt8(offset + 7);
-                        if (type === 0x01 && number < 24) {
-                            while (padState.buttons.length <= number) {
-                                padState.buttons.push({ pressed: false, value: 0 });
-                            }
-                            const pressed = value !== 0;
-                            padState.buttons[number] = { pressed, value: pressed ? 1 : 0 };
-                            padState.timestamp = performance.now();
-                        } else if (type === 0x02 && number < 12) {
-                            const norm = Math.max(-1, Math.min(1, value / 32767));
-                            // Map Linux joydev D-pad hat axes (typically axes 6 & 7) to D-pad buttons 12-15 as well
-                            if (number === 6) {
-                                padState.buttons[14] = { pressed: norm < -0.5, value: norm < -0.5 ? 1 : 0 };
-                                padState.buttons[15] = { pressed: norm > 0.5, value: norm > 0.5 ? 1 : 0 };
-                            } else if (number === 7) {
-                                padState.buttons[12] = { pressed: norm < -0.5, value: norm < -0.5 ? 1 : 0 };
-                                padState.buttons[13] = { pressed: norm > 0.5, value: norm > 0.5 ? 1 : 0 };
-                            } else {
-                                while (padState.axes.length <= number) padState.axes.push(0);
-                                padState.axes[number] = norm;
-                            }
-                            padState.timestamp = performance.now();
-                        }
-                        offset += 8;
-                    }
-                    padState.leftover = buf.slice(offset);
-                });
-
-                stream.on('error', () => {
-                    rawJoypads.delete(dev.jsDevice);
-                });
-                stream.on('close', () => {
-                    rawJoypads.delete(dev.jsDevice);
-                });
 
                 rawJoypads.set(dev.jsDevice, padState);
                 showToast(`${dev.name}`, `Connected via ${dev.connectionType}`);
@@ -598,7 +607,7 @@
             if (!activePaths.has(devPath)) {
                 const p = rawJoypads.get(devPath);
                 if (p) {
-                    try { p.stream.destroy(); } catch (e) {}
+                    try { fs.closeSync(p.fd); } catch (e) {}
                     showToast(p.osMeta ? p.osMeta.name : 'Controller', 'Disconnected');
                 }
                 rawJoypads.delete(devPath);
@@ -2235,6 +2244,9 @@
     function pollLoop(timestamp) {
         requestAnimationFrame(pollLoop);
 
+        pollRawJoypads();
+        pollRawRemoteEvdev();
+
         const pads = getAllActiveGamepads();
         emitEvent('frame', { pads, timestamp });
 
@@ -2735,7 +2747,77 @@
         438: 'EV_CONTEXT_MENU'
     };
 
-    const rawRemoteEvdevStreams = new Map();
+    const rawRemoteEvdevFds = new Map(); // path -> { fd, eventSize, typeOff, codeOff, valOff }
+    const evdevScratchBuf = (typeof Buffer !== 'undefined') ? Buffer.alloc(24 * 16) : null;
+
+    function pollRawRemoteEvdev() {
+        if (!fs || rawRemoteEvdevFds.size === 0 || !evdevScratchBuf) return;
+        for (const [evPath, info] of rawRemoteEvdevFds.entries()) {
+            let guard = 0;
+            while (guard++ < 16) {
+                let bytesRead = 0;
+                try {
+                    bytesRead = fs.readSync(info.fd, evdevScratchBuf, 0, evdevScratchBuf.length, null);
+                } catch (err) {
+                    if (err && (err.code === 'EAGAIN' || err.code === 'EWOULDBLOCK')) break;
+                    try { fs.closeSync(info.fd); } catch (e) {}
+                    rawRemoteEvdevFds.delete(evPath);
+                    break;
+                }
+                if (bytesRead <= 0) break;
+                let offset = 0;
+                while (offset + info.eventSize <= bytesRead) {
+                    const type = evdevScratchBuf.readUInt16LE(offset + info.typeOff);
+                    const code = evdevScratchBuf.readUInt16LE(offset + info.codeOff);
+                    const value = evdevScratchBuf.readInt32LE(offset + info.valOff);
+                    if (type === 1 && (value === 1 || (value === 2 && (code === 114 || code === 115)))) {
+                        handleRawEvdevKey(code);
+                    }
+                    offset += info.eventSize;
+                }
+            }
+        }
+    }
+
+    function closeAllRawRemoteEvdev() {
+        for (const info of rawRemoteEvdevFds.values()) {
+            try { fs.closeSync(info.fd); } catch (e) {}
+        }
+        rawRemoteEvdevFds.clear();
+    }
+
+    function syncLinuxRemoteEvdev() {
+        if (!fs) return;
+        const osDevs = scanSystemControllers();
+        const activePaths = new Set();
+
+        osDevs.forEach(dev => {
+            if (dev.deviceKind !== 'remote' || !Array.isArray(dev.eventDevices)) return;
+            dev.eventDevices.forEach(evPath => {
+                activePaths.add(evPath);
+                if (rawRemoteEvdevFds.has(evPath)) return;
+                try {
+                    if (!fs.existsSync(evPath)) return;
+                    const is64 = (typeof process !== 'undefined' && (process.arch === 'x64' || process.arch === 'arm64' || process.arch === 'ppc64' || process.arch === 's390x'));
+                    const eventSize = is64 ? 24 : 16;
+                    const typeOff = is64 ? 16 : 8;
+                    const codeOff = is64 ? 18 : 10;
+                    const valOff = is64 ? 20 : 12;
+
+                    const fd = fs.openSync(evPath, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
+                    rawRemoteEvdevFds.set(evPath, { fd, eventSize, typeOff, codeOff, valOff });
+                } catch (e) {}
+            });
+        });
+
+        // Clean up disconnected remote evdev fds
+        for (const [evPath, info] of rawRemoteEvdevFds.entries()) {
+            if (!activePaths.has(evPath)) {
+                try { fs.closeSync(info.fd); } catch (e) {}
+                rawRemoteEvdevFds.delete(evPath);
+            }
+        }
+    }
 
     function handleRawEvdevKey(code) {
         const keyName = EVDEV_KEY_NAMES[code] || `EV_KEY_${code}`;
@@ -2787,62 +2869,6 @@
         }
     }
 
-    function syncLinuxRemoteEvdev() {
-        if (!fs) return;
-        const osDevs = scanSystemControllers();
-        const activePaths = new Set();
-
-        osDevs.forEach(dev => {
-            if (dev.deviceKind !== 'remote' || !Array.isArray(dev.eventDevices)) return;
-            dev.eventDevices.forEach(evPath => {
-                activePaths.add(evPath);
-                if (rawRemoteEvdevStreams.has(evPath)) return;
-                try {
-                    if (!fs.existsSync(evPath)) return;
-                    const is64 = (typeof process !== 'undefined' && (process.arch === 'x64' || process.arch === 'arm64' || process.arch === 'ppc64' || process.arch === 's390x'));
-                    const eventSize = is64 ? 24 : 16;
-                    const typeOff = is64 ? 16 : 8;
-                    const codeOff = is64 ? 18 : 10;
-                    const valOff = is64 ? 20 : 12;
-
-                    const stream = fs.createReadStream(evPath, { highWaterMark: eventSize * 8 });
-                    let leftover = Buffer.alloc(0);
-
-                    stream.on('data', (chunk) => {
-                        const buf = leftover.length ? Buffer.concat([leftover, chunk]) : chunk;
-                        let offset = 0;
-                        while (offset + eventSize <= buf.length) {
-                            const type = buf.readUInt16LE(offset + typeOff);
-                            const code = buf.readUInt16LE(offset + codeOff);
-                            const value = buf.readInt32LE(offset + valOff);
-                            // EV_KEY === 1, key press === 1 (and repeat === 2 for volume keys)
-                            if (type === 1 && (value === 1 || (value === 2 && (code === 114 || code === 115)))) {
-                                handleRawEvdevKey(code);
-                            }
-                            offset += eventSize;
-                        }
-                        leftover = offset < buf.length ? buf.subarray(offset) : Buffer.alloc(0);
-                    });
-                    stream.on('error', () => {
-                        rawRemoteEvdevStreams.delete(evPath);
-                    });
-                    stream.on('close', () => {
-                        rawRemoteEvdevStreams.delete(evPath);
-                    });
-                    rawRemoteEvdevStreams.set(evPath, stream);
-                } catch (e) {}
-            });
-        });
-
-        // Clean up disconnected remote evdev streams
-        for (const [evPath, stream] of rawRemoteEvdevStreams.entries()) {
-            if (!activePaths.has(evPath)) {
-                try { stream.destroy(); } catch (e) {}
-                rawRemoteEvdevStreams.delete(evPath);
-            }
-        }
-    }
-
     function initMainRemoteIpc() {
         try {
             const { ipcRenderer } = require('electron');
@@ -2881,6 +2907,10 @@
         syncLinuxRemoteEvdev();
         window.addEventListener('keydown', handleRemoteKeyDown, true);
         window.addEventListener('contextmenu', handleRemoteContextMenu, true);
+        window.addEventListener('beforeunload', () => {
+            closeAllRawJoypads();
+            closeAllRawRemoteEvdev();
+        });
         initMainRemoteIpc();
 
         // Periodically check OS USB/Bluetooth input ports for newly plugged/paired Linux devices
