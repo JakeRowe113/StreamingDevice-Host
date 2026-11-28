@@ -1,5 +1,7 @@
-Now
-- Add "Watch now" to the fullscreen view in stats.html
+Plugins!
+- Add a settings page that lets you add/remove Plugins
+- Steam Link Plugin
+- Travel Router plugin. Let's you choose which interface is used for WAN and LAN. Runs a mini, secure network where everything is tunneled through PIA VPN. Lets user choose SSID and password
 
 
 Long Term:
