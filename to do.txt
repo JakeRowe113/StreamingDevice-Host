@@ -3,6 +3,7 @@ Plugins!
 - Steam Link Plugin
 - Travel Router plugin. Let's you choose which interface is used for WAN and LAN. Runs a mini, secure network where everything is tunneled through PIA VPN. Lets user choose SSID and password
 
+When no network is detected, open up the network settings by default
 
 Long Term:
 - Add all of the sports that ESPN supports in stats.html
