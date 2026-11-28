@@ -497,7 +497,7 @@
                 if (!res.ok) throw new Error(data.error || `HTTP Error ${res.status}`);
                 return data;
             } catch (err) {
-                alert(`API Error: ${err.message}`);
+                await showThemedAlert({ title: 'API Error', message: err.message });
                 throw err;
             }
         }
@@ -560,7 +560,7 @@
         }
 
         async function deleteCurrentList() {
-            if (!confirm(`Are you sure you want to completely delete the list "${currentList}"?`)) return;
+            if (!(await showThemedConfirm({ title: 'Delete List', message: `Are you sure you want to completely delete the list "${currentList}"?`, confirmText: 'Delete', danger: true }))) return;
             
             try {
                 await apiCall('list/deletelist', 'DELETE', { list: currentList });
@@ -624,7 +624,7 @@
         }
 
         async function deleteItem(itemName) {
-            if (!confirm(`Delete "${itemName}"?`)) return;
+            if (!(await showThemedConfirm({ title: 'Delete Item', message: `Delete "${itemName}"?`, confirmText: 'Delete', danger: true }))) return;
             try {
                 await apiCall('list/delete', 'DELETE', { list: currentList, item: itemName });
                 loadItems();

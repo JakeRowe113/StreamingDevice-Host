@@ -1136,30 +1136,86 @@
                 line-height: 1;
             }
 
-            /* Controller Select Option Picker Modal */
-            #gp-select-overlay, #gp-osk-overlay {
+            /* Controller Select Option Picker & Themed Dialog Modals */
+            :root { color-scheme: dark; }
+            #gp-select-overlay, #gp-osk-overlay, #gp-dialog-overlay {
                 position: fixed;
                 inset: 0;
                 background: rgba(0, 0, 0, 0.82);
-                backdrop-filter: blur(12px);
-                -webkit-backdrop-filter: blur(12px);
-                z-index: 2147483644;
+                backdrop-filter: blur(14px);
+                -webkit-backdrop-filter: blur(14px);
+                z-index: 2147483645;
                 display: none;
                 align-items: center;
                 justify-content: center;
                 font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             }
-            .gp-picker-box {
+            .gp-picker-box, .gp-dialog-box {
                 background: #16161a;
-                border: 1px solid rgba(255, 215, 0, 0.4);
+                border: 1px solid rgba(255, 215, 0, 0.38);
                 border-radius: 20px;
                 width: 90%;
                 max-width: 480px;
-                max-height: 72vh;
+                max-height: 74vh;
                 display: flex;
                 flex-direction: column;
                 overflow: hidden;
-                box-shadow: 0 24px 60px rgba(0, 0, 0, 0.9);
+                box-shadow: 0 24px 64px rgba(0, 0, 0, 0.92);
+            }
+            .gp-dialog-box {
+                max-width: 460px;
+                padding: 26px 28px;
+                gap: 16px;
+            }
+            .gp-dialog-title {
+                margin: 0;
+                font-size: 1.25rem;
+                font-weight: 700;
+                color: #ffd700;
+            }
+            .gp-dialog-msg {
+                margin: 0;
+                font-size: 0.98rem;
+                line-height: 1.5;
+                color: #d6d6dc;
+                white-space: pre-line;
+            }
+            .gp-dialog-actions {
+                display: flex;
+                justify-content: flex-end;
+                gap: 10px;
+                margin-top: 6px;
+            }
+            .gp-dialog-btn {
+                background: #23232a;
+                border: 1px solid #353540;
+                color: #fff;
+                padding: 10px 20px;
+                border-radius: 10px;
+                font-size: 0.95rem;
+                font-weight: 600;
+                cursor: pointer;
+                transition: background 0.15s ease, border-color 0.15s ease;
+            }
+            .gp-dialog-btn:hover {
+                background: #2f2f38;
+                border-color: #555;
+            }
+            .gp-dialog-btn.primary {
+                background: #ffd700;
+                border-color: #ffd700;
+                color: #000;
+            }
+            .gp-dialog-btn.primary:hover {
+                background: #ffe24a;
+            }
+            .gp-dialog-btn.danger {
+                background: #ff4757;
+                border-color: #ff4757;
+                color: #fff;
+            }
+            .gp-dialog-btn.danger:hover {
+                background: #ff606e;
             }
             .gp-picker-header {
                 padding: 18px 24px;
@@ -1182,17 +1238,23 @@
                 background: #202026;
                 border: 1px solid #2e2e36;
                 color: #fff;
-                padding: 14px 18px;
+                padding: 13px 18px;
                 border-radius: 12px;
-                font-size: 1rem;
+                font-size: 0.98rem;
                 text-align: left;
                 cursor: pointer;
                 display: flex;
                 justify-content: space-between;
                 align-items: center;
+                transition: background 0.14s ease, border-color 0.14s ease;
+            }
+            .gp-picker-opt:hover {
+                background: #2a2a33;
+                border-color: rgba(255, 215, 0, 0.45);
             }
             .gp-picker-opt.selected {
-                border-color: rgba(255, 215, 0, 0.6);
+                background: rgba(255, 215, 0, 0.1);
+                border-color: rgba(255, 215, 0, 0.65);
                 color: #ffd700;
                 font-weight: 700;
             }
@@ -1385,6 +1447,91 @@
     let activeOskInput = null;
     let oskCaps = false;
 
+    let dialogOverlayEl = null;
+    let activeDialogResolve = null;
+
+    function ensureDialogOverlay() {
+        injectControllerUI();
+        if (!dialogOverlayEl) {
+            dialogOverlayEl = document.createElement('div');
+            dialogOverlayEl.id = 'gp-dialog-overlay';
+            dialogOverlayEl.addEventListener('click', (e) => {
+                if (e.target === dialogOverlayEl) closeThemedDialog(false);
+            });
+            document.body.appendChild(dialogOverlayEl);
+        }
+        return dialogOverlayEl;
+    }
+
+    function closeThemedDialog(result = false) {
+        if (!dialogOverlayEl || dialogOverlayEl.style.display === 'none') return false;
+        dialogOverlayEl.style.display = 'none';
+        const res = activeDialogResolve;
+        activeDialogResolve = null;
+        if (typeof res === 'function') res(result);
+        return true;
+    }
+
+    function showThemedConfirm(opts) {
+        const cfg = typeof opts === 'string' ? { message: opts } : (opts || {});
+        const overlay = ensureDialogOverlay();
+        const title = cfg.title || 'Confirm';
+        const message = cfg.message || '';
+        const confirmText = cfg.confirmText || 'Confirm';
+        const cancelText = cfg.cancelText || 'Cancel';
+        const confirmCls = cfg.danger ? 'danger' : 'primary';
+
+        return new Promise((resolve) => {
+            activeDialogResolve = resolve;
+            overlay.innerHTML = `
+                <div class="gp-dialog-box" onclick="event.stopPropagation()">
+                    <h3 class="gp-dialog-title">${escapeHtml(title)}</h3>
+                    <p class="gp-dialog-msg">${escapeHtml(message)}</p>
+                    <div class="gp-dialog-actions">
+                        <button class="gp-dialog-btn" id="gp-dialog-cancel">${escapeHtml(cancelText)}</button>
+                        <button class="gp-dialog-btn ${confirmCls}" id="gp-dialog-ok">${escapeHtml(confirmText)}</button>
+                    </div>
+                </div>
+            `;
+            overlay.style.display = 'flex';
+            const cancelBtn = overlay.querySelector('#gp-dialog-cancel');
+            const okBtn = overlay.querySelector('#gp-dialog-ok');
+            cancelBtn.onclick = () => closeThemedDialog(false);
+            okBtn.onclick = () => closeThemedDialog(true);
+            if (navActive) setFocus(okBtn, false);
+            else okBtn.focus();
+        });
+    }
+
+    function showThemedAlert(opts) {
+        const cfg = typeof opts === 'string' ? { message: opts } : (opts || {});
+        const overlay = ensureDialogOverlay();
+        const title = cfg.title || 'Notice';
+        const message = cfg.message || '';
+        const okText = cfg.okText || 'OK';
+
+        return new Promise((resolve) => {
+            activeDialogResolve = () => resolve();
+            overlay.innerHTML = `
+                <div class="gp-dialog-box" onclick="event.stopPropagation()">
+                    <h3 class="gp-dialog-title">${escapeHtml(title)}</h3>
+                    <p class="gp-dialog-msg">${escapeHtml(message)}</p>
+                    <div class="gp-dialog-actions">
+                        <button class="gp-dialog-btn primary" id="gp-dialog-ok">${escapeHtml(okText)}</button>
+                    </div>
+                </div>
+            `;
+            overlay.style.display = 'flex';
+            const okBtn = overlay.querySelector('#gp-dialog-ok');
+            okBtn.onclick = () => closeThemedDialog(true);
+            if (navActive) setFocus(okBtn, false);
+            else okBtn.focus();
+        });
+    }
+
+    window.showThemedConfirm = showThemedConfirm;
+    window.showThemedAlert = showThemedAlert;
+
     function openSelectPicker(selectEl) {
         injectControllerUI();
         activeSelectTarget = selectEl;
@@ -1567,7 +1714,8 @@
     }
 
     function getActiveScopeRoot() {
-        // Priority 1: OSK or Select Picker overlays
+        // Priority 1: Themed confirm/alert dialog, OSK, or Select Picker overlays
+        if (dialogOverlayEl && dialogOverlayEl.style.display === 'flex') return dialogOverlayEl;
         if (oskOverlayEl && oskOverlayEl.style.display === 'flex') return oskOverlayEl;
         if (selectOverlayEl && selectOverlayEl.style.display === 'flex') return selectOverlayEl;
 
@@ -2028,7 +2176,8 @@
         playUiTone('back');
         triggerRumble(40, 0.2, 0.3);
 
-        // 1. Close OSK or Select Picker
+        // 1. Close themed confirm/alert dialog, OSK, or Select Picker
+        if (closeThemedDialog(false)) return;
         if (closeOsk(false)) return;
         if (closeSelectPicker()) return;
 
@@ -2907,6 +3056,15 @@
         syncLinuxRemoteEvdev();
         window.addEventListener('keydown', handleRemoteKeyDown, true);
         window.addEventListener('contextmenu', handleRemoteContextMenu, true);
+        // Replace ugly native OS/Electron <select> dropdown popups with our themed dark + gold picker on mouse click too
+        window.addEventListener('mousedown', (e) => {
+            if (e.button !== 0) return;
+            const sel = e.target && e.target.closest ? e.target.closest('select') : null;
+            if (sel && !sel.disabled) {
+                e.preventDefault();
+                openSelectPicker(sel);
+            }
+        }, true);
         window.addEventListener('beforeunload', () => {
             closeAllRawJoypads();
             closeAllRawRemoteEvdev();

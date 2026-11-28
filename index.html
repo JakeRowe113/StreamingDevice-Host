@@ -1316,17 +1316,17 @@
             }
         }
 
-        function removeApp(catKey, index) {
+        async function removeApp(catKey, index) {
             const item = appData[catKey][index];
-            if (confirm(`Remove "${item.name}" from your apps?`)) {
+            if (await showThemedConfirm({ title: 'Remove App', message: `Remove "${item.name}" from your apps?`, confirmText: 'Remove', danger: true })) {
                 appData[catKey].splice(index, 1);
                 saveApps();
                 renderAppRows();
             }
         }
 
-        function resetDefaults(catKey) {
-            if (confirm(`Reset ${catKey} apps back to system defaults?`)) {
+        async function resetDefaults(catKey) {
+            if (await showThemedConfirm({ title: 'Restore Defaults', message: `Reset ${catKey} apps back to system defaults?`, confirmText: 'Restore', danger: true })) {
                 appData[catKey] = JSON.parse(JSON.stringify(DEFAULT_APPS[catKey]));
                 saveApps();
                 renderAppRows();
@@ -1423,10 +1423,10 @@
             } catch(e) {}
         }
 
-        function autoDetectLogo() {
+        async function autoDetectLogo() {
             const urlVal = document.getElementById('new-app-url').value.trim();
             if (!urlVal) {
-                alert('Please enter a website URL first.');
+                await showThemedAlert({ title: 'Missing URL', message: 'Please enter a website URL first.' });
                 return;
             }
             try {
@@ -1440,7 +1440,7 @@
                 document.getElementById('new-app-logo').value = iconUrl;
                 updateLogoPreview();
             } catch(e) {
-                alert('Invalid URL format');
+                await showThemedAlert({ title: 'Invalid URL', message: 'Invalid URL format.' });
             }
         }
 
@@ -1456,7 +1456,7 @@
             }
         }
 
-        function saveNewApp() {
+        async function saveNewApp() {
             const cat = document.getElementById('new-app-category').value;
             const name = document.getElementById('new-app-name').value.trim();
             let urlVal = document.getElementById('new-app-url').value.trim();
@@ -1465,11 +1465,11 @@
             const isTv = document.getElementById('new-app-tv-mode').checked;
 
             if (!name) {
-                alert('Please enter an application name.');
+                await showThemedAlert({ title: 'Missing Name', message: 'Please enter an application name.' });
                 return;
             }
             if (!urlVal) {
-                alert('Please enter a website URL.');
+                await showThemedAlert({ title: 'Missing URL', message: 'Please enter a website URL.' });
                 return;
             }
 

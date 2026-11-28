@@ -1070,7 +1070,7 @@
                         <span class="setting-sub" id="display-summary-sub">Scanning connected displays...</span>
                     </div>
                     <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                        <select id="display-select" class="custom-select" onchange="onDisplaySelected()">
+                        <select id="display-select" class="custom-select" aria-label="Display Output" onchange="onDisplaySelected()">
                             <option value="HDMI-1">HDMI-1</option>
                         </select>
                         <button class="btn-mini" id="btn-scan-resolutions" onclick="detectDisplays(true)">Scan</button>
@@ -1092,7 +1092,7 @@
                         <span class="setting-label">Refresh Rate</span>
                         <span class="setting-sub">Display refresh frequency</span>
                     </div>
-                    <select id="refresh-rate-select" class="custom-select">
+                    <select id="refresh-rate-select" class="custom-select" aria-label="Refresh Rate">
                         <option value="60">60 Hz</option>
                     </select>
                 </div>
@@ -1102,7 +1102,7 @@
                         <span class="setting-label">Orientation</span>
                         <span class="setting-sub">Screen rotation</span>
                     </div>
-                    <select id="orientation-select" class="custom-select">
+                    <select id="orientation-select" class="custom-select" aria-label="Orientation">
                         <option value="normal">Normal (0°)</option>
                         <option value="inverted">Inverted (180°)</option>
                         <option value="left">Left (90°)</option>
@@ -1782,7 +1782,11 @@
 
             if (!res.ok && res.needsForceConfirm) {
                 setApiBadge('sys-update-badge', 'Local Edits Found', 'warn');
-                const ok = confirm(`${res.message}\n\nSafely stash your local changes as a git backup and sync cleanly to GitHub?`);
+                const ok = await showThemedConfirm({
+                    title: 'Local Modifications Detected',
+                    message: `${res.message}\n\nSafely stash your local changes as a git backup and sync cleanly to GitHub?`,
+                    confirmText: 'Stash & Update'
+                });
                 if (ok) {
                     return installGithubUpdate(true);
                 }
@@ -1812,7 +1816,7 @@
         }
 
         async function rebootDevice() {
-            if (!confirm('Are you sure you want to reboot this device now?')) return;
+            if (!(await showThemedConfirm({ title: 'Reboot Device', message: 'Are you sure you want to reboot this device now?', confirmText: 'Reboot', danger: true }))) return;
             notifySettingToast('Rebooting Device', 'Sending system reboot command...');
             let res = await runFileAsync('systemctl', ['reboot'], 5000);
             if (!res.ok) res = await runFileAsync('shutdown', ['-r', 'now'], 5000);
@@ -1822,7 +1826,7 @@
         }
 
         async function shutdownDevice() {
-            if (!confirm('Are you sure you want to shut down and power off this device?')) return;
+            if (!(await showThemedConfirm({ title: 'Shut Down Device', message: 'Are you sure you want to shut down and power off this device?', confirmText: 'Shut Down', danger: true }))) return;
             notifySettingToast('Shutting Down', 'Sending system poweroff command...');
             let res = await runFileAsync('systemctl', ['poweroff'], 5000);
             if (!res.ok) res = await runFileAsync('shutdown', ['-h', 'now'], 5000);
@@ -2368,7 +2372,7 @@
         }
 
         async function forgetWifiNetwork(ssid) {
-            if (!confirm(`Forget saved Wi-Fi network "${ssid}"?`)) return;
+            if (!(await showThemedConfirm({ title: 'Forget Wi-Fi Network', message: `Forget saved Wi-Fi network "${ssid}"?`, confirmText: 'Forget', danger: true }))) return;
             await runFileAsync('nmcli', ['connection', 'delete', 'id', ssid], 6000);
             notifySettingToast('Network Forgotten', `Removed saved profile for "${ssid}"`);
             await loadNetworkInfo();
@@ -3756,7 +3760,7 @@
 
         async function forgetBtDevice(mac, name) {
             if (!window.ControllerManager) return;
-            if (!confirm(`Forget Bluetooth device "${name}" (${mac})?`)) return;
+            if (!(await showThemedConfirm({ title: 'Forget Bluetooth Device', message: `Forget Bluetooth device "${name}" (${mac})?`, confirmText: 'Forget', danger: true }))) return;
             await window.ControllerManager.bluetooth.remove(mac);
             await refreshBluetoothDevices();
             refreshControllerLists();
@@ -4234,8 +4238,8 @@
             ]);
         }
 
-        function clearApiConfigSettings() {
-            if (!confirm('Clear all saved API keys and server URLs?')) return;
+        async function clearApiConfigSettings() {
+            if (!(await showThemedConfirm({ title: 'Clear API Settings', message: 'Clear all saved API keys and server URLs?', confirmText: 'Clear All', danger: true }))) return;
             localStorage.removeItem(API_CONFIG_STORAGE_KEY);
             localStorage.removeItem('roweApiUrl');
             localStorage.removeItem('roweApiKey');
