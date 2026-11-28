@@ -1139,14 +1139,14 @@
         
         <!-- CONTROLLERS & BLUETOOTH TAB -->
         <div id="controllers" class="view">
-            <h2>Controllers &amp; Bluetooth</h2>
+            <h2>Controllers, Remotes &amp; Bluetooth</h2>
 
-            <!-- CARD 1: CONNECTED CONTROLLERS (USB, BLUETOOTH, 2.4GHZ WIRELESS) -->
+            <!-- CARD 1: CONNECTED CONTROLLERS & REMOTES (USB, 2.4GHZ, BLUETOOTH) -->
             <div class="settings-card">
                 <div class="setting-row">
                     <div>
-                        <span class="setting-label">Connected Controllers</span>
-                        <span class="setting-sub">Active USB wired, 2.4GHz wireless receivers, and Bluetooth gamepads</span>
+                        <span class="setting-label">Connected Controllers &amp; USB Remotes</span>
+                        <span class="setting-sub">Active USB TV remotes, 2.4GHz wireless receivers, and USB / Bluetooth gamepads</span>
                     </div>
                     <div style="display: flex; align-items: center; gap: 12px;">
                         <span class="status-badge" id="ctrl-connected-badge">0 Active</span>
@@ -1198,11 +1198,33 @@
                 </div>
             </div>
 
-            <!-- CARD 3: NAVIGATION, BUTTON LAYOUT & HAPTICS -->
+            <!-- CARD 3: NAVIGATION, USB REMOTE & HAPTICS -->
             <div class="settings-card">
                 <div class="setting-row">
                     <div>
-                        <span class="setting-label">Enable Controller Navigation</span>
+                        <span class="setting-label">Enable USB TV Remote Navigation</span>
+                        <span class="setting-sub">Navigate menus and apps using a USB / 2.4GHz TV remote (Arrows, OK, Back, Home, Ch+/Ch-)</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="ctrl-remote-enabled-toggle" checked onchange="saveCtrlSetting('remoteEnabled', this.checked)">
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Remote Volume &amp; Media Keys</span>
+                        <span class="setting-sub">Let TV remote Volume Up/Down/Mute and Play/Pause keys control system audio &amp; playback</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="ctrl-remote-media-toggle" checked onchange="saveCtrlSetting('remoteMediaKeys', this.checked)">
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Enable Gamepad Navigation</span>
                         <span class="setting-sub">Control menus, apps, and streaming webviews with D-Pad &amp; analog sticks</span>
                     </div>
                     <label class="toggle-switch">
@@ -1336,13 +1358,14 @@
                 </div>
             </div>
 
-            <!-- CARD 5: LIVE CONTROLLER DIAGNOSTICS & REMAPPING -->
+            <!-- CARD 5: LIVE CONTROLLER & REMOTE DIAGNOSTICS -->
             <div class="settings-card">
                 <div class="setting-row">
                     <div>
-                        <span class="setting-label">Live Controller Input Diagnostics</span>
-                        <span class="setting-sub" id="tester-active-name">Move sticks or press buttons on any connected controller to test</span>
+                        <span class="setting-label">Live Controller &amp; Remote Input Diagnostics</span>
+                        <span class="setting-sub" id="tester-active-name">Press buttons on any connected USB TV remote or gamepad to test</span>
                     </div>
+                    <span class="status-badge" id="tester-remote-key-badge" style="background: rgba(255,255,255,0.08); color: #aaa;">Remote Key: —</span>
                 </div>
 
                 <div class="tester-grid">
@@ -1387,8 +1410,9 @@
             </div>
 
             <div class="controls">
-                <button class="btn btn-primary" onclick="openRemapModal()">Remap Controller Buttons</button>
-                <button class="btn" onclick="resetAllControllerDefaults()">Reset Controller Defaults</button>
+                <button class="btn btn-primary" onclick="openRemoteRemapModal()">Remap TV Remote Keys</button>
+                <button class="btn" onclick="openRemapModal()">Remap Controller Buttons</button>
+                <button class="btn" onclick="resetAllControllerDefaults()">Reset Defaults</button>
             </div>
         </div>
 
@@ -3390,33 +3414,49 @@
             if (list.length === 0) {
                 container.innerHTML = `
                     <div style="color: var(--text-muted); padding: 14px; border: 1px dashed #333; border-radius: 12px; line-height: 1.5;">
-                        No active controllers detected yet. Plug in any <b>USB controller</b> or <b>2.4GHz wireless adapter</b>, press a button to wake a paired controller, or pair a <b>Bluetooth controller</b> below.
+                        No active controllers or USB remotes detected yet. Plug in any <b>USB TV remote</b>, <b>USB controller</b>, or <b>2.4GHz wireless dongle</b>, or pair a <b>Bluetooth device</b> below.
                     </div>
                 `;
                 return;
             }
 
             container.innerHTML = list.map(c => {
+                const isRemote = c.deviceKind === 'remote';
                 const badgeCls = getTransportBadgeClass(c.connectionType);
                 const battHtml = c.battery !== null && c.battery !== undefined
                     ? `<span class="pill-tag battery">&#128267; ${c.battery}%${c.batteryStatus ? ' • ' + escapeUiText(c.batteryStatus) : ''}</span>`
                     : '';
-                const subDetails = [
-                    `Player ${c.slot}`,
-                    c.brand ? c.brand.toUpperCase() : 'HID',
-                    c.vpId && c.vpId !== '0000:0000' ? `ID ${c.vpId}` : '',
-                    c.mac ? `MAC ${c.mac}` : '',
-                    c.activeInWebApi ? `${c.buttonsCount} btns / ${c.axesCount} axes` : 'Standby (press any button)'
-                ].filter(Boolean).join(' • ');
+                const subDetails = isRemote
+                    ? [
+                        'TV Remote',
+                        c.vpId && c.vpId !== '0000:0000' ? `ID ${c.vpId}` : '',
+                        c.mac ? `MAC ${c.mac}` : '',
+                        'Active (HID Remote)'
+                    ].filter(Boolean).join(' • ')
+                    : [
+                        `Player ${c.slot}`,
+                        c.brand ? c.brand.toUpperCase() : 'HID',
+                        c.vpId && c.vpId !== '0000:0000' ? `ID ${c.vpId}` : '',
+                        c.mac ? `MAC ${c.mac}` : '',
+                        c.activeInWebApi ? `${c.buttonsCount} btns / ${c.axesCount} axes` : 'Standby (press any button)'
+                    ].filter(Boolean).join(' • ');
+
+                const iconSvg = isRemote
+                    ? `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="7" y="2" width="10" height="20" rx="3"></rect>
+                            <circle cx="12" cy="8" r="2"></circle>
+                            <path d="M10 14h4M10 17h4"></path>
+                       </svg>`
+                    : `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="2" y="6" width="20" height="12" rx="5"></rect>
+                            <path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"></path>
+                       </svg>`;
 
                 return `
                     <div class="device-item">
                         <div class="device-meta">
                             <div class="device-icon-box">
-                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <rect x="2" y="6" width="20" height="12" rx="5"></rect>
-                                    <path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"></path>
-                                </svg>
+                                ${iconSvg}
                             </div>
                             <div>
                                 <div class="device-title">
@@ -3428,7 +3468,8 @@
                             </div>
                         </div>
                         <div style="display: flex; gap: 8px; align-items: center;">
-                            ${c.activeInWebApi ? `<button class="btn-mini" onclick="window.ControllerManager.triggerRumble(220, 0.7, 0.8, ${c.index})">Ping Rumble</button>` : ''}
+                            ${(!isRemote && c.activeInWebApi) ? `<button class="btn-mini" onclick="window.ControllerManager.triggerRumble(220, 0.7, 0.8, ${c.index})">Ping Rumble</button>` : ''}
+                            ${isRemote ? `<button class="btn-mini" onclick="openRemoteRemapModal()">Remap Keys</button>` : ''}
                             ${c.mac ? `<button class="btn-mini danger" onclick="disconnectBtDevice('${escapeUiText(c.mac)}')">Disconnect</button>` : ''}
                         </div>
                     </div>
@@ -3624,15 +3665,49 @@
             refreshControllerLists();
         }
 
+        const REMOTE_REMAP_ACTIONS = [
+            { key: 'up', label: 'Navigate Up' },
+            { key: 'down', label: 'Navigate Down' },
+            { key: 'left', label: 'Navigate Left' },
+            { key: 'right', label: 'Navigate Right' },
+            { key: 'confirm', label: 'OK / Select' },
+            { key: 'back', label: 'Back / Return' },
+            { key: 'home', label: 'Home Screen' },
+            { key: 'menu', label: 'Menu / Settings' },
+            { key: 'prevTab', label: 'Previous Tab (Ch+ / PgUp)' },
+            { key: 'nextTab', label: 'Next Tab (Ch- / PgDn)' }
+        ];
+        let remapModalMode = 'gamepad'; // 'gamepad' | 'remote'
+
         function openRemapModal() {
             const modal = document.getElementById('gp-remap-modal');
             if (!modal || !window.ControllerManager) return;
+            remapModalMode = 'gamepad';
+            const title = modal.querySelector('h3');
+            const desc = modal.querySelector('p');
+            if (title) title.innerText = 'Remap Controller Buttons';
+            if (desc) desc.innerText = 'Select an action below, then press the desired physical button on your controller.';
             renderRemapList();
             modal.style.display = 'flex';
         }
 
+        function openRemoteRemapModal() {
+            const modal = document.getElementById('gp-remap-modal');
+            if (!modal || !window.ControllerManager) return;
+            remapModalMode = 'remote';
+            const title = modal.querySelector('h3');
+            const desc = modal.querySelector('p');
+            if (title) title.innerText = 'Remap USB TV Remote Keys';
+            if (desc) desc.innerText = 'Select an action below, then press the desired button on your USB TV remote.';
+            renderRemoteRemapList();
+            modal.style.display = 'flex';
+        }
+
         function closeRemapModal() {
-            if (window.ControllerManager) window.ControllerManager.cancelButtonCapture();
+            if (window.ControllerManager) {
+                window.ControllerManager.cancelButtonCapture();
+                window.ControllerManager.cancelRemoteKeyCapture();
+            }
             const modal = document.getElementById('gp-remap-modal');
             if (modal) modal.style.display = 'none';
         }
@@ -3660,6 +3735,27 @@
             }).join('');
         }
 
+        function renderRemoteRemapList(listeningKey = null) {
+            const listEl = document.getElementById('gp-remap-rows');
+            if (!listEl || !window.ControllerManager) return;
+            const s = window.ControllerManager.getSettings();
+            const rmap = s.remoteKeyMap || {};
+
+            listEl.innerHTML = REMOTE_REMAP_ACTIONS.map(act => {
+                const curKey = rmap[act.key] || 'Unset';
+                const isListening = listeningKey === act.key;
+                const btnLabel = isListening ? 'Press remote button...' : curKey;
+                return `
+                    <div class="remap-row">
+                        <span style="font-size: 0.96rem; font-weight: 500;">${escapeUiText(act.label)}</span>
+                        <button class="btn-mini ${isListening ? 'primary' : ''}" onclick="startRemoteRemapCapture('${act.key}')">
+                            ${escapeUiText(btnLabel)}
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
         function startRemapCapture(actionKey) {
             if (!window.ControllerManager) return;
             renderRemapList(actionKey);
@@ -3671,18 +3767,38 @@
             });
         }
 
+        function startRemoteRemapCapture(actionKey) {
+            if (!window.ControllerManager) return;
+            renderRemoteRemapList(actionKey);
+            window.ControllerManager.captureNextRemoteKey((keyName) => {
+                window.ControllerManager.updateSettings({
+                    remoteKeyMap: { [actionKey]: keyName }
+                });
+                renderRemoteRemapList(null);
+            });
+        }
+
         function resetRemapDefaults() {
             if (!window.ControllerManager) return;
-            window.ControllerManager.cancelButtonCapture();
-            window.ControllerManager.resetButtonMap();
-            renderRemapList(null);
+            if (remapModalMode === 'remote') {
+                window.ControllerManager.cancelRemoteKeyCapture();
+                window.ControllerManager.resetRemoteKeyMap();
+                renderRemoteRemapList(null);
+            } else {
+                window.ControllerManager.cancelButtonCapture();
+                window.ControllerManager.resetButtonMap();
+                renderRemapList(null);
+            }
         }
 
         function resetAllControllerDefaults() {
             if (!window.ControllerManager) return;
             window.ControllerManager.resetButtonMap();
+            window.ControllerManager.resetRemoteKeyMap();
             window.ControllerManager.updateSettings({
                 enabled: true,
+                remoteEnabled: true,
+                remoteMediaKeys: true,
                 profile: 'auto',
                 confirmLayout: 'auto',
                 vibration: true,
@@ -3697,12 +3813,16 @@
                 bluetoothControllersOnly: false
             });
             syncControllerSettingsForm();
-            window.ControllerManager.showToast('Controller Settings', 'Restored all controller settings to defaults.');
+            window.ControllerManager.showToast('Controller & Remote Settings', 'Restored all controller and remote settings to defaults.');
         }
 
         function syncControllerSettingsForm() {
             if (!window.ControllerManager) return;
             const s = window.ControllerManager.getSettings();
+            const remoteEn = document.getElementById('ctrl-remote-enabled-toggle');
+            if (remoteEn) remoteEn.checked = s.remoteEnabled !== false;
+            const remoteMedia = document.getElementById('ctrl-remote-media-toggle');
+            if (remoteMedia) remoteMedia.checked = s.remoteMediaKeys !== false;
             document.getElementById('ctrl-enabled-toggle').checked = !!s.enabled;
             document.getElementById('ctrl-profile-select').value = s.profile || 'auto';
             document.getElementById('ctrl-confirm-select').value = s.confirmLayout || 'auto';
@@ -3742,6 +3862,23 @@
             if (window.ControllerManager) {
                 window.ControllerManager.on('controllers-changed', () => {
                     refreshControllerLists();
+                });
+
+                let remoteKeyClearTimer = null;
+                window.ControllerManager.on('remote-key', ({ key, code }) => {
+                    const ctrlView = document.getElementById('controllers');
+                    if (!ctrlView || !ctrlView.classList.contains('active')) return;
+                    const badge = document.getElementById('tester-remote-key-badge');
+                    if (!badge) return;
+                    const label = key && key !== 'Unidentified' ? key : (code || 'Key');
+                    badge.innerText = `Remote Key: ${label}`;
+                    badge.style.background = 'rgba(255, 215, 0, 0.22)';
+                    badge.style.color = 'var(--accent-color)';
+                    if (remoteKeyClearTimer) clearTimeout(remoteKeyClearTimer);
+                    remoteKeyClearTimer = setTimeout(() => {
+                        badge.style.background = 'rgba(255, 255, 255, 0.08)';
+                        badge.style.color = '#aaa';
+                    }, 1200);
                 });
 
                 window.ControllerManager.on('frame', ({ pads }) => {

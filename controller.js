@@ -44,8 +44,23 @@
         guide: 16      // Xbox / PS / Home Button
     };
 
+    const DEFAULT_REMOTE_KEY_MAP = {
+        up: 'ArrowUp',
+        down: 'ArrowDown',
+        left: 'ArrowLeft',
+        right: 'ArrowRight',
+        confirm: 'Enter',
+        back: 'Escape',
+        home: 'BrowserHome',
+        menu: 'ContextMenu',
+        prevTab: 'PageUp',
+        nextTab: 'PageDown'
+    };
+
     const DEFAULT_SETTINGS = {
         enabled: true,
+        remoteEnabled: true,
+        remoteMediaKeys: true,
         profile: 'auto',          // 'auto' | 'xbox' | 'playstation' | 'switch' | 'generic'
         confirmLayout: 'auto',    // 'auto' | 'standard' | 'nintendo'
         vibration: true,
@@ -58,7 +73,8 @@
         cursorSpeed: 100,         // 30 - 250 (%)
         scrollSpeed: 100,         // 30 - 250 (%)
         bluetoothControllersOnly: false,
-        buttonMap: Object.assign({}, DEFAULT_BUTTON_MAP)
+        buttonMap: Object.assign({}, DEFAULT_BUTTON_MAP),
+        remoteKeyMap: Object.assign({}, DEFAULT_REMOTE_KEY_MAP)
     };
 
     const GLYPH_PROFILES = {
@@ -97,6 +113,13 @@
         'shanwan', 'betop', 'mayflash', 'arcade stick', 'fightstick'
     ];
 
+    const REMOTE_KEYWORDS = [
+        'remote', 'air mouse', 'airmouse', 'flirc', 'wechip', 'g20', 'g10',
+        'mx3', 'rii', 'osmc', 'mce', 'ir receiver', 'infrared', 'tv box',
+        'smart tv', 'pepper jobs', 'minix', 'harmony', 'sofabaton', 'bqeel',
+        'media center', 'hid remote', '2.4g rf', '2.4g wireless', 'wireless receiver'
+    ];
+
     const IGNORE_SUBDEVICE_KEYWORDS = [
         'motion sensors', 'touchpad', 'accelerometer', 'gyroscope',
         'power button', 'sleep button', 'video bus', 'hda ', 'hdmi',
@@ -110,12 +133,14 @@
             if (raw) {
                 const parsed = JSON.parse(raw);
                 return Object.assign({}, DEFAULT_SETTINGS, parsed, {
-                    buttonMap: Object.assign({}, DEFAULT_BUTTON_MAP, parsed.buttonMap || {})
+                    buttonMap: Object.assign({}, DEFAULT_BUTTON_MAP, parsed.buttonMap || {}),
+                    remoteKeyMap: Object.assign({}, DEFAULT_REMOTE_KEY_MAP, parsed.remoteKeyMap || {})
                 });
             }
         } catch (e) {}
         return Object.assign({}, DEFAULT_SETTINGS, {
-            buttonMap: Object.assign({}, DEFAULT_BUTTON_MAP)
+            buttonMap: Object.assign({}, DEFAULT_BUTTON_MAP),
+            remoteKeyMap: Object.assign({}, DEFAULT_REMOTE_KEY_MAP)
         });
     }
 
@@ -126,6 +151,10 @@
             if (partial.buttonMap) {
                 settings.buttonMap = Object.assign({}, settings.buttonMap, partial.buttonMap);
                 delete partial.buttonMap;
+            }
+            if (partial.remoteKeyMap) {
+                settings.remoteKeyMap = Object.assign({}, settings.remoteKeyMap, partial.remoteKeyMap);
+                delete partial.remoteKeyMap;
             }
             Object.assign(settings, partial);
         }
@@ -222,12 +251,22 @@
         return 'xbox'; // Standard XInput style legends by default
     }
 
+    function isLikelyRemoteName(name) {
+        const lower = (name || '').toLowerCase();
+        if (!lower) return false;
+        if (lower.includes('power button') || lower.includes('sleep button') || lower.includes('video bus') || lower.includes('hda ') || lower.includes('webcam') || lower.includes('camera')) {
+            return false;
+        }
+        return REMOTE_KEYWORDS.some(k => lower.includes(k));
+    }
+
     function isLikelyControllerName(name, icon) {
         const lower = (name || '').toLowerCase();
         const iconLower = (icon || '').toLowerCase();
         if (iconLower.includes('gaming') || iconLower.includes('joypad') || iconLower.includes('joystick') || iconLower.includes('gamepad')) {
             return true;
         }
+        if (isLikelyRemoteName(name)) return true;
         if (IGNORE_SUBDEVICE_KEYWORDS.some(k => lower.includes(k))) return false;
         return CONTROLLER_KEYWORDS.some(k => lower.includes(k));
     }
@@ -314,14 +353,64 @@
                     });
 
                     const lowerName = name.toLowerCase();
-                    if (IGNORE_SUBDEVICE_KEYWORDS.some(k => lowerName.includes(k))) return;
-
                     const jsMatch = handlers.match(/\b(js\d+)\b/);
                     const hasJsHandler = !!jsMatch;
                     const isMouseOrSysKbd = /\b(mouse\d+|sysrq)\b/.test(handlers);
-                    const matchesKnownGamepad = !isMouseOrSysKbd && isLikelyControllerName(name, '');
+                    const hasKbdHandler = /\bkbd\b/.test(handlers);
 
-                    if (!hasJsHandler && !matchesKnownGamepad) return;
+                    // Detect USB / 2.4GHz / IR / Bluetooth TV Remotes (they expose HID keyboard + consumer control instead of js*)
+                    const isUsbOrBtOrIr = (bus === '0003' || bus === '0005' || bus === '0018' || bus === '0019');
+                    const looksLikeRemote = isUsbOrBtOrIr && (isLikelyRemoteName(name) || (bus === '0003' && lowerName.includes('consumer control') && hasKbdHandler));
+
+                    if (!looksLikeRemote && IGNORE_SUBDEVICE_KEYWORDS.some(k => lowerName.includes(k))) return;
+
+                    const matchesKnownGamepad = !isMouseOrSysKbd && !looksLikeRemote && isLikelyControllerName(name, '');
+
+                    if (!hasJsHandler && !matchesKnownGamepad && !looksLikeRemote) return;
+
+                    const deviceKind = (!hasJsHandler && looksLikeRemote) ? 'remote' : 'gamepad';
+
+                    // Collapse multi-interface USB remotes (e.g. Keyboard + Mouse + Consumer Control on same dongle) into one clean entry
+                    if (deviceKind === 'remote') {
+                        const vpKeyCheck = `${vendor}:${product}`;
+                        const physBase = phys.replace(/\/input\d+$/i, '');
+                        const cleanRemoteName = (name || 'USB TV Remote')
+                            .replace(/\s*(Consumer Control|System Control|Keyboard|Mouse)\s*$/i, '')
+                            .trim() || 'USB TV Remote';
+                        const existingRemote = results.find(r =>
+                            r.deviceKind === 'remote' &&
+                            ((vpKeyCheck !== '0000:0000' && r.vpId === vpKeyCheck) || (physBase && r.physBase === physBase))
+                        );
+                        if (existingRemote) {
+                            if (cleanRemoteName.length > existingRemote.name.length && !/consumer control/i.test(cleanRemoteName)) {
+                                existingRemote.name = cleanRemoteName;
+                            }
+                            return;
+                        }
+                        let remoteConn = 'USB TV Remote';
+                        if (bus === '0005' || phys.toLowerCase().includes('bluetooth')) {
+                            remoteConn = 'Bluetooth Remote';
+                        } else if (lowerName.includes('2.4g') || lowerName.includes('wireless') || lowerName.includes('air')) {
+                            remoteConn = '2.4GHz USB Remote';
+                        }
+                        results.push({
+                            name: cleanRemoteName,
+                            deviceKind: 'remote',
+                            bus,
+                            vendor,
+                            product,
+                            vpId: vpKeyCheck,
+                            phys,
+                            physBase,
+                            mac: /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/i.test(uniq) ? uniq.toUpperCase() : '',
+                            jsDevice: null,
+                            connectionType: remoteConn,
+                            brand: 'remote',
+                            battery: null,
+                            batteryStatus: ''
+                        });
+                        return;
+                    }
 
                     // Determine connection transport
                     let connectionType = 'USB Wired';
@@ -564,13 +653,15 @@
                 (e.name.toLowerCase().includes(dev.name.toLowerCase().slice(0, 8)))
             );
             if (!alreadyListed) {
+                const isRemote = dev.deviceKind === 'remote';
                 enriched.push({
                     index: -1,
                     slot: enriched.length + 1,
                     id: `${dev.name} (${dev.vpId})`,
                     name: dev.name,
+                    deviceKind: isRemote ? 'remote' : 'gamepad',
                     brand: dev.brand,
-                    mapping: 'standby (press any button)',
+                    mapping: isRemote ? 'HID TV Remote' : 'standby (press any button)',
                     connectionType: dev.connectionType,
                     mac: dev.mac,
                     vpId: dev.vpId,
@@ -2296,10 +2387,214 @@
         emitEvent('controllers-changed', getConnectedControllers());
     });
 
+    // =========================================================================
+    // USB TV REMOTE & MEDIA KEY NAVIGATION ENGINE
+    // =========================================================================
+    let remoteRemapCaptureCallback = null;
+    let lastRemoteVolToastAt = 0;
+
+    function getRemoteAudioEnv() {
+        const env = Object.assign({}, typeof process !== 'undefined' && process.env ? process.env : {});
+        if (!env.XDG_RUNTIME_DIR && typeof process !== 'undefined' && typeof process.getuid === 'function') {
+            env.XDG_RUNTIME_DIR = `/run/user/${process.getuid()}`;
+        }
+        return env;
+    }
+
+    function adjustSystemVolumeFromRemote(action) {
+        if (!childProcess) return;
+        const env = getRemoteAudioEnv();
+        const run = (bin, args) => new Promise(resolve => {
+            childProcess.execFile(bin, args, { timeout: 2500, env }, (err, stdout) => {
+                resolve({ ok: !err, stdout: (stdout || '').toString() });
+            });
+        });
+
+        (async () => {
+            let res;
+            if (action === 'up') {
+                res = await run('wpctl', ['set-volume', '-l', '1.0', '@DEFAULT_AUDIO_SINK@', '5%+']);
+                if (!res.ok) res = await run('pactl', ['set-sink-volume', '@DEFAULT_SINK@', '+5%']);
+            } else if (action === 'down') {
+                res = await run('wpctl', ['set-volume', '@DEFAULT_AUDIO_SINK@', '5%-']);
+                if (!res.ok) res = await run('pactl', ['set-sink-volume', '@DEFAULT_SINK@', '-5%']);
+            } else if (action === 'mute') {
+                res = await run('wpctl', ['set-mute', '@DEFAULT_AUDIO_SINK@', 'toggle']);
+                if (!res.ok) res = await run('pactl', ['set-sink-mute', '@DEFAULT_SINK@', 'toggle']);
+            }
+
+            const now = Date.now();
+            if (now - lastRemoteVolToastAt < 350) return;
+            lastRemoteVolToastAt = now;
+
+            const wpVol = await run('wpctl', ['get-volume', '@DEFAULT_AUDIO_SINK@']);
+            if (wpVol.ok && /Volume:\s*([0-9.]+)/i.test(wpVol.stdout)) {
+                const m = wpVol.stdout.match(/Volume:\s*([0-9.]+)/i);
+                const pct = Math.min(100, Math.round(parseFloat(m[1]) * 100));
+                const muted = /\[MUTED\]/i.test(wpVol.stdout);
+                showToast('Volume', muted ? `Muted (${pct}%)` : `${pct}%`);
+            } else if (action === 'mute') {
+                showToast('Volume', 'Toggled Mute');
+            }
+        })();
+    }
+
+    function isEditableElementFocused() {
+        const el = document.activeElement;
+        if (!el) return false;
+        const tag = (el.tagName || '').toLowerCase();
+        if (tag === 'textarea' || el.isContentEditable) return true;
+        if (tag === 'input') {
+            const t = (el.type || 'text').toLowerCase();
+            return !['button', 'submit', 'checkbox', 'radio', 'range'].includes(t);
+        }
+        return false;
+    }
+
+    function matchesRemoteKey(e, mappedVal, extraFallbacks = []) {
+        const key = e.key || '';
+        const code = e.code || '';
+        if (mappedVal && (key === mappedVal || code === mappedVal)) return true;
+        return extraFallbacks.some(f => key === f || code === f);
+    }
+
+    function handleRemoteKeyDown(e) {
+        const key = e.key || '';
+        const code = e.code || '';
+
+        // Always emit live key event for Settings diagnostics
+        emitEvent('remote-key', { key, code, timestamp: Date.now() });
+
+        // Remote key remapping capture mode (used by Settings modal)
+        if (remoteRemapCaptureCallback) {
+            if (key === 'Shift' || key === 'Control' || key === 'Alt' || key === 'Meta') return;
+            e.preventDefault();
+            e.stopPropagation();
+            const cb = remoteRemapCaptureCallback;
+            remoteRemapCaptureCallback = null;
+            playUiTone('confirm');
+            cb(key || code);
+            return;
+        }
+
+        // System Volume & Media Keys from USB TV Remote
+        if (settings.remoteMediaKeys !== false) {
+            if (key === 'AudioVolumeUp' || code === 'AudioVolumeUp') {
+                e.preventDefault();
+                adjustSystemVolumeFromRemote('up');
+                return;
+            }
+            if (key === 'AudioVolumeDown' || code === 'AudioVolumeDown') {
+                e.preventDefault();
+                adjustSystemVolumeFromRemote('down');
+                return;
+            }
+            if (key === 'AudioVolumeMute' || code === 'AudioVolumeMute') {
+                e.preventDefault();
+                adjustSystemVolumeFromRemote('mute');
+                return;
+            }
+            if (isViewerPage()) {
+                if (key === 'MediaPlayPause' || key === 'MediaPlay' || key === 'MediaPause') {
+                    e.preventDefault();
+                    sendWebviewKey('Space');
+                    return;
+                }
+                if (key === 'MediaFastForward' || key === 'MediaTrackNext') {
+                    e.preventDefault();
+                    sendWebviewKey('Right');
+                    return;
+                }
+                if (key === 'MediaRewind' || key === 'MediaTrackPrevious') {
+                    e.preventDefault();
+                    sendWebviewKey('Left');
+                    return;
+                }
+            }
+        }
+
+        if (settings.remoteEnabled === false) return;
+
+        // Don't hijack typing inside text inputs (except Escape to exit input)
+        if (isEditableElementFocused()) {
+            if (key === 'Escape') {
+                e.preventDefault();
+                if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+                handleBack();
+            }
+            return;
+        }
+
+        const rmap = settings.remoteKeyMap || DEFAULT_REMOTE_KEY_MAP;
+
+        let dir = null;
+        if (matchesRemoteKey(e, rmap.up)) dir = 'up';
+        else if (matchesRemoteKey(e, rmap.down)) dir = 'down';
+        else if (matchesRemoteKey(e, rmap.left)) dir = 'left';
+        else if (matchesRemoteKey(e, rmap.right)) dir = 'right';
+
+        if (dir) {
+            e.preventDefault();
+            if (!navActive) {
+                injectControllerUI();
+                setNavActive(true);
+                ensureValidFocus();
+            }
+            if (cursorVisible && settings.cursorMode !== 'toggle' && !isViewerPage()) {
+                hideVirtualCursor();
+            }
+            dispatchDirection(dir);
+            return;
+        }
+
+        if (matchesRemoteKey(e, rmap.confirm, ['NumpadEnter', 'Select'])) {
+            e.preventDefault();
+            if (!navActive) {
+                injectControllerUI();
+                setNavActive(true);
+                ensureValidFocus();
+            }
+            handleConfirm();
+            return;
+        }
+
+        if (matchesRemoteKey(e, rmap.back, ['BrowserBack', 'GoBack', 'Backspace'])) {
+            e.preventDefault();
+            handleBack();
+            return;
+        }
+
+        if (matchesRemoteKey(e, rmap.home, ['Home', 'GoHome', 'BrowserHome'])) {
+            e.preventDefault();
+            playUiTone('confirm');
+            window.location.href = 'index.html';
+            return;
+        }
+
+        if (matchesRemoteKey(e, rmap.menu, ['Info', 'Guide'])) {
+            e.preventDefault();
+            handleStartOrGuide(false);
+            return;
+        }
+
+        if (matchesRemoteKey(e, rmap.prevTab, ['ChannelUp'])) {
+            e.preventDefault();
+            handleBumper(-1);
+            return;
+        }
+
+        if (matchesRemoteKey(e, rmap.nextTab, ['ChannelDown'])) {
+            e.preventDefault();
+            handleBumper(1);
+            return;
+        }
+    }
+
     function init() {
         injectControllerUI();
         scanSystemControllers(true);
         syncLinuxJoydevFallback();
+        window.addEventListener('keydown', handleRemoteKeyDown, true);
 
         // Periodically check OS USB/Bluetooth input ports for newly plugged/paired Linux devices
         setInterval(() => {
@@ -2323,12 +2618,19 @@
 
     // Public API for Settings UI and Page Hooks
     window.ControllerManager = {
-        getSettings: () => Object.assign({}, settings, { buttonMap: Object.assign({}, settings.buttonMap) }),
+        getSettings: () => Object.assign({}, settings, {
+            buttonMap: Object.assign({}, settings.buttonMap),
+            remoteKeyMap: Object.assign({}, settings.remoteKeyMap)
+        }),
         updateSettings: saveSettings,
         resetButtonMap() {
             saveSettings({ buttonMap: Object.assign({}, DEFAULT_BUTTON_MAP) });
         },
         getDefaultButtonMap: () => Object.assign({}, DEFAULT_BUTTON_MAP),
+        resetRemoteKeyMap() {
+            saveSettings({ remoteKeyMap: Object.assign({}, DEFAULT_REMOTE_KEY_MAP) });
+        },
+        getDefaultRemoteKeyMap: () => Object.assign({}, DEFAULT_REMOTE_KEY_MAP),
         getConnectedControllers,
         scanSystemControllers: () => scanSystemControllers(true),
         getRawGamepads: getAllActiveGamepads,
@@ -2345,6 +2647,12 @@
         },
         cancelButtonCapture() {
             remapCaptureCallback = null;
+        },
+        captureNextRemoteKey(cb) {
+            remoteRemapCaptureCallback = cb;
+        },
+        cancelRemoteKeyCapture() {
+            remoteRemapCaptureCallback = null;
         },
         showToast
     };
