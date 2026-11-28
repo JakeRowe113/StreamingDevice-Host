@@ -1,4 +1,7 @@
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const { execFile } = require('child_process');
 const { app, BrowserWindow, session, ipcMain } = require('electron');
 const updater = require('./updater');
 
@@ -143,6 +146,52 @@ function createWindow () {
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
 }
 
+function runXrandrBoot(args) {
+  const env = Object.assign({}, process.env);
+  if (!env.DISPLAY) env.DISPLAY = ':0';
+  if (!env.XAUTHORITY) {
+    const homeXauth = path.join(os.homedir(), '.Xauthority');
+    if (fs.existsSync(homeXauth)) env.XAUTHORITY = homeXauth;
+  }
+  return new Promise((resolve) => {
+    execFile('xrandr', args, { timeout: 3000, env }, (error) => {
+      resolve(!error);
+    });
+  });
+}
+
+async function applySavedDisplaySettings() {
+  if (process.platform !== 'linux') return;
+  try {
+    const settingsPath = path.join(os.homedir(), '.config', 'streaming-device', 'settings.json');
+    if (!fs.existsSync(settingsPath)) return;
+    const saved = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    if (!saved || typeof saved !== 'object') return;
+
+    const output = (saved.system_display_output || '').trim();
+    const mode = (saved.system_display_mode_name || saved.system_display_res || '').trim();
+    const rate = (saved.system_display_rate || '').trim();
+    const orient = (saved.system_display_orientation || 'normal').trim();
+    if (!output || !mode || output === 'Primary-Display') return;
+
+    const baseArgs = ['--output', output, '--mode', mode];
+    const fullArgs = [...baseArgs];
+    if (rate) fullArgs.push('--rate', rate);
+    if (orient && orient !== 'normal') fullArgs.push('--rotate', orient);
+
+    let ok = await runXrandrBoot(fullArgs);
+    if (!ok && rate) {
+      const noRateArgs = (orient && orient !== 'normal') ? [...baseArgs, '--rotate', orient] : baseArgs;
+      ok = await runXrandrBoot(noRateArgs);
+    }
+    if (!ok && orient && orient !== 'normal') {
+      await runXrandrBoot(baseArgs);
+    }
+  } catch (e) {
+    console.warn('Boot display settings restore skipped:', e.message);
+  }
+}
+
 let startupSoundPlayed = false;
 
 app.whenReady().then(async () => {
@@ -205,6 +254,9 @@ app.whenReady().then(async () => {
   } catch (e) {
     console.warn('Boot auto-update skipped:', e.message);
   }
+
+  // Re-apply saved display resolution, refresh rate, and orientation on every LightDM/system boot
+  await applySavedDisplaySettings();
 
   createWindow();
 });

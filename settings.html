@@ -3244,6 +3244,7 @@
             disp.activeOrient = orient;
 
             localStorage.setItem('system_display_res', res);
+            localStorage.setItem('system_display_mode_name', targetModeName);
             localStorage.setItem('system_display_output', display);
             localStorage.setItem('system_display_rate', rate);
             localStorage.setItem('system_display_orientation', orient);
@@ -3294,6 +3295,7 @@
             }
 
             localStorage.setItem('system_display_res', previousResolution);
+            localStorage.setItem('system_display_mode_name', previousModeName || previousResolution);
             localStorage.setItem('system_display_rate', previousRate);
             localStorage.setItem('system_display_orientation', previousOrientation);
             await detectDisplays(false);

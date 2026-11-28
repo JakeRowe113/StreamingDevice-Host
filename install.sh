@@ -224,8 +224,12 @@ fi
 log_step "Configuring kiosk user '${KIOSK_USER}' and device groups"
 
 groupadd -f nopasswdlogin
+groupadd -f input
 groupadd -f plugdev
 groupadd -f netdev
+groupadd -f audio
+groupadd -f video
+groupadd -f render
 
 if ! id -u "${KIOSK_USER}" >/dev/null 2>&1; then
     useradd -m -s /bin/bash "${KIOSK_USER}"
@@ -268,14 +272,14 @@ systemctl enable bluetooth.service >/dev/null 2>&1 || true
 systemctl start bluetooth.service >/dev/null 2>&1 || true
 rfkill unblock wifi bluetooth >/dev/null 2>&1 || true
 
-# Udev rules for USB / 2.4GHz / Bluetooth gamepads and WebHID access
+# Udev rules for USB / 2.4GHz / Bluetooth TV remotes, gamepads, and WebHID access
 cat > /etc/udev/rules.d/99-streaming-kiosk-input.rules <<'EOF'
 KERNEL=="hidraw*", SUBSYSTEM=="hidraw", MODE="0660", GROUP="plugdev", TAG+="uaccess"
 SUBSYSTEM=="input", KERNEL=="js[0-9]*", MODE="0660", GROUP="input", TAG+="uaccess"
 SUBSYSTEM=="input", KERNEL=="event[0-9]*", MODE="0660", GROUP="input", TAG+="uaccess"
 EOF
 udevadm control --reload-rules >/dev/null 2>&1 || true
-udevadm trigger >/dev/null 2>&1 || true
+udevadm trigger --subsystem-match=input --subsystem-match=hidraw >/dev/null 2>&1 || true
 
 # Polkit JS rules (Ubuntu 24.04+ / polkit >= 0.106)
 if [[ -d /etc/polkit-1/rules.d ]] || mkdir -p /etc/polkit-1/rules.d; then
@@ -442,6 +446,21 @@ fi
 xset s off || true
 xset s noblank || true
 xset -dpms || true
+
+# Restore saved display resolution / refresh rate / orientation before Electron launches
+SETTINGS_JSON="/home/${KIOSK_USER}/.config/streaming-device/settings.json"
+if [[ -f "\${SETTINGS_JSON}" ]] && command -v jq >/dev/null 2>&1 && command -v xrandr >/dev/null 2>&1; then
+    DISP_OUT="\$(jq -r '.system_display_output // empty' "\${SETTINGS_JSON}" 2>/dev/null || true)"
+    DISP_MODE="\$(jq -r '.system_display_mode_name // .system_display_res // empty' "\${SETTINGS_JSON}" 2>/dev/null || true)"
+    DISP_RATE="\$(jq -r '.system_display_rate // empty' "\${SETTINGS_JSON}" 2>/dev/null || true)"
+    DISP_ROT="\$(jq -r '.system_display_orientation // "normal"' "\${SETTINGS_JSON}" 2>/dev/null || true)"
+    if [[ -n "\${DISP_OUT}" && -n "\${DISP_MODE}" && "\${DISP_OUT}" != "Primary-Display" ]]; then
+        XR_ARGS=(--output "\${DISP_OUT}" --mode "\${DISP_MODE}")
+        [[ -n "\${DISP_RATE}" ]] && XR_ARGS+=(--rate "\${DISP_RATE}")
+        [[ -n "\${DISP_ROT}" && "\${DISP_ROT}" != "normal" ]] && XR_ARGS+=(--rotate "\${DISP_ROT}")
+        xrandr "\${XR_ARGS[@]}" >/dev/null 2>&1 || xrandr --output "\${DISP_OUT}" --mode "\${DISP_MODE}" >/dev/null 2>&1 || true
+    fi
+fi
 
 # Set solid black root window background
 xsetroot -solid "#000000" >/dev/null 2>&1 || true

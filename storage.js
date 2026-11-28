@@ -39,6 +39,7 @@
         'streaming_controller_settings_v1',
         'system_display_scale',
         'system_display_res',
+        'system_display_mode_name',
         'system_display_aspect',
         'system_display_output',
         'system_display_rate',
