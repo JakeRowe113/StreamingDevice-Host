@@ -1207,17 +1207,62 @@
             return `<img src="${app.logo || 'https://resources.jakerowe.me/logos/rowe/logo-white.png'}" alt="${app.name}" class="card-logo ${invertClass}" onerror="this.src='https://resources.jakerowe.me/logos/rowe/logo-white.png'">`;
         }
 
+        async function launchAppUrl(targetUrl, appName) {
+            if (targetUrl && targetUrl.startsWith('plugin://')) {
+                const pluginId = targetUrl.replace('plugin://', '').trim();
+                try {
+                    const { ipcRenderer } = require('electron');
+                    if (window.ControllerManager) {
+                        window.ControllerManager.showToast(appName || 'Plugin', 'Launching fullscreen...');
+                    }
+                    const res = await ipcRenderer.invoke('launch-plugin', pluginId);
+                    if (!res || !res.ok) {
+                        await showThemedAlert({
+                            title: `Could Not Launch ${appName || 'Plugin'}`,
+                            message: (res && res.message) || 'Plugin failed to start.'
+                        });
+                    }
+                } catch (e) {
+                    await showThemedAlert({ title: 'Plugin Error', message: e.message || 'Requires Electron kiosk environment.' });
+                }
+                return;
+            }
+            window.location.href = targetUrl;
+        }
+
+        function getInstalledPluginApps() {
+            try {
+                const path = require('path');
+                const plugins = require(path.join(__dirname, 'plugins.js'));
+                return plugins.getInstalledHomeApps();
+            } catch (e) {
+                return [];
+            }
+        }
+
         function renderAppRows() {
             const root = document.getElementById('content-root');
             let html = '';
 
-            CATEGORIES.forEach(cat => {
-                const apps = appData[cat.key] || [];
+            const pluginApps = getInstalledPluginApps();
+            const dynamicCategories = [
+                { key: 'movies_tv', title: 'Movies and TV', editable: true, items: appData.movies_tv || [] },
+                { key: 'music', title: 'Music', editable: true, items: appData.music || [] }
+            ];
+            if (pluginApps.length > 0) {
+                dynamicCategories.push({ key: 'plugins', title: 'Plugins', editable: false, items: pluginApps });
+            }
+            dynamicCategories.push({ key: 'utilities', title: 'Utilities', editable: false, items: appData.utilities || [] });
+
+            dynamicCategories.forEach(cat => {
+                const apps = cat.items || [];
                 const isEditable = cat.editable;
 
                 const cardsHtml = apps.map((app, index) => {
                     const iconHtml = getAppIconHtml(app);
                     const editableClass = isEditable ? 'editable' : '';
+                    const safeUrl = String(app.url || '').replace(/'/g, "\\'");
+                    const safeName = String(app.name || '').replace(/'/g, "\\'");
 
                     return `
                         <div class="app-wrapper ${editableClass}" 
@@ -1230,7 +1275,7 @@
                              ondragleave="${isEditable ? 'onDragLeave(event)' : ''}"
                              ondrop="${isEditable ? `onDrop(event, '${cat.key}', ${index})` : ''}"
                              ondragend="${isEditable ? 'onDragEnd(event)' : ''}"
-                             onclick="if(!isEditMode) { window.location.href='${app.url}'; }">
+                             onclick="if(!isEditMode) { launchAppUrl('${safeUrl}', '${safeName}'); }">
                             
                             ${isEditable ? `<button class="delete-app-btn" onclick="event.stopPropagation(); removeApp('${cat.key}', ${index})" title="Remove ${app.name}">&times;</button>` : ''}
                             

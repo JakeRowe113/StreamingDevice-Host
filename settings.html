@@ -753,6 +753,10 @@
                 <svg class="tab-icon" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="5"></rect><path d="M6 12h4"></path><path d="M8 10v4"></path><line x1="15" y1="11" x2="15.01" y2="11"></line><line x1="18" y1="13" x2="18.01" y2="13"></line></svg>
                 Controllers
             </button>
+            <button class="tab-btn" data-target="plugins">
+                <svg class="tab-icon" viewBox="0 0 24 24"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"></path><rect x="7" y="7" width="10" height="10" rx="2"></rect></svg>
+                Plugins
+            </button>
             <button class="tab-btn" data-target="api">
                 <svg class="tab-icon" viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path></svg>
                 API &amp; Services
@@ -1419,6 +1423,28 @@
             </div>
         </div>
 
+        <!-- PLUGINS TAB -->
+        <div id="plugins" class="view">
+            <h2>Plugins &amp; Add-Ons</h2>
+
+            <div class="settings-card">
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Plugin Manager</span>
+                        <span class="setting-sub" id="plugins-summary-sub">Install optional apps and system features onto your device</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                        <span class="status-badge muted" id="plugins-installed-badge">0 Installed</span>
+                        <button class="btn-mini" onclick="refreshPluginsUi()">Refresh</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="plugins-catalog-list" style="display: flex; flex-direction: column; gap: 20px;">
+                <div class="settings-card" style="color: var(--text-muted);">Loading available plugins...</div>
+            </div>
+        </div>
+
         <!-- API & SERVICES CONFIGURATION TAB -->
         <div id="api" class="view">
             <h2>API &amp; Services Configuration</h2>
@@ -1565,6 +1591,8 @@
             } else if (targetId === 'controllers') {
                 refreshControllerLists();
                 refreshBluetoothAll();
+            } else if (targetId === 'plugins') {
+                refreshPluginsUi();
             }
         }
 
@@ -1580,6 +1608,7 @@
         const path = require('path');
         const { execSync, exec, execFile } = require('child_process');
         const updater = require(path.join(__dirname, 'updater.js'));
+        const pluginsManager = require(path.join(__dirname, 'plugins.js'));
         let ipcRenderer = null;
         let webFrameRef = null;
         try {
@@ -4027,6 +4056,8 @@
 
             if (window.location.hash === '#controllers') {
                 activateSettingsTab('controllers');
+            } else if (window.location.hash === '#plugins') {
+                activateSettingsTab('plugins');
             } else if (window.location.hash === '#api') {
                 activateSettingsTab('api');
             } else if (window.location.hash === '#network') {
@@ -4265,6 +4296,172 @@
             }
         }
 
+        // 9. Plugins & Add-Ons Manager Integration
+        let pluginBusyState = {}; // pluginId -> 'installing' | 'uninstalling' | null
+        let pluginLogsCache = {}; // pluginId -> string[]
+
+        async function refreshPluginsUi() {
+            const container = document.getElementById('plugins-catalog-list');
+            const badge = document.getElementById('plugins-installed-badge');
+            const sub = document.getElementById('plugins-summary-sub');
+            if (!container || !pluginsManager) return;
+
+            const list = await pluginsManager.getPluginStatuses();
+            const installedCount = list.filter(p => p.installed).length;
+
+            if (badge) {
+                badge.innerText = `${installedCount} Installed`;
+                badge.className = 'status-badge' + (installedCount > 0 ? '' : ' muted');
+            }
+            if (sub) {
+                sub.innerText = installedCount > 0
+                    ? `${installedCount} active plugin${installedCount === 1 ? '' : 's'} — installed app plugins appear automatically on your Home screen`
+                    : 'Install optional apps and system features onto your device';
+            }
+
+            container.innerHTML = list.map(p => {
+                const busy = pluginBusyState[p.id] || null;
+                const logs = pluginLogsCache[p.id] || [];
+                let statusText = p.installed ? 'Installed ✓' : 'Not Installed';
+                let statusStyle = p.installed
+                    ? 'background: rgba(46, 213, 115, 0.15); color: var(--success-color);'
+                    : 'background: rgba(255, 255, 255, 0.08); color: #aaa;';
+                if (busy === 'installing') {
+                    statusText = 'Installing...';
+                    statusStyle = 'background: rgba(255, 215, 0, 0.18); color: var(--accent-color);';
+                } else if (busy === 'uninstalling') {
+                    statusText = 'Uninstalling...';
+                    statusStyle = 'background: rgba(255, 71, 87, 0.18); color: var(--danger-color);';
+                }
+
+                const metaParts = [
+                    p.category,
+                    p.installedVersion || p.version,
+                    p.installedSize ? `Size: ${p.installedSize}` : ''
+                ].filter(Boolean).join(' • ');
+
+                const tagsHtml = (p.tags || []).map(t => `<span class="pill-tag usb">${escapeUiText(t)}</span>`).join('');
+
+                let actionsHtml = '';
+                if (busy) {
+                    actionsHtml = `<button class="btn-mini" disabled>${busy === 'installing' ? 'Installing...' : 'Uninstalling...'}</button>`;
+                } else if (p.installed) {
+                    actionsHtml = `
+                        <button class="btn-mini primary" onclick="launchInstalledPlugin('${escapeUiText(p.id)}', '${escapeUiText(p.name)}')">Launch</button>
+                        <button class="btn-mini danger" onclick="uninstallPluginAction('${escapeUiText(p.id)}', '${escapeUiText(p.name)}')">Uninstall</button>
+                    `;
+                } else {
+                    actionsHtml = `
+                        <button class="btn-mini primary" onclick="installPluginAction('${escapeUiText(p.id)}', '${escapeUiText(p.name)}')">Install Plugin</button>
+                    `;
+                }
+
+                const logDisplay = (busy || logs.length > 0) ? 'block' : 'none';
+                const logContent = escapeUiText(logs.slice(-18).join('\n'));
+
+                return `
+                    <div class="settings-card" id="plugin-card-${escapeUiText(p.id)}">
+                        <div class="setting-row" style="align-items: flex-start; gap: 18px;">
+                            <div style="display: flex; gap: 16px; align-items: flex-start; flex: 1;">
+                                <div style="width: 56px; height: 56px; border-radius: 14px; background: #1c1c22; border: 1px solid #2e2e36; display: flex; align-items: center; justify-content: center; flex-shrink: 0; padding: 10px; box-sizing: border-box;">
+                                    <img src="${escapeUiText(p.logo)}" alt="${escapeUiText(p.name)}" style="width: 100%; height: 100%; object-fit: contain;">
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 6px;">
+                                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                        <span class="setting-label" style="font-size: 1.2rem;">${escapeUiText(p.name)}</span>
+                                        <span class="status-badge" style="${statusStyle}">${escapeUiText(statusText)}</span>
+                                        ${tagsHtml}
+                                    </div>
+                                    <span class="setting-sub" style="color: #aaa;">${escapeUiText(metaParts)}</span>
+                                    <p style="margin: 4px 0 0 0; color: #ccc; font-size: 0.94rem; line-height: 1.5;">${escapeUiText(p.description)}</p>
+                                </div>
+                            </div>
+                            <div style="display: flex; gap: 10px; align-items: center; flex-shrink: 0;">
+                                ${actionsHtml}
+                            </div>
+                        </div>
+                        <pre id="plugin-log-${escapeUiText(p.id)}" style="display: ${logDisplay}; margin: 8px 0 0 0; padding: 12px 14px; background: #0b0b0e; border: 1px solid #282830; border-radius: 10px; color: #bbb; font-family: monospace; font-size: 0.82rem; max-height: 180px; overflow-y: auto; white-space: pre-wrap;">${logContent}</pre>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function appendPluginLog(pluginId, line) {
+            if (!pluginLogsCache[pluginId]) pluginLogsCache[pluginId] = [];
+            pluginLogsCache[pluginId].push(line);
+            if (pluginLogsCache[pluginId].length > 80) {
+                pluginLogsCache[pluginId] = pluginLogsCache[pluginId].slice(-80);
+            }
+            const pre = document.getElementById(`plugin-log-${pluginId}`);
+            if (pre) {
+                pre.style.display = 'block';
+                pre.textContent = pluginLogsCache[pluginId].slice(-18).join('\n');
+                pre.scrollTop = pre.scrollHeight;
+            }
+        }
+
+        async function installPluginAction(pluginId, pluginName) {
+            if (pluginBusyState[pluginId]) return;
+            pluginBusyState[pluginId] = 'installing';
+            pluginLogsCache[pluginId] = [`Starting installation of ${pluginName}...`];
+            await refreshPluginsUi();
+            notifySettingToast(`Installing ${pluginName}`, 'Downloading and configuring plugin...');
+
+            const res = await pluginsManager.installPlugin(pluginId, (line) => {
+                appendPluginLog(pluginId, line);
+            });
+
+            pluginBusyState[pluginId] = null;
+            if (!res.ok) {
+                appendPluginLog(pluginId, `ERROR: ${res.message}`);
+                notifySettingToast('Install Failed', res.message);
+            } else {
+                notifySettingToast(`${pluginName} Installed`, res.message);
+            }
+            await refreshPluginsUi();
+        }
+
+        async function uninstallPluginAction(pluginId, pluginName) {
+            if (pluginBusyState[pluginId]) return;
+            const confirmed = await showThemedConfirm({
+                title: `Uninstall ${pluginName}`,
+                message: `Remove ${pluginName} and its Home screen shortcut from this device?`,
+                confirmText: 'Uninstall',
+                danger: true
+            });
+            if (!confirmed) return;
+
+            pluginBusyState[pluginId] = 'uninstalling';
+            pluginLogsCache[pluginId] = [`Uninstalling ${pluginName}...`];
+            await refreshPluginsUi();
+
+            const res = await pluginsManager.uninstallPlugin(pluginId, (line) => {
+                appendPluginLog(pluginId, line);
+            });
+
+            pluginBusyState[pluginId] = null;
+            if (!res.ok) {
+                appendPluginLog(pluginId, `ERROR: ${res.message}`);
+                notifySettingToast('Uninstall Failed', res.message);
+            } else {
+                pluginLogsCache[pluginId] = [];
+                notifySettingToast(`${pluginName} Removed`, res.message);
+            }
+            await refreshPluginsUi();
+        }
+
+        async function launchInstalledPlugin(pluginId, pluginName) {
+            if (!ipcRenderer) return;
+            notifySettingToast(`Launching ${pluginName}`, 'Opening fullscreen plugin...');
+            const res = await ipcRenderer.invoke('launch-plugin', pluginId);
+            if (!res || !res.ok) {
+                await showThemedAlert({
+                    title: `Could Not Launch ${pluginName}`,
+                    message: (res && res.message) || 'Failed to launch plugin.'
+                });
+            }
+        }
+
         // Initialize all metrics on load
         loadSystemInfo();
         refreshGithubUpdaterUi();
@@ -4276,6 +4473,7 @@
         initDisplaySettings();
         initControllerSettings();
         initApiConfigSettings();
+        refreshPluginsUi();
 
         // Background metric refreshing interval
         setInterval(() => {

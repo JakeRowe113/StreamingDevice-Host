@@ -2388,6 +2388,8 @@
     // MAIN 60FPS POLLING LOOP (BUTTONS, REPEAT, DEADZONES, CURSOR, REMAPPING)
     // =========================================================================
     let prevActions = {};
+    let nativePluginSuspended = false;
+    let nativePluginEvdevTimer = null;
     let dirRepeatState = { dir: null, nextFireTime: 0 };
     let guideHoldStart = 0;
     let guideHoldTriggered = false;
@@ -2417,6 +2419,8 @@
 
     function pollLoop(timestamp) {
         requestAnimationFrame(pollLoop);
+
+        if (nativePluginSuspended) return;
 
         pollRawJoypads();
         pollRawRemoteEvdev();
@@ -2698,6 +2702,7 @@
     }
 
     function handleRemoteKeyDown(e) {
+        if (nativePluginSuspended) return;
         const key = e.key || '';
         const code = e.code || '';
 
@@ -2829,6 +2834,7 @@
     }
 
     function handleRemoteContextMenu(e) {
+        if (nativePluginSuspended) return;
         if (settings.remoteEnabled === false) return;
         if (isEditableElementFocused()) return;
         // Many 2.4GHz USB TV remotes (G20, MX3, WeChip, etc.) emit Right-Click for their physical Back button
@@ -2994,6 +3000,23 @@
     }
 
     function handleRawEvdevKey(code) {
+        if (nativePluginSuspended) {
+            // While a native plugin (like Steam Link) is running fullscreen, keep physical TV remote Home & Volume active!
+            if (code === 172 || code === 102) {
+                try {
+                    const { ipcRenderer } = require('electron');
+                    ipcRenderer.invoke('stop-active-plugin');
+                } catch (e) {}
+            } else if (code === 115) {
+                triggerDebouncedRemoteAction('volume-up');
+            } else if (code === 114) {
+                triggerDebouncedRemoteAction('volume-down');
+            } else if (code === 113) {
+                triggerDebouncedRemoteAction('volume-mute');
+            }
+            return;
+        }
+
         const keyName = EVDEV_KEY_NAMES[code] || `EV_KEY_${code}`;
         emitEvent('remote-key', { key: keyName, code: keyName, timestamp: Date.now() });
 
@@ -3046,6 +3069,17 @@
     function initMainRemoteIpc() {
         try {
             const { ipcRenderer } = require('electron');
+            ipcRenderer.on('native-plugin-state', (_event, payload) => {
+                nativePluginSuspended = !!(payload && payload.active);
+                if (nativePluginEvdevTimer) {
+                    clearInterval(nativePluginEvdevTimer);
+                    nativePluginEvdevTimer = null;
+                }
+                if (nativePluginSuspended) {
+                    // Poll USB TV remote evdev at 80ms while Electron window is hidden behind Steam Link
+                    nativePluginEvdevTimer = setInterval(pollRawRemoteEvdev, 80);
+                }
+            });
             ipcRenderer.on('remote-nav-action', (_event, action) => {
                 if (action === 'home') {
                     emitEvent('remote-key', { key: 'BrowserHome', code: 'BrowserHome', timestamp: Date.now() });

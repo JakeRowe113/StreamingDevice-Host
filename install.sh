@@ -181,9 +181,10 @@ PACKAGES=(
     wpasupplicant
     iw
     rfkill
-    # Bluetooth & Gamepad support
+    # Bluetooth, Gamepad & Plugin (Flatpak) support
     bluez
     joystick
+    flatpak
 )
 
 for opt_pkg in "$PKG_ASOUND" "$PKG_GTK3" "$PKG_ATK" "$PKG_ATK_BRIDGE" "$PKG_CUPS" "$PKG_POLKIT" "$PKG_UNCLUTTER" "$PKG_XCVT" "$PKG_YARU_SOUND"; do
@@ -333,7 +334,12 @@ ${KIOSK_USER} ALL=(root) NOPASSWD: /sbin/shutdown, /usr/sbin/rfkill, /usr/bin/sy
 EOF
 chmod 0440 /etc/sudoers.d/streaming-kiosk
 
-log_ok "Configured NetworkManager, Bluetooth, udev input rules, and Polkit permissions"
+# Pre-configure Flathub remote for the kiosk user so optional plugins (e.g. Steam Link) install with one click
+if command -v flatpak >/dev/null 2>&1; then
+    sudo -u "${KIOSK_USER}" flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo >/dev/null 2>&1 || true
+fi
+
+log_ok "Configured NetworkManager, Bluetooth, Flatpak, udev input rules, and Polkit permissions"
 
 # ==============================================================================
 # 5. Clone StreamingDevice-Host & Install Electron

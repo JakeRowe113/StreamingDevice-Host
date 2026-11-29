@@ -1,9 +1,10 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const { app, BrowserWindow, session, ipcMain } = require('electron');
 const updater = require('./updater');
+const plugins = require('./plugins');
 
 // Enable full gamepad, HID, and media playback support for Linux/LightDM kiosk
 app.commandLine.appendSwitch('enable-features', 'GamepadButtonAxisEvents');
@@ -193,6 +194,37 @@ async function applySavedDisplaySettings() {
 }
 
 let startupSoundPlayed = false;
+let activePluginProc = null;
+let activePluginSpec = null;
+
+function buildNativeSessionEnv() {
+  const env = Object.assign({}, process.env);
+  if (!env.DISPLAY) env.DISPLAY = ':0';
+  if (!env.XAUTHORITY) {
+    const homeXauth = path.join(os.homedir(), '.Xauthority');
+    if (fs.existsSync(homeXauth)) env.XAUTHORITY = homeXauth;
+  }
+  if (!env.XDG_RUNTIME_DIR && typeof process.getuid === 'function') {
+    const rtDir = `/run/user/${process.getuid()}`;
+    if (fs.existsSync(rtDir)) env.XDG_RUNTIME_DIR = rtDir;
+  }
+  if (!env.DBUS_SESSION_BUS_ADDRESS && env.XDG_RUNTIME_DIR && fs.existsSync(`${env.XDG_RUNTIME_DIR}/bus`)) {
+    env.DBUS_SESSION_BUS_ADDRESS = `unix:path=${env.XDG_RUNTIME_DIR}/bus`;
+  }
+  return env;
+}
+
+function restoreKioskAfterPlugin() {
+  activePluginProc = null;
+  activePluginSpec = null;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.show();
+    mainWindow.setKiosk(true);
+    mainWindow.setAlwaysOnTop(true);
+    mainWindow.focus();
+    mainWindow.webContents.send('native-plugin-state', { active: false, pluginId: null });
+  }
+}
 
 app.whenReady().then(async () => {
   if (!gotSingleInstanceLock) return;
@@ -212,6 +244,61 @@ app.whenReady().then(async () => {
     }).catch(() => {});
     const afterBytes = await ses.getCacheSize().catch(() => 0);
     return { clearedBytes: Math.max(0, beforeBytes - afterBytes), beforeBytes, afterBytes };
+  });
+
+  ipcMain.handle('launch-plugin', async (_event, pluginId) => {
+    if (activePluginProc) {
+      return { ok: false, message: 'Another native plugin is already running.' };
+    }
+    const spec = plugins.getLaunchSpec(pluginId);
+    if (!spec) {
+      return { ok: false, message: 'Plugin is not installed yet. Open Settings → Plugins to install it.' };
+    }
+
+    try {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('native-plugin-state', { active: true, pluginId });
+        mainWindow.setAlwaysOnTop(false);
+        mainWindow.setKiosk(false);
+        mainWindow.hide();
+      }
+
+      const child = spawn(spec.bin, spec.args, {
+        env: buildNativeSessionEnv(),
+        stdio: 'ignore'
+      });
+      activePluginProc = child;
+      activePluginSpec = spec;
+
+      child.on('error', () => {
+        restoreKioskAfterPlugin();
+      });
+      child.on('close', () => {
+        restoreKioskAfterPlugin();
+      });
+
+      return { ok: true };
+    } catch (err) {
+      restoreKioskAfterPlugin();
+      return { ok: false, message: err.message || 'Failed to launch plugin.' };
+    }
+  });
+
+  ipcMain.handle('stop-active-plugin', async () => {
+    if (!activePluginProc && !activePluginSpec) {
+      restoreKioskAfterPlugin();
+      return { ok: true };
+    }
+    const spec = activePluginSpec;
+    const proc = activePluginProc;
+    try {
+      if (spec && spec.flatpakAppId) {
+        execFile('flatpak', ['kill', spec.flatpakAppId], { timeout: 3000 }, () => {});
+      }
+      if (proc) proc.kill('SIGTERM');
+    } catch (e) {}
+    restoreKioskAfterPlugin();
+    return { ok: true };
   });
 
   ipcMain.handle('restart-app', async (_event, options = {}) => {
