@@ -176,11 +176,15 @@ PACKAGES=(
     alsa-utils
     sound-theme-freedesktop
     rtkit
-    # Networking (nmcli Wi-Fi management)
+    # Networking (nmcli Wi-Fi management + Travel Router OpenVPN/Hotspot support)
     network-manager
     wpasupplicant
     iw
     rfkill
+    openvpn
+    iptables
+    dnsmasq-base
+    unzip
     # Bluetooth, Gamepad & Plugin (Flatpak) support
     bluez
     joystick
@@ -328,9 +332,9 @@ ResultInactive=yes
 ResultActive=yes
 EOF
 
-# Sudoers fallback for shutdown/rfkill commands
+# Sudoers fallback for shutdown/rfkill/plugin helper commands
 cat > /etc/sudoers.d/streaming-kiosk <<EOF
-${KIOSK_USER} ALL=(root) NOPASSWD: /sbin/shutdown, /usr/sbin/rfkill, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff
+${KIOSK_USER} ALL=(root) NOPASSWD: /sbin/shutdown, /usr/sbin/rfkill, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, ${APP_DIR}/travel-router-helper.sh
 EOF
 chmod 0440 /etc/sudoers.d/streaming-kiosk
 
@@ -353,6 +357,10 @@ if [[ -d "${APP_DIR}/.git" ]]; then
 else
     rm -rf "${APP_DIR}"
     sudo -u "${KIOSK_USER}" git clone --branch "${REPO_BRANCH}" "${REPO_URL}" "${APP_DIR}"
+fi
+
+if [[ -f "${APP_DIR}/travel-router-helper.sh" ]]; then
+    chmod 0755 "${APP_DIR}/travel-router-helper.sh"
 fi
 
 # Create untracked local package.json (preserved across OTA git updates)

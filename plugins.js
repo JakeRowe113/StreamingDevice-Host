@@ -8,6 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
+const travelRouter = require('./travel-router');
 
 const CONFIG_DIR = path.join(os.homedir(), '.config', 'streaming-device');
 const PLUGINS_STATE_FILE = path.join(CONFIG_DIR, 'plugins.json');
@@ -33,6 +34,26 @@ const PLUGIN_CATALOG = [
             url: 'plugin://steam-link',
             brand: '#66c0f4',
             logo: 'https://upload.wikimedia.org/wikipedia/commons/8/83/Steam_icon_logo.svg'
+        }
+    },
+    {
+        id: 'travel-router',
+        name: 'Travel Router (PIA VPN)',
+        category: 'Networking & Security',
+        version: 'OpenVPN + Kill Switch',
+        author: 'Rowe Network',
+        description: 'Turn your device into a secure mini travel router. Choose WAN & LAN interfaces, broadcast a custom WPA2 Wi-Fi SSID & password (or shared Ethernet LAN), and tunnel all connected devices through Private Internet Access VPN with a strict Kill Switch.',
+        svgIcon: 'router',
+        brand: '#2ed573',
+        tags: ['PIA VPN Tunnel', 'Wi-Fi Hotspot', 'Kill Switch'],
+        pageUrl: 'travel-router.html',
+        homeApp: {
+            id: 'plugin_travel_router',
+            pluginId: 'travel-router',
+            name: 'Travel Router',
+            url: 'travel-router.html',
+            brand: '#2ed573',
+            svgIcon: 'router'
         }
     }
 ];
@@ -160,6 +181,10 @@ function isPluginInstalledSync(pluginId) {
     if (pluginId === 'steam-link') {
         return isSteamLinkInstalledSync().installed;
     }
+    if (pluginId === 'travel-router') {
+        const state = loadPluginState();
+        return !!(state['travel-router'] && state['travel-router'].installed && travelRouter.hasPiaProfilesSync());
+    }
     const state = loadPluginState();
     return !!(state[pluginId] && state[pluginId].installed);
 }
@@ -219,6 +244,17 @@ async function getPluginStatuses() {
                 installedSize: sizeText,
                 flatpakAvailable: hasFlatpak
             }));
+        } else if (item.id === 'travel-router') {
+            const installed = isPluginInstalledSync('travel-router');
+            const regionCount = installed ? travelRouter.listPiaRegions().length : 0;
+            const rtStatus = installed ? await travelRouter.getRouterStatus().catch(() => null) : null;
+            results.push(Object.assign({}, item, {
+                installed,
+                installedVersion: rtStatus && rtStatus.running
+                    ? `Active Tunnel (${regionCount} PIA Regions)`
+                    : (installed ? `Ready (${regionCount} PIA Regions)` : item.version),
+                installedSize: ''
+            }));
         } else {
             results.push(Object.assign({}, item, {
                 installed: isPluginInstalledSync(item.id)
@@ -250,6 +286,47 @@ async function ensureFlatpakAvailable(onLog) {
 
 async function installPlugin(pluginId, onLog = null) {
     const log = (msg) => { if (typeof onLog === 'function') onLog(msg); };
+
+    if (pluginId === 'travel-router') {
+        log('Checking OpenVPN, iptables, dnsmasq-base, and unzip dependencies...');
+        const [ovpnCheck, unzipCheck] = await Promise.all([
+            execCmd('which', ['openvpn'], 3000),
+            execCmd('which', ['unzip'], 3000)
+        ]);
+
+        if (!ovpnCheck.ok || !unzipCheck.ok) {
+            log('Installing required networking packages (openvpn, iptables, dnsmasq-base, unzip)...');
+            let depRes = await runStreamingCmd('sudo', ['-n', travelRouter.HELPER_SCRIPT, 'install-deps'], log, 240000);
+            if (!depRes.ok) {
+                depRes = await runStreamingCmd('sudo', ['-n', 'apt-get', 'install', '-y', 'openvpn', 'iptables', 'dnsmasq-base', 'curl', 'unzip'], log, 240000);
+            }
+            const recheck = await execCmd('which', ['openvpn'], 3000);
+            if (!recheck.ok) {
+                return {
+                    ok: false,
+                    message: 'OpenVPN/unzip not installed yet. Run "sudo apt-get install -y openvpn iptables dnsmasq-base unzip" once on the device, then click Install again.'
+                };
+            }
+        }
+
+        const dlRes = await travelRouter.downloadPiaProfiles(log);
+        if (!dlRes.ok) {
+            return dlRes;
+        }
+
+        savePluginState({
+            'travel-router': {
+                installed: true,
+                installedAt: new Date().toISOString()
+            }
+        });
+
+        log('Travel Router (PIA VPN) installed successfully!');
+        return {
+            ok: true,
+            message: `Travel Router installed with ${dlRes.count} PIA VPN regions and added to your Home screen.`
+        };
+    }
 
     if (pluginId !== 'steam-link') {
         return { ok: false, message: `Unknown plugin: ${pluginId}` };
@@ -315,6 +392,27 @@ async function installPlugin(pluginId, onLog = null) {
 
 async function uninstallPlugin(pluginId, onLog = null) {
     const log = (msg) => { if (typeof onLog === 'function') onLog(msg); };
+
+    if (pluginId === 'travel-router') {
+        log('Stopping active Travel Router tunnel & hotspot (if running)...');
+        await travelRouter.stopRouter(log).catch(() => {});
+
+        log('Removing PIA OpenVPN profiles & Travel Router configuration...');
+        travelRouter.removeLocalData();
+
+        savePluginState({
+            'travel-router': {
+                installed: false,
+                uninstalledAt: new Date().toISOString()
+            }
+        });
+
+        log('Travel Router plugin uninstalled cleanly.');
+        return {
+            ok: true,
+            message: 'Travel Router has been uninstalled and removed from the Home screen.'
+        };
+    }
 
     if (pluginId !== 'steam-link') {
         return { ok: false, message: `Unknown plugin: ${pluginId}` };
