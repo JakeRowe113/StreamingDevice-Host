@@ -246,6 +246,66 @@ app.whenReady().then(async () => {
     return { clearedBytes: Math.max(0, beforeBytes - afterBytes), beforeBytes, afterBytes };
   });
 
+  ipcMain.handle('run-plugin-helper', async (_event, payload = {}) => {
+    const pluginId = String(payload.pluginId || '').trim();
+    const scriptName = String(payload.scriptName || '').trim();
+    const args = Array.isArray(payload.args) ? payload.args.map(String) : [];
+
+    // Restrict to valid plugin helper scripts inside ~/.config/streaming-device/plugins/<id>/
+    if (!/^[a-z0-9_-]+$/i.test(pluginId) || !/^[a-z0-9._-]+\.sh$/i.test(scriptName)) {
+      return { ok: false, stdout: '', stderr: 'Invalid plugin helper target.' };
+    }
+    const scriptPath = path.join(plugins.PLUGINS_DIR, pluginId, scriptName);
+    if (!fs.existsSync(scriptPath)) {
+      return { ok: false, stdout: '', stderr: `Helper script not found: ${scriptPath}` };
+    }
+
+    return new Promise((resolve) => {
+      let stdoutBuf = '';
+      let stderrBuf = '';
+      let done = false;
+      let child;
+      try {
+        child = spawn('sudo', ['-n', scriptPath, ...args], {
+          env: Object.assign({}, process.env, { LC_ALL: 'C', DEBIAN_FRONTEND: 'noninteractive' })
+        });
+      } catch (err) {
+        resolve({ ok: false, stdout: '', stderr: err.message });
+        return;
+      }
+
+      const timer = setTimeout(() => {
+        if (!done) {
+          done = true;
+          try { child.kill('SIGTERM'); } catch (e) {}
+          resolve({ ok: false, stdout: stdoutBuf, stderr: stderrBuf + '\nOperation timed out.' });
+        }
+      }, 120000);
+
+      const emitChunk = (chunk) => {
+        const lines = chunk.toString().split(/[\r\n]+/).map(s => s.trim()).filter(Boolean);
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          lines.forEach(line => mainWindow.webContents.send('plugin-helper-log', { pluginId, line }));
+        }
+      };
+
+      child.stdout.on('data', (d) => { stdoutBuf += d.toString(); emitChunk(d); });
+      child.stderr.on('data', (d) => { stderrBuf += d.toString(); emitChunk(d); });
+      child.on('error', (err) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve({ ok: false, stdout: stdoutBuf, stderr: err.message });
+      });
+      child.on('close', (code) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve({ ok: code === 0, stdout: stdoutBuf, stderr: stderrBuf });
+      });
+    });
+  });
+
   ipcMain.handle('launch-plugin', async (_event, pluginId) => {
     if (activePluginProc) {
       return { ok: false, message: 'Another native plugin is already running.' };
