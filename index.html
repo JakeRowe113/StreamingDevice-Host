@@ -1173,6 +1173,8 @@
             utilities: [
                 { id: 'chrome', name: 'Google Chrome', url: 'viewer.html?url=https://www.google.com', brand: '#4285F4', logo: 'https://upload.wikimedia.org/wikipedia/commons/e/e1/Google_Chrome_icon_%28February_2022%29.svg' },
                 { id: 'stats', name: 'Live Sports Stats', url: 'stats.html', brand: '#38BDF8', svgIcon: 'stats' },
+                { id: 'lists', name: 'Lists', url: 'lists.html', brand: '#34D399', svgIcon: 'lists' },
+                { id: 'clock', name: 'Clock', url: 'clock.html', brand: '#A78BFA', svgIcon: 'clock' },
                 { id: 'fast', name: 'Internet Speed Test', url: 'viewer.html?url=https://fast.com', brand: '#00e5ff', svgIcon: 'speed' },
                 { id: 'weather', name: 'Weather Radar', url: 'viewer.html?url=https://weather.com', brand: '#0284C7', svgIcon: 'weather' },
                 { id: 'settings', name: 'Device Settings', url: 'settings.html', brand: '#FFFFFF', svgIcon: 'settings' }
@@ -1199,6 +1201,16 @@
                             if (u.id === 'settings' && String(u.brand).toUpperCase() === '#FFD700') u.brand = '#FFFFFF';
                             if (u.id === 'stats' && String(u.brand).toUpperCase() === '#FFD700') u.brand = '#38BDF8';
                         });
+                        DEFAULT_APPS.utilities.forEach(defUtil => {
+                            if (!parsed.utilities.some(u => u.id === defUtil.id)) {
+                                const settingsIdx = parsed.utilities.findIndex(u => u.id === 'settings');
+                                if (settingsIdx >= 0) {
+                                    parsed.utilities.splice(settingsIdx, 0, Object.assign({}, defUtil));
+                                } else {
+                                    parsed.utilities.push(Object.assign({}, defUtil));
+                                }
+                            }
+                        });
                         return parsed;
                     }
                 }
@@ -1221,6 +1233,12 @@
         function getAppIconHtml(app) {
             if (app.svgIcon === 'stats') {
                 return `<svg class="card-logo" viewBox="0 0 24 24" style="stroke: #fff; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>`;
+            }
+            if (app.svgIcon === 'lists') {
+                return `<svg class="card-logo" viewBox="0 0 24 24" style="stroke: #fff; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;"><path d="M10 6h10M10 12h10M10 18h10"></path><polyline points="4 6 5.5 7.5 8 5"></polyline><polyline points="4 12 5.5 13.5 8 11"></polyline><polyline points="4 18 5.5 19.5 8 17"></polyline></svg>`;
+            }
+            if (app.svgIcon === 'clock') {
+                return `<svg class="card-logo" viewBox="0 0 24 24" style="stroke: #fff; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>`;
             }
             if (app.svgIcon === 'speed') {
                 return `<svg class="card-logo" viewBox="0 0 24 24" style="stroke: #fff; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;"><path d="M12 2v4"></path><path d="m4.93 4.93 2.83 2.83"></path><path d="M2 12h4"></path><path d="m4.93 19.07 2.83-2.83"></path><path d="M12 22v-4"></path><path d="m19.07 19.07-2.83-2.83"></path><path d="M22 12h-4"></path><path d="m19.07 4.93-2.83 2.83"></path><path d="M12 12l4-4"></path></svg>`;
