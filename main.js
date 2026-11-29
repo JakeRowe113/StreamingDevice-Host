@@ -263,10 +263,21 @@ app.whenReady().then(async () => {
         mainWindow.hide();
       }
 
+      const logDir = path.join(os.homedir(), '.config', 'streaming-device');
+      let logFd = 'ignore';
+      try {
+        if (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true, mode: 0o700 });
+        logFd = fs.openSync(path.join(logDir, `plugin-${pluginId}.log`), 'w');
+      } catch (e) {}
+
       const child = spawn(spec.bin, spec.args, {
         env: buildNativeSessionEnv(),
-        stdio: 'ignore'
+        stdio: ['ignore', logFd, logFd]
       });
+      if (typeof logFd === 'number') {
+        child.on('close', () => { try { fs.closeSync(logFd); } catch (e) {} });
+        child.on('error', () => { try { fs.closeSync(logFd); } catch (e) {} });
+      }
       activePluginProc = child;
       activePluginSpec = spec;
 
