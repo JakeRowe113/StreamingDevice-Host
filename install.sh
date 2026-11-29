@@ -310,6 +310,10 @@ polkit.addRule(function(action, subject) {
             action.id === "org.freedesktop.login1.reboot-multiple-sessions" ||
             action.id === "org.freedesktop.login1.power-off" ||
             action.id === "org.freedesktop.login1.power-off-multiple-sessions" ||
+            action.id === "org.freedesktop.login1.suspend" ||
+            action.id === "org.freedesktop.login1.suspend-multiple-sessions" ||
+            action.id === "org.freedesktop.login1.hibernate" ||
+            action.id === "org.freedesktop.login1.hibernate-multiple-sessions" ||
             action.id.indexOf("org.freedesktop.NetworkManager.") === 0 ||
             action.id.indexOf("org.bluez.") === 0 ||
             action.id === "org.freedesktop.urfkill.block" ||
@@ -326,15 +330,15 @@ mkdir -p /etc/polkit-1/localauthority/50-local.d
 cat > /etc/polkit-1/localauthority/50-local.d/49-streaming-kiosk.pkla <<EOF
 [Streaming Kiosk Power, Wi-Fi, and Bluetooth Permissions]
 Identity=unix-user:${KIOSK_USER}
-Action=org.freedesktop.login1.reboot;org.freedesktop.login1.reboot-multiple-sessions;org.freedesktop.login1.power-off;org.freedesktop.login1.power-off-multiple-sessions;org.freedesktop.NetworkManager.*;org.bluez.*
+Action=org.freedesktop.login1.reboot;org.freedesktop.login1.reboot-multiple-sessions;org.freedesktop.login1.power-off;org.freedesktop.login1.power-off-multiple-sessions;org.freedesktop.login1.suspend;org.freedesktop.login1.suspend-multiple-sessions;org.freedesktop.login1.hibernate;org.freedesktop.login1.hibernate-multiple-sessions;org.freedesktop.NetworkManager.*;org.bluez.*
 ResultAny=yes
 ResultInactive=yes
 ResultActive=yes
 EOF
 
-# Sudoers fallback for shutdown/rfkill/on-demand plugin helper commands
+# Sudoers fallback for shutdown/suspend/hibernate/rfkill/power-helper/on-demand plugin helper commands
 cat > /etc/sudoers.d/streaming-kiosk <<EOF
-${KIOSK_USER} ALL=(root) NOPASSWD: /sbin/shutdown, /usr/sbin/rfkill, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, /home/${KIOSK_USER}/.config/streaming-device/plugins/travel-router/travel-router-helper.sh
+${KIOSK_USER} ALL=(root) NOPASSWD: /sbin/shutdown, /usr/sbin/rfkill, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, /usr/bin/systemctl suspend, /usr/bin/systemctl hibernate, ${APP_DIR}/power-helper.sh, /home/${KIOSK_USER}/.config/streaming-device/plugins/travel-router/travel-router-helper.sh
 EOF
 chmod 0440 /etc/sudoers.d/streaming-kiosk
 
@@ -358,6 +362,7 @@ else
     rm -rf "${APP_DIR}"
     sudo -u "${KIOSK_USER}" git clone --branch "${REPO_BRANCH}" "${REPO_URL}" "${APP_DIR}"
 fi
+chmod +x "${APP_DIR}/power-helper.sh" 2>/dev/null || true
 
 # Create untracked local package.json (preserved across OTA git updates)
 if [[ ! -f "${APP_DIR}/package.json" ]]; then

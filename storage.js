@@ -45,7 +45,9 @@
         'system_display_rate',
         'system_display_orientation',
         'system_startup_sound',
-        'system_startup_sound_file'
+        'system_startup_sound_file',
+        'system_power_action',
+        'system_usb_wake_enabled'
     ]);
 
     function readDiskStore() {

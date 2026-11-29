@@ -246,6 +246,30 @@ app.whenReady().then(async () => {
     return { clearedBytes: Math.max(0, beforeBytes - afterBytes), beforeBytes, afterBytes };
   });
 
+  ipcMain.handle('run-power-helper', async (_event, payload = {}) => {
+    const action = String(payload.action || '').trim();
+    const value = String(payload.value || '').trim();
+    const valid =
+      (action === 'apply-power-key' && ['suspend', 'hibernate', 'poweroff'].includes(value)) ||
+      (action === 'set-usb-wake' && ['enabled', 'disabled'].includes(value));
+    if (!valid) {
+      return { ok: false, stdout: '', stderr: 'Invalid power helper request.' };
+    }
+    const helperPath = path.join(__dirname, 'power-helper.sh');
+    if (!fs.existsSync(helperPath)) {
+      return { ok: false, stdout: '', stderr: `Helper script not found: ${helperPath}` };
+    }
+    return new Promise((resolve) => {
+      execFile('sudo', ['-n', helperPath, action, value], { timeout: 10000, env: Object.assign({}, process.env, { LC_ALL: 'C' }) }, (error, stdout, stderr) => {
+        resolve({
+          ok: !error,
+          stdout: (stdout || '').toString(),
+          stderr: (stderr || '').toString()
+        });
+      });
+    });
+  });
+
   ipcMain.handle('run-plugin-helper', async (_event, payload = {}) => {
     const pluginId = String(payload.pluginId || '').trim();
     const scriptName = String(payload.scriptName || '').trim();
@@ -420,6 +444,23 @@ app.whenReady().then(async () => {
 
   // Run installed plugins' background onBoot hooks (e.g. Travel Router auto-start) without delaying UI
   plugins.runInstalledPluginBootHooks();
+
+  // Re-apply saved USB wakeup & power key preferences on boot (non-blocking)
+  if (process.platform === 'linux') {
+    try {
+      const settingsPath = path.join(os.homedir(), '.config', 'streaming-device', 'settings.json');
+      const helperPath = path.join(__dirname, 'power-helper.sh');
+      if (fs.existsSync(settingsPath) && fs.existsSync(helperPath)) {
+        const saved = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+        if (saved && saved.system_usb_wake_enabled === 'true') {
+          execFile('sudo', ['-n', helperPath, 'set-usb-wake', 'enabled'], { timeout: 8000 }, () => {});
+        }
+        if (saved && ['suspend', 'hibernate', 'poweroff'].includes(saved.system_power_action)) {
+          execFile('sudo', ['-n', helperPath, 'apply-power-key', saved.system_power_action], { timeout: 8000 }, () => {});
+        }
+      }
+    } catch (e) {}
+  }
 });
 
 // Quit when all windows are closed

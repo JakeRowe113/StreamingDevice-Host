@@ -852,10 +852,46 @@
                 </div>
             </div>
 
+            <div class="settings-card">
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Power &amp; Wake from USB</span>
+                        <span class="setting-sub" id="usb-wake-summary">Choose what happens when you press Power (physical button, USB TV remote, or UI) and enable USB wake from sleep.</span>
+                    </div>
+                    <span class="status-badge muted" id="usb-wake-badge">Checking...</span>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Power Button Action</span>
+                        <span class="setting-sub">Sleep (Suspend) wakes in ~1–2 seconds from a USB remote or keyboard. Hibernate requires swap/resume configured.</span>
+                    </div>
+                    <select class="select-input" id="system-power-action" onchange="onPowerActionChange()">
+                        <option value="suspend">Sleep / Suspend (USB Wake)</option>
+                        <option value="hibernate">Hibernate (Disk Sleep)</option>
+                        <option value="poweroff">Power Off (Full Shutdown)</option>
+                    </select>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Wake from USB Devices</span>
+                        <span class="setting-sub">Enable wakeup on USB ports &amp; host controllers so USB remotes, receivers, and keyboards can wake the device from Sleep.</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="system-usb-wake-toggle" onchange="onUsbWakeToggle()">
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+
+                <div id="power-wake-note" class="setting-sub" style="display: none; color: var(--accent-color); font-size: 0.86rem; line-height: 1.5; padding-top: 2px;"></div>
+            </div>
+
             <div class="controls">
                 <button class="btn" onclick="location.reload()">Reload UI</button>
+                <button class="btn btn-primary" id="btn-primary-power" onclick="triggerConfiguredPowerAction()">Sleep Now</button>
                 <button class="btn btn-danger" onclick="rebootDevice()">Reboot Device</button>
-                <button class="btn btn-danger" onclick="shutdownDevice()">Shut Down</button>
+                <button class="btn btn-danger" onclick="shutdownDevice()">Full Shut Down</button>
             </div>
         </div>
 
@@ -1846,6 +1882,150 @@
                     window.location.href = 'index.html';
                 }
             }, 1100);
+        }
+
+        function readUsbWakeStats() {
+            let enabled = 0;
+            let total = 0;
+            try {
+                const usbBase = '/sys/bus/usb/devices';
+                if (fs.existsSync(usbBase)) {
+                    for (const entry of fs.readdirSync(usbBase)) {
+                        const wakeFile = path.join(usbBase, entry, 'power', 'wakeup');
+                        if (!fs.existsSync(wakeFile)) continue;
+                        total++;
+                        try {
+                            if (fs.readFileSync(wakeFile, 'utf8').trim() === 'enabled') enabled++;
+                        } catch (e) {}
+                    }
+                }
+            } catch (e) {}
+            return { enabled, total };
+        }
+
+        function updatePrimaryPowerButtonLabel(action) {
+            const btn = document.getElementById('btn-primary-power');
+            if (!btn) return;
+            if (action === 'suspend') {
+                btn.innerText = 'Sleep Now';
+                btn.style.display = '';
+            } else if (action === 'hibernate') {
+                btn.innerText = 'Hibernate Now';
+                btn.style.display = '';
+            } else {
+                btn.style.display = 'none';
+            }
+        }
+
+        function refreshUsbWakeBadge() {
+            const badge = document.getElementById('usb-wake-badge');
+            if (!badge) return;
+            const stats = readUsbWakeStats();
+            if (stats.total === 0) {
+                badge.className = 'status-badge muted';
+                badge.innerText = 'No USB Wake Endpoints';
+            } else if (stats.enabled > 0) {
+                badge.className = 'status-badge success';
+                badge.innerText = `${stats.enabled}/${stats.total} USB Wake Ready`;
+            } else {
+                badge.className = 'status-badge muted';
+                badge.innerText = `0/${stats.total} USB Wake Enabled`;
+            }
+        }
+
+        function initPowerWakeSettings() {
+            const sel = document.getElementById('system-power-action');
+            const toggle = document.getElementById('system-usb-wake-toggle');
+            const savedAction = localStorage.getItem('system_power_action') || 'suspend';
+            const savedWake = localStorage.getItem('system_usb_wake_enabled') === 'true';
+
+            if (sel) sel.value = ['suspend', 'hibernate', 'poweroff'].includes(savedAction) ? savedAction : 'suspend';
+            if (toggle) toggle.checked = savedWake;
+            updatePrimaryPowerButtonLabel(sel ? sel.value : savedAction);
+            refreshUsbWakeBadge();
+        }
+
+        async function runPowerHelperAction(action, value) {
+            if (!ipcRenderer) {
+                return { ok: false, stderr: 'Electron IPC unavailable.' };
+            }
+            try {
+                return await ipcRenderer.invoke('run-power-helper', { action, value });
+            } catch (err) {
+                return { ok: false, stderr: err.message || 'Power helper IPC failed.' };
+            }
+        }
+
+        async function onPowerActionChange() {
+            const sel = document.getElementById('system-power-action');
+            const note = document.getElementById('power-wake-note');
+            if (!sel) return;
+            const mode = sel.value;
+            localStorage.setItem('system_power_action', mode);
+            updatePrimaryPowerButtonLabel(mode);
+
+            const res = await runPowerHelperAction('apply-power-key', mode);
+            const label = mode === 'suspend' ? 'Sleep / Suspend' : (mode === 'hibernate' ? 'Hibernate' : 'Power Off');
+            if (res.ok) {
+                if (note) note.style.display = 'none';
+                notifySettingToast('Power Button Updated', `Physical & remote power button set to ${label}.`);
+            } else {
+                if (note) {
+                    note.style.display = 'block';
+                    note.textContent = 'Saved for in-app buttons. To also apply to the physical/remote Power key, re-run install.sh or add power-helper.sh to /etc/sudoers.d/streaming-kiosk.';
+                }
+                notifySettingToast('Saved (In-App Only)', `In-app Power set to ${label}. Sudoers needed for hardware power key.`);
+            }
+        }
+
+        async function onUsbWakeToggle() {
+            const toggle = document.getElementById('system-usb-wake-toggle');
+            const note = document.getElementById('power-wake-note');
+            if (!toggle) return;
+            const enabled = !!toggle.checked;
+            localStorage.setItem('system_usb_wake_enabled', enabled ? 'true' : 'false');
+
+            const res = await runPowerHelperAction('set-usb-wake', enabled ? 'enabled' : 'disabled');
+            refreshUsbWakeBadge();
+            if (res.ok) {
+                if (note) note.style.display = 'none';
+                notifySettingToast(
+                    enabled ? 'Wake from USB Enabled' : 'Wake from USB Disabled',
+                    (res.stdout || '').trim() || (enabled ? 'USB remotes & keyboards can now wake this device from Sleep.' : 'USB wakeup disabled.')
+                );
+            } else {
+                if (note) {
+                    note.style.display = 'block';
+                    note.textContent = 'Could not update kernel USB wakeup flags automatically. Re-run install.sh or add power-helper.sh to /etc/sudoers.d/streaming-kiosk (and ensure "Wake on USB" is enabled in BIOS).';
+                }
+                notifySettingToast('USB Wake Permission Needed', (res.stderr || '').trim() || 'Sudoers permission required for power-helper.sh.');
+            }
+        }
+
+        async function triggerConfiguredPowerAction() {
+            const mode = localStorage.getItem('system_power_action') || 'suspend';
+            if (mode === 'poweroff') {
+                return shutdownDevice();
+            }
+            const isHibernate = mode === 'hibernate';
+            const title = isHibernate ? 'Hibernate Device' : 'Sleep Device';
+            const msg = isHibernate
+                ? 'Save session to disk and hibernate now? (Requires swap/resume configured on this device.)'
+                : 'Put this device to sleep now? Press any button on your USB remote or keyboard to wake it.';
+            const confirmText = isHibernate ? 'Hibernate' : 'Sleep';
+
+            if (!(await showThemedConfirm({ title, message: msg, confirmText, danger: false }))) return;
+            notifySettingToast(isHibernate ? 'Hibernating...' : 'Entering Sleep...', `Sending systemctl ${mode}...`);
+
+            let res = await runFileAsync('systemctl', [mode], 6000);
+            if (!res.ok) {
+                notifySettingToast(
+                    isHibernate ? 'Hibernate Failed' : 'Sleep Failed',
+                    (res.stderr || '').trim() || (isHibernate
+                        ? 'Hibernate unavailable (check swap/resume config and polkit suspend/hibernate rules).'
+                        : 'Polkit/sudo permission required for systemctl suspend.')
+                );
+            }
         }
 
         async function rebootDevice() {
@@ -4536,6 +4716,7 @@
 
         // Initialize all metrics on load
         loadSystemInfo();
+        initPowerWakeSettings();
         refreshGithubUpdaterUi();
         loadHardwareInfo();
         loadNetworkInfo();
