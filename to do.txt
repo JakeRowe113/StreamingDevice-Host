@@ -1,8 +1,3 @@
-Plugins!
-- Add a settings page that lets you add/remove Plugins
-- Steam Link Plugin
-- Travel Router plugin. Let's you choose which interface is used for WAN and LAN. Runs a mini, secure network where everything is tunneled through PIA VPN. Lets user choose SSID and password
-
 When an update is available, its the only slide that shows up.
 When no network is detected, there is a slide saying no network, its the only one that shows up.
 

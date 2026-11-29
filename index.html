@@ -1814,17 +1814,21 @@
         }
 
         async function initBanners() {
-            // Check for system updates alongside TMDB, Jellyfin, and ESPN
-            const [updateHtml, theaterHtml, trendingHtml, jellyfinHtml, espnHtml] = await Promise.all([
-                fetchSystemUpdateSlide(),
-                fetchInTheaters(),
-                fetchTrending(),
-                fetchJellyfin(),
-                fetchESPN()
-            ]);
+            // Check for system updates first; if an update is available, show ONLY the update slide
+            const updateHtml = await fetchSystemUpdateSlide();
 
-            // Put System Update slide first whenever an update is available
-            let allSlides = [...updateHtml, ...espnHtml, ...theaterHtml, ...trendingHtml, ...jellyfinHtml];
+            let allSlides = [];
+            if (updateHtml.length > 0) {
+                allSlides = updateHtml;
+            } else {
+                const [theaterHtml, trendingHtml, jellyfinHtml, espnHtml] = await Promise.all([
+                    fetchInTheaters(),
+                    fetchTrending(),
+                    fetchJellyfin(),
+                    fetchESPN()
+                ]);
+                allSlides = [...espnHtml, ...theaterHtml, ...trendingHtml, ...jellyfinHtml];
+            }
 
             if (loader) loader.remove();
             
