@@ -10,6 +10,10 @@ Add power options next to pencil and gear
 
 Redo the default apps. Feel free to add more sections
 
+system time
+
+Clock/timer app
+
 Long Term:
 - Add all of the sports that ESPN supports in stats.html
 - Remote control options
