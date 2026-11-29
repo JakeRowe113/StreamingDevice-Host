@@ -315,6 +315,7 @@ polkit.addRule(function(action, subject) {
             action.id === "org.freedesktop.login1.hibernate" ||
             action.id === "org.freedesktop.login1.hibernate-multiple-sessions" ||
             action.id.indexOf("org.freedesktop.NetworkManager.") === 0 ||
+            action.id.indexOf("org.freedesktop.timedate1.") === 0 ||
             action.id.indexOf("org.bluez.") === 0 ||
             action.id === "org.freedesktop.urfkill.block" ||
             action.id === "org.freedesktop.rfkill.privilege") {
@@ -330,7 +331,7 @@ mkdir -p /etc/polkit-1/localauthority/50-local.d
 cat > /etc/polkit-1/localauthority/50-local.d/49-streaming-kiosk.pkla <<EOF
 [Streaming Kiosk Power, Wi-Fi, and Bluetooth Permissions]
 Identity=unix-user:${KIOSK_USER}
-Action=org.freedesktop.login1.reboot;org.freedesktop.login1.reboot-multiple-sessions;org.freedesktop.login1.power-off;org.freedesktop.login1.power-off-multiple-sessions;org.freedesktop.login1.suspend;org.freedesktop.login1.suspend-multiple-sessions;org.freedesktop.login1.hibernate;org.freedesktop.login1.hibernate-multiple-sessions;org.freedesktop.NetworkManager.*;org.bluez.*
+Action=org.freedesktop.login1.reboot;org.freedesktop.login1.reboot-multiple-sessions;org.freedesktop.login1.power-off;org.freedesktop.login1.power-off-multiple-sessions;org.freedesktop.login1.suspend;org.freedesktop.login1.suspend-multiple-sessions;org.freedesktop.login1.hibernate;org.freedesktop.login1.hibernate-multiple-sessions;org.freedesktop.NetworkManager.*;org.freedesktop.timedate1.*;org.bluez.*
 ResultAny=yes
 ResultInactive=yes
 ResultActive=yes

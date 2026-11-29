@@ -2,8 +2,6 @@ When no network is detected, there is a slide saying no network, its the only on
 
 Redo the default apps. Feel free to add more sections
 
-system time
-
 Clock/timer app
 
 Long Term:

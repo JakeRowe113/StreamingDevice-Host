@@ -855,6 +855,61 @@
             <div class="settings-card">
                 <div class="setting-row">
                     <div>
+                        <span class="setting-label">Date &amp; Time</span>
+                        <span class="setting-sub" id="system-time-preview">Loading current date and time...</span>
+                    </div>
+                    <span class="status-badge muted" id="system-ntp-badge">Checking NTP...</span>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Time Zone</span>
+                        <span class="setting-sub">Sets both the system OS timezone and the Home screen clock.</span>
+                    </div>
+                    <select class="select-input" id="system-timezone" onchange="onTimezoneChange()">
+                        <option value="">Detecting timezones...</option>
+                    </select>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Clock Format</span>
+                        <span class="setting-sub">Choose 12-hour or 24-hour format for the Home screen clock.</span>
+                    </div>
+                    <select class="select-input" id="system-time-format" onchange="onTimeFormatChange()">
+                        <option value="12h">12-Hour (9:30 PM)</option>
+                        <option value="24h">24-Hour (21:30)</option>
+                        <option value="12h-sec">12-Hour with Seconds (9:30:45 PM)</option>
+                        <option value="24h-sec">24-Hour with Seconds (21:30:45)</option>
+                    </select>
+                </div>
+
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Automatic Network Time (NTP)</span>
+                        <span class="setting-sub">Keep system clock synced automatically over the internet.</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="system-ntp-toggle" checked onchange="onNtpToggle()">
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+
+                <div class="setting-row" id="manual-time-row" style="display: none; gap: 12px; flex-wrap: wrap;">
+                    <div>
+                        <span class="setting-label">Manual Date &amp; Time</span>
+                        <span class="setting-sub">Available when Automatic Network Time (NTP) is turned off.</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <input type="datetime-local" id="system-manual-datetime" class="api-input" style="max-width: 240px;">
+                        <button class="btn-mini primary" onclick="applyManualDateTime()">Set Time</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="settings-card">
+                <div class="setting-row">
+                    <div>
                         <span class="setting-label">Power &amp; Wake from USB</span>
                         <span class="setting-sub" id="usb-wake-summary">Choose what happens when you press Power (physical button, USB TV remote, or UI) and enable USB wake from sleep.</span>
                     </div>
@@ -1882,6 +1937,194 @@
                     window.location.href = 'index.html';
                 }
             }, 1100);
+        }
+
+        const COMMON_TIMEZONES = [
+            'America/New_York',
+            'America/Chicago',
+            'America/Denver',
+            'America/Phoenix',
+            'America/Los_Angeles',
+            'America/Anchorage',
+            'Pacific/Honolulu',
+            'America/Toronto',
+            'America/Vancouver',
+            'Europe/London',
+            'Europe/Paris',
+            'Europe/Berlin',
+            'Asia/Tokyo',
+            'Australia/Sydney',
+            'UTC'
+        ];
+
+        function updateSettingsTimePreview() {
+            const el = document.getElementById('system-time-preview');
+            if (!el) return;
+            const now = new Date();
+            const fmt = localStorage.getItem('system_time_format') || '12h';
+            const tz = (localStorage.getItem('system_timezone') || '').trim();
+            const hour12 = fmt.startsWith('12h');
+            const showSec = fmt.endsWith('-sec');
+            try {
+                const opts = {
+                    weekday: 'short',
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric',
+                    hour: hour12 ? 'numeric' : '2-digit',
+                    minute: '2-digit',
+                    hour12
+                };
+                if (showSec) opts.second = '2-digit';
+                if (tz) opts.timeZone = tz;
+                const formatted = new Intl.DateTimeFormat('en-US', opts).format(now);
+                el.innerText = tz ? `${formatted} (${tz})` : formatted;
+            } catch (e) {
+                el.innerText = now.toLocaleString();
+            }
+        }
+
+        function setManualTimeInputNow() {
+            const inp = document.getElementById('system-manual-datetime');
+            if (!inp) return;
+            const d = new Date();
+            const pad = (n) => String(n).padStart(2, '0');
+            inp.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        }
+
+        async function initTimeSettings() {
+            const fmtSel = document.getElementById('system-time-format');
+            const tzSel = document.getElementById('system-timezone');
+            const ntpToggle = document.getElementById('system-ntp-toggle');
+            const ntpBadge = document.getElementById('system-ntp-badge');
+            const manualRow = document.getElementById('manual-time-row');
+
+            const savedFmt = localStorage.getItem('system_time_format') || '12h';
+            if (fmtSel) fmtSel.value = ['12h', '24h', '12h-sec', '24h-sec'].includes(savedFmt) ? savedFmt : '12h';
+
+            let currentTz = localStorage.getItem('system_timezone') || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+            let ntpEnabled = true;
+            let ntpSynced = false;
+
+            const showRes = await runFileAsync('timedatectl', ['show', '--property=Timezone', '--property=NTP', '--property=NTPSynchronized'], 3000);
+            if (showRes.ok && showRes.stdout) {
+                const lines = showRes.stdout.split('\n');
+                for (const line of lines) {
+                    const idx = line.indexOf('=');
+                    if (idx < 0) continue;
+                    const k = line.slice(0, idx).trim();
+                    const v = line.slice(idx + 1).trim();
+                    if (k === 'Timezone' && v) currentTz = v;
+                    if (k === 'NTP') ntpEnabled = (v === 'yes');
+                    if (k === 'NTPSynchronized') ntpSynced = (v === 'yes');
+                }
+                localStorage.setItem('system_timezone', currentTz);
+            }
+
+            if (ntpToggle) ntpToggle.checked = ntpEnabled;
+            if (manualRow) manualRow.style.display = ntpEnabled ? 'none' : 'flex';
+            if (!ntpEnabled) setManualTimeInputNow();
+
+            if (ntpBadge) {
+                if (ntpEnabled && ntpSynced) {
+                    ntpBadge.className = 'status-badge success';
+                    ntpBadge.innerText = 'NTP Synced ✓';
+                } else if (ntpEnabled) {
+                    ntpBadge.className = 'status-badge muted';
+                    ntpBadge.innerText = 'NTP Enabled';
+                } else {
+                    ntpBadge.className = 'status-badge muted';
+                    ntpBadge.innerText = 'Manual Time';
+                }
+            }
+
+            // Populate timezone dropdown with common zones first, then full system list
+            let allZones = [...COMMON_TIMEZONES];
+            const listRes = await runFileAsync('timedatectl', ['list-timezones'], 4000);
+            if (listRes.ok && listRes.stdout) {
+                const seen = new Set(allZones);
+                listRes.stdout.split('\n').map(s => s.trim()).filter(Boolean).forEach(z => {
+                    if (!seen.has(z)) {
+                        seen.add(z);
+                        allZones.push(z);
+                    }
+                });
+            }
+            if (currentTz && !allZones.includes(currentTz)) {
+                allZones.unshift(currentTz);
+            }
+
+            if (tzSel) {
+                tzSel.innerHTML = allZones.map(z => `<option value="${escapeUiText(z)}">${escapeUiText(z)}</option>`).join('');
+                tzSel.value = currentTz;
+            }
+
+            updateSettingsTimePreview();
+        }
+
+        async function onTimezoneChange() {
+            const tzSel = document.getElementById('system-timezone');
+            if (!tzSel || !tzSel.value) return;
+            const tz = tzSel.value;
+            localStorage.setItem('system_timezone', tz);
+            updateSettingsTimePreview();
+
+            const res = await runFileAsync('timedatectl', ['set-timezone', tz], 5000);
+            if (res.ok) {
+                notifySettingToast('Time Zone Updated', `System timezone set to ${tz}.`);
+            } else {
+                notifySettingToast('Clock Updated (App Only)', `UI clock set to ${tz}. System polkit rule needed for OS timezone.`);
+            }
+        }
+
+        function onTimeFormatChange() {
+            const fmtSel = document.getElementById('system-time-format');
+            if (!fmtSel) return;
+            localStorage.setItem('system_time_format', fmtSel.value);
+            updateSettingsTimePreview();
+            const label = fmtSel.options[fmtSel.selectedIndex] ? fmtSel.options[fmtSel.selectedIndex].text : fmtSel.value;
+            notifySettingToast('Clock Format Saved', `Clock format set to ${label}.`);
+        }
+
+        async function onNtpToggle() {
+            const ntpToggle = document.getElementById('system-ntp-toggle');
+            const manualRow = document.getElementById('manual-time-row');
+            const ntpBadge = document.getElementById('system-ntp-badge');
+            if (!ntpToggle) return;
+            const enabled = !!ntpToggle.checked;
+
+            const res = await runFileAsync('timedatectl', ['set-ntp', enabled ? 'true' : 'false'], 5000);
+            if (res.ok) {
+                if (manualRow) manualRow.style.display = enabled ? 'none' : 'flex';
+                if (!enabled) setManualTimeInputNow();
+                if (ntpBadge) {
+                    ntpBadge.className = enabled ? 'status-badge success' : 'status-badge muted';
+                    ntpBadge.innerText = enabled ? 'NTP Enabled' : 'Manual Time';
+                }
+                notifySettingToast(
+                    enabled ? 'Automatic Time Enabled' : 'Manual Time Mode',
+                    enabled ? 'System clock will sync automatically via NTP.' : 'You can now set the date and time manually.'
+                );
+            } else {
+                ntpToggle.checked = !enabled;
+                notifySettingToast('NTP Change Blocked', (res.stderr || '').trim() || 'Polkit permission required for timedatectl.');
+            }
+        }
+
+        async function applyManualDateTime() {
+            const inp = document.getElementById('system-manual-datetime');
+            if (!inp || !inp.value) {
+                notifySettingToast('Missing Date/Time', 'Please choose a valid date and time first.');
+                return;
+            }
+            const formatted = inp.value.replace('T', ' ') + ':00';
+            const res = await runFileAsync('timedatectl', ['set-time', formatted], 5000);
+            if (res.ok) {
+                updateSettingsTimePreview();
+                notifySettingToast('Date & Time Updated', `System clock set to ${formatted}.`);
+            } else {
+                notifySettingToast('Set Time Failed', (res.stderr || '').trim() || 'Disable NTP first and ensure polkit timedate1 rules are installed.');
+            }
         }
 
         function readUsbWakeStats() {
@@ -4716,6 +4959,7 @@
 
         // Initialize all metrics on load
         loadSystemInfo();
+        initTimeSettings();
         initPowerWakeSettings();
         refreshGithubUpdaterUi();
         loadHardwareInfo();
@@ -4734,6 +4978,7 @@
             loadStorageInfo();
             loadHardwareInfo();
         }, 5000);
+        setInterval(updateSettingsTimePreview, 1000);
     </script>
 
     <!-- WI-FI PASSWORD & HIDDEN NETWORK MODAL -->

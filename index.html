@@ -1111,15 +1111,37 @@
         const bannerRoot = document.getElementById('banner-root');
         const loader = document.getElementById('banner-loader');
 
-        // Clock Logic
+        // Clock Logic (respects Settings -> Date & Time format & timezone)
         function updateClock() {
+            const el = document.getElementById('clock');
+            if (!el) return;
             const now = new Date();
-            let hours = now.getHours();
-            let minutes = now.getMinutes();
-            const ampm = hours >= 12 ? 'PM' : 'AM';
-            hours = hours % 12 || 12;
-            minutes = minutes < 10 ? '0' + minutes : minutes;
-            document.getElementById('clock').innerText = `${hours}:${minutes} ${ampm}`;
+            const fmt = localStorage.getItem('system_time_format') || '12h';
+            const tz = (localStorage.getItem('system_timezone') || '').trim();
+            const hour12 = fmt.startsWith('12h');
+            const showSec = fmt.endsWith('-sec');
+            try {
+                const opts = {
+                    hour: hour12 ? 'numeric' : '2-digit',
+                    minute: '2-digit',
+                    hour12
+                };
+                if (showSec) opts.second = '2-digit';
+                if (tz) opts.timeZone = tz;
+                el.innerText = new Intl.DateTimeFormat('en-US', opts).format(now);
+            } catch (e) {
+                let hours = now.getHours();
+                const minutes = String(now.getMinutes()).padStart(2, '0');
+                const seconds = String(now.getSeconds()).padStart(2, '0');
+                if (hour12) {
+                    const ampm = hours >= 12 ? 'PM' : 'AM';
+                    hours = hours % 12 || 12;
+                    el.innerText = showSec ? `${hours}:${minutes}:${seconds} ${ampm}` : `${hours}:${minutes} ${ampm}`;
+                } else {
+                    const hh = String(hours).padStart(2, '0');
+                    el.innerText = showSec ? `${hh}:${minutes}:${seconds}` : `${hh}:${minutes}`;
+                }
+            }
         }
         setInterval(updateClock, 1000);
         updateClock();
