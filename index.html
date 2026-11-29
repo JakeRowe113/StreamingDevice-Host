@@ -22,12 +22,12 @@
     <style>
         :root {
             --bg-color: #000000;
-            --panel-bg: #141414;
-            --panel-active: #2a2a2a;
+            --panel-bg: #0a0a0c;
+            --panel-active: #18181b;
             --text-color: #ffffff;
-            --text-muted: #888888;
-            --accent-color: #ffd700;
-            --danger-color: #ff4757;
+            --text-muted: #8e8e93;
+            --accent-color: #ffffff;
+            --danger-color: #ef4444;
         }
 
         body, html {
@@ -87,28 +87,28 @@
         }
 
         .nav-btn {
-            background-color: rgba(0, 0, 0, 0.65);
+            background-color: rgba(10, 10, 12, 0.65);
             border-radius: 50%;
-            width: 52px;
-            height: 52px;
+            width: 48px;
+            height: 48px;
             display: flex;
             align-items: center;
             justify-content: center;
             text-decoration: none;
-            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.5);
-            transition: transform 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+            transition: transform 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
             cursor: pointer;
             border: 1px solid rgba(255, 255, 255, 0.12);
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
-            color: var(--accent-color);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            color: #e4e4e7;
         }
 
         .nav-btn:hover {
-            transform: scale(1.08);
-            background-color: rgba(42, 42, 42, 0.95);
-            border-color: var(--accent-color);
-            box-shadow: 0 0 16px rgba(255, 215, 0, 0.35);
+            transform: scale(1.06);
+            background-color: rgba(255, 255, 255, 0.12);
+            border-color: rgba(255, 255, 255, 0.35);
+            color: #ffffff;
         }
 
         .nav-btn:active {
@@ -116,9 +116,9 @@
         }
 
         .nav-btn.active {
-            background-color: var(--accent-color);
-            border-color: var(--accent-color);
-            box-shadow: 0 0 18px rgba(255, 215, 0, 0.6);
+            background-color: #ffffff;
+            border-color: #ffffff;
+            box-shadow: 0 4px 18px rgba(255, 255, 255, 0.25);
         }
 
         .nav-btn.active svg {
@@ -126,14 +126,14 @@
         }
 
         .nav-btn svg {
-            width: 24px;
-            height: 24px;
-            stroke: var(--accent-color);
+            width: 20px;
+            height: 20px;
+            stroke: currentColor;
             fill: none;
-            stroke-width: 2;
+            stroke-width: 1.65;
             stroke-linecap: round;
             stroke-linejoin: round;
-            transition: stroke 0.2s ease;
+            transition: stroke 0.18s ease;
         }
 
         /* Dynamic Banner Section */
@@ -465,10 +465,10 @@
         }
 
         .banner-btn:hover {
-            background: #ffd700;
+            background: #e4e4e7;
             color: #000000;
-            transform: translateY(-2px) scale(1.03);
-            box-shadow: 0 6px 22px rgba(255, 215, 0, 0.45);
+            transform: translateY(-2px) scale(1.02);
+            box-shadow: 0 6px 22px rgba(255, 255, 255, 0.22);
             text-shadow: none !important;
         }
         
@@ -572,11 +572,10 @@
         }
 
         .nav-arrow:hover {
-            background: rgba(255, 215, 0, 0.15);
-            border-color: var(--accent-color);
-            color: var(--accent-color);
-            box-shadow: 0 0 20px rgba(255, 215, 0, 0.5), inset 0 0 10px rgba(255, 215, 0, 0.2);
-            transform: scale(1.1);
+            background: rgba(255, 255, 255, 0.14);
+            border-color: rgba(255, 255, 255, 0.45);
+            color: #ffffff;
+            transform: scale(1.08);
         }
 
         .nav-arrow:active {
@@ -630,8 +629,8 @@
             transform: scale(1.08);
         }
         .app-wrapper.drag-over .card {
-            border-color: var(--accent-color);
-            box-shadow: 0 0 20px rgba(255, 215, 0, 0.6);
+            border-color: #ffffff;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.35);
         }
 
         .card {
@@ -772,25 +771,25 @@
         }
         body.edit-mode .app-wrapper.editable .card {
             border-style: dashed;
-            border-color: rgba(255, 215, 0, 0.45);
+            border-color: rgba(255, 255, 255, 0.35);
         }
 
         /* + Add App Card */
         .add-card {
-            border: 2px dashed rgba(255, 255, 255, 0.25);
+            border: 1.5px dashed rgba(255, 255, 255, 0.22);
             background: rgba(255, 255, 255, 0.02);
         }
         .add-card:hover {
-            border-color: var(--accent-color);
-            background: rgba(255, 215, 0, 0.08);
+            border-color: #ffffff;
+            background: rgba(255, 255, 255, 0.06);
             transform: translateY(-10px) scale(1.05);
         }
         .add-card svg {
-            width: 44px;
-            height: 44px;
-            stroke: var(--accent-color);
+            width: 36px;
+            height: 36px;
+            stroke: #e4e4e7;
             fill: none;
-            stroke-width: 2;
+            stroke-width: 1.65;
         }
 
         .invert-dark { filter: brightness(0) invert(1); }
@@ -814,19 +813,19 @@
         }
 
         .modal-container {
-            background: #18181c;
-            border: 1px solid rgba(255, 215, 0, 0.3);
-            border-radius: 20px;
+            background: #0a0a0c;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 16px;
             width: 100%;
-            max-width: 520px;
-            box-shadow: 0 24px 60px rgba(0,0,0,0.9);
+            max-width: 480px;
+            box-shadow: 0 24px 60px rgba(0,0,0,0.95);
             overflow: hidden;
             display: flex;
             flex-direction: column;
         }
 
         .modal-header {
-            padding: 24px 28px 16px 28px;
+            padding: 20px 24px 16px 24px;
             display: flex;
             justify-content: space-between;
             align-items: center;
@@ -835,16 +834,17 @@
 
         .modal-title {
             margin: 0;
-            font-size: 1.4rem;
-            color: var(--accent-color);
-            font-weight: 700;
+            font-size: 1.2rem;
+            color: #ffffff;
+            font-weight: 600;
+            letter-spacing: -0.02em;
         }
 
         .close-modal-btn {
             background: transparent;
             border: none;
             color: #888;
-            font-size: 28px;
+            font-size: 24px;
             line-height: 1;
             cursor: pointer;
             transition: color 0.2s ease;
@@ -852,10 +852,10 @@
         .close-modal-btn:hover { color: #fff; }
 
         .modal-body {
-            padding: 24px 28px;
+            padding: 20px 24px;
             display: flex;
             flex-direction: column;
-            gap: 18px;
+            gap: 16px;
             max-height: 70vh;
             overflow-y: auto;
         }
@@ -863,93 +863,93 @@
         .form-group {
             display: flex;
             flex-direction: column;
-            gap: 8px;
+            gap: 6px;
         }
 
         .form-label {
-            font-size: 0.95rem;
-            font-weight: 600;
-            color: #ccc;
+            font-size: 0.86rem;
+            font-weight: 500;
+            color: #a1a1aa;
         }
 
         .form-input, .form-select {
-            background: #0d0d10;
-            border: 1px solid #333;
+            background: #000000;
+            border: 1px solid rgba(255, 255, 255, 0.12);
             color: #fff;
-            padding: 12px 16px;
-            border-radius: 10px;
-            font-size: 1rem;
+            padding: 10px 14px;
+            border-radius: 9px;
+            font-size: 0.94rem;
             outline: none;
-            transition: border-color 0.2s ease;
+            transition: border-color 0.15s ease;
         }
         .form-input:focus, .form-select:focus {
-            border-color: var(--accent-color);
+            border-color: rgba(255, 255, 255, 0.35);
         }
 
         .form-helper {
-            font-size: 0.8rem;
+            font-size: 0.78rem;
             color: var(--text-muted);
         }
 
         .btn-sm {
-            background: rgba(255, 215, 0, 0.15);
-            color: var(--accent-color);
-            border: 1px solid rgba(255, 215, 0, 0.3);
-            border-radius: 6px;
+            background: rgba(255, 255, 255, 0.06);
+            color: #e4e4e7;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 7px;
             padding: 4px 10px;
-            font-size: 0.8rem;
-            font-weight: 700;
+            font-size: 0.78rem;
+            font-weight: 500;
             cursor: pointer;
         }
-        .btn-sm:hover { background: rgba(255, 215, 0, 0.3); }
+        .btn-sm:hover { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
 
         .color-presets {
             display: flex;
             gap: 10px;
         }
         .color-dot {
-            width: 28px;
-            height: 28px;
+            width: 26px;
+            height: 26px;
             border-radius: 50%;
             cursor: pointer;
             border: 2px solid transparent;
-            transition: transform 0.2s ease, border-color 0.2s ease;
+            transition: transform 0.15s ease, border-color 0.15s ease;
         }
         .color-dot:hover {
-            transform: scale(1.2);
+            transform: scale(1.15);
             border-color: #fff;
         }
 
         .modal-footer {
-            padding: 16px 28px 24px 28px;
+            padding: 14px 24px 20px 24px;
             display: flex;
             justify-content: flex-end;
-            gap: 12px;
+            gap: 10px;
             border-top: 1px solid rgba(255,255,255,0.08);
         }
 
         .modal-btn {
-            padding: 12px 24px;
-            border-radius: 10px;
-            font-size: 1rem;
-            font-weight: 700;
+            padding: 10px 20px;
+            border-radius: 9px;
+            font-size: 0.92rem;
+            font-weight: 600;
             cursor: pointer;
             border: none;
-            transition: all 0.2s ease;
+            transition: all 0.15s ease;
         }
         .modal-btn.primary {
-            background: var(--accent-color);
-            color: #000;
+            background: #ffffff;
+            color: #000000;
         }
         .modal-btn.primary:hover {
-            background: #ffe234;
-            box-shadow: 0 4px 16px rgba(255,215,0,0.4);
+            background: #e4e4e7;
         }
         .modal-btn.secondary {
-            background: rgba(255, 255, 255, 0.08);
-            color: #ccc;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #d4d4d8;
         }
-        .modal-btn.secondary:hover { background: rgba(255, 255, 255, 0.15); color: #fff; }
+        .modal-btn.secondary:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
 
         .reset-defaults-btn {
             background: none;
@@ -1055,15 +1055,15 @@
                 <div class="form-group">
                     <label class="form-label">Brand Glow Color</label>
                     <div style="display: flex; align-items: center; gap: 14px;">
-                        <input type="color" id="new-app-color" value="#FFD700" style="width: 44px; height: 44px; border: none; border-radius: 8px; cursor: pointer; background: transparent;">
+                        <input type="color" id="new-app-color" value="#FFFFFF" style="width: 44px; height: 44px; border: none; border-radius: 8px; cursor: pointer; background: transparent;">
                         <div class="color-presets">
+                            <span class="color-dot" style="background: #FFFFFF;" onclick="setNewColor('#FFFFFF')" title="White"></span>
                             <span class="color-dot" style="background: #E50914;" onclick="setNewColor('#E50914')" title="Red"></span>
                             <span class="color-dot" style="background: #00A8E1;" onclick="setNewColor('#00A8E1')" title="Blue"></span>
                             <span class="color-dot" style="background: #1CE783;" onclick="setNewColor('#1CE783')" title="Green"></span>
                             <span class="color-dot" style="background: #9146FF;" onclick="setNewColor('#9146FF')" title="Purple"></span>
-                            <span class="color-dot" style="background: #FFD700;" onclick="setNewColor('#FFD700')" title="Gold"></span>
                             <span class="color-dot" style="background: #FF0000;" onclick="setNewColor('#FF0000')" title="YouTube Red"></span>
-                            <span class="color-dot" style="background: #0064FF;" onclick="setNewColor('#0064FF')" title="Cyan/Navy"></span>
+                            <span class="color-dot" style="background: #0064FF;" onclick="setNewColor('#0064FF')" title="Navy"></span>
                         </div>
                     </div>
                 </div>
@@ -1172,10 +1172,10 @@
             ],
             utilities: [
                 { id: 'chrome', name: 'Google Chrome', url: 'viewer.html?url=https://www.google.com', brand: '#4285F4', logo: 'https://upload.wikimedia.org/wikipedia/commons/e/e1/Google_Chrome_icon_%28February_2022%29.svg' },
-                { id: 'stats', name: 'Live Sports Stats', url: 'stats.html', brand: '#FFD700', svgIcon: 'stats' },
+                { id: 'stats', name: 'Live Sports Stats', url: 'stats.html', brand: '#38BDF8', svgIcon: 'stats' },
                 { id: 'fast', name: 'Internet Speed Test', url: 'viewer.html?url=https://fast.com', brand: '#00e5ff', svgIcon: 'speed' },
                 { id: 'weather', name: 'Weather Radar', url: 'viewer.html?url=https://weather.com', brand: '#0284C7', svgIcon: 'weather' },
-                { id: 'settings', name: 'Device Settings', url: 'settings.html', brand: '#FFD700', svgIcon: 'settings' }
+                { id: 'settings', name: 'Device Settings', url: 'settings.html', brand: '#FFFFFF', svgIcon: 'settings' }
             ]
         };
 
@@ -1194,7 +1194,13 @@
                 const saved = localStorage.getItem('streaming_pc_apps_v3');
                 if (saved) {
                     const parsed = JSON.parse(saved);
-                    if (parsed.movies_tv && parsed.music && parsed.utilities) return parsed;
+                    if (parsed.movies_tv && parsed.music && parsed.utilities) {
+                        parsed.utilities.forEach(u => {
+                            if (u.id === 'settings' && String(u.brand).toUpperCase() === '#FFD700') u.brand = '#FFFFFF';
+                            if (u.id === 'stats' && String(u.brand).toUpperCase() === '#FFD700') u.brand = '#38BDF8';
+                        });
+                        return parsed;
+                    }
                 }
             } catch(e) {}
             return JSON.parse(JSON.stringify(DEFAULT_APPS));
@@ -1226,7 +1232,7 @@
                 return `<svg class="card-logo" viewBox="0 0 24 24" style="stroke: #2ed573; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="M8.5 11.5a5 5 0 0 1 7 0"></path><path d="M10.5 14a2 2 0 0 1 3 0"></path><line x1="12" y1="16.5" x2="12.01" y2="16.5"></line></svg>`;
             }
             if (app.svgIcon === 'settings') {
-                return `<svg class="card-logo" viewBox="0 0 24 24" style="stroke: #ffd700; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>`;
+                return `<svg class="card-logo" viewBox="0 0 24 24" style="stroke: #ffffff; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>`;
             }
             const invertClass = app.invertDark ? 'invert-dark' : '';
             return `<img src="${app.logo || 'https://resources.jakerowe.me/logos/rowe/logo-white.png'}" alt="${app.name}" class="card-logo ${invertClass}" onerror="this.src='https://resources.jakerowe.me/logos/rowe/logo-white.png'">`;
@@ -1291,7 +1297,7 @@
 
                     return `
                         <div class="app-wrapper ${editableClass}" 
-                             style="--brand: ${app.brand || '#ffd700'};" 
+                             style="--brand: ${app.brand || '#ffffff'};" 
                              title="${app.name}"
                              draggable="${isEditable && isEditMode}"
                              ondragstart="${isEditable ? `onDragStart(event, '${cat.key}', ${index})` : ''}"
@@ -1456,7 +1462,7 @@
             document.getElementById('new-app-name').value = '';
             document.getElementById('new-app-url').value = '';
             document.getElementById('new-app-logo').value = '';
-            document.getElementById('new-app-color').value = '#FFD700';
+            document.getElementById('new-app-color').value = '#FFFFFF';
             document.getElementById('new-app-tv-mode').checked = false;
             document.getElementById('logo-preview-box').style.display = 'none';
             document.getElementById('add-app-modal').style.display = 'flex';
@@ -1556,7 +1562,7 @@
                 id: 'custom_' + Date.now(),
                 name,
                 url: launchUrl,
-                brand: colorVal || '#ffd700',
+                brand: colorVal || '#ffffff',
                 logo: logoVal || `https://www.google.com/s2/favicons?domain=${urlVal}&sz=128`
             };
 
@@ -1593,7 +1599,7 @@
                 <div class="banner-slide" style="background-image: linear-gradient(to right, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.18) 70%), url('${bgUrl}');">
                     <div class="banner-content">
                         <div class="banner-tag-group">
-                            <span class="banner-tag" style="background-color: ${tagColor}; color: ${(tagColor === '#ffffff' || tagColor === '#ffd700') ? '#000' : '#fff'};">${tag}</span>
+                            <span class="banner-tag" style="background-color: ${tagColor}; color: ${tagColor === '#ffffff' ? '#000' : '#fff'};">${tag}</span>
                             ${logoHtml}
                         </div>
                         <h2 class="banner-title">${title}</h2>
@@ -1700,7 +1706,7 @@
                 statusPill = `<span class="banner-tag" style="background-color: #ff334b; color: #fff;"><span class="live-pulse"></span>LIVE</span>`;
                 btnText = 'Watch Live';
             } else if (isPre) {
-                statusPill = `<span class="banner-tag" style="background-color: #ffd700; color: #000;">TODAY</span>`;
+                statusPill = `<span class="banner-tag" style="background-color: #ffffff; color: #000;">TODAY</span>`;
                 btnText = 'Game Preview';
             } else {
                 statusPill = `<span class="banner-tag" style="background-color: #444; color: #fff;">FINAL</span>`;
@@ -1829,7 +1835,7 @@
 
                 const bgUrl = 'https://images.unsplash.com/photo-1599496507927-9056debd0f0a?q=80&w=1470&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D';
                 const roweLogo = 'https://resources.jakerowe.me/logos/rowe/logo-white.png';
-                return [buildSlide('Update Available', '#ffd700', 'System Update Ready', desc, bgUrl, 'settings.html#update', 'Update Now', roweLogo)];
+                return [buildSlide('Update Available', '#38bdf8', 'System Update Ready', desc, bgUrl, 'settings.html#update', 'Update Now', roweLogo)];
             } catch (err) {
                 return [];
             }
@@ -1855,7 +1861,7 @@
             if (loader) loader.remove();
             
             if (allSlides.length === 0) {
-                allSlides.push(buildSlide('Welcome', '#ffd700', 'Your Streaming Hub', 'Select an app below to get started.', 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?q=80&w=2500&auto=format&fit=crop'));
+                allSlides.push(buildSlide('Welcome', '#ffffff', 'Your Streaming Hub', 'Select an app below to get started.', 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?q=80&w=2500&auto=format&fit=crop'));
             }
 
             bannerRoot.insertAdjacentHTML('afterbegin', allSlides.join(''));

@@ -22,13 +22,15 @@
     <style>
         :root {
             --bg-color: #000000;
-            --panel-bg: #141414;
-            --panel-active: #2a2a2a;
+            --panel-bg: #0a0a0c;
+            --panel-active: #18181b;
+            --border-subtle: rgba(255, 255, 255, 0.08);
             --text-color: #ffffff;
-            --text-muted: #888888;
-            --accent-color: #ffd700; 
-            --danger-color: #ff4757;
-            --success-color: #2ed573;
+            --text-muted: #8e8e93;
+            --accent-color: #ffffff;
+            --danger-color: #ef4444;
+            --success-color: #22c55e;
+            --info-color: #38bdf8;
         }
 
         body {
@@ -41,13 +43,14 @@
             overflow: hidden;
             user-select: none;
             -webkit-user-select: none;
+            -webkit-font-smoothing: antialiased;
         }
 
-        /* Sidebar */
+        /* Minimal Sidebar */
         .sidebar {
-            width: 260px;
-            background-color: var(--panel-bg);
-            border-right: 1px solid #333;
+            width: 232px;
+            background-color: #000000;
+            border-right: 1px solid var(--border-subtle);
             display: flex;
             flex-direction: column;
             padding: 24px 0 16px 0;
@@ -63,43 +66,43 @@
         }
 
         .home-container {
-            padding: 0 24px 28px 24px;
+            padding: 0 20px 24px 20px;
             display: flex;
             align-items: center;
-            gap: 16px;
+            gap: 12px;
         }
 
         .nav-btn {
-            background-color: var(--bg-color);
-            border-radius: 50%;
-            width: 54px;
-            height: 54px;
+            background-color: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            width: 38px;
+            height: 38px;
             display: flex;
             align-items: center;
             justify-content: center;
             text-decoration: none;
-            box-shadow: 0 4px 6px rgba(255, 255, 255, 0.05);
-            transition: transform 0.15s ease, background-color 0.15s ease;
+            transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
             cursor: pointer;
-            border: 1px solid #333;
+            flex-shrink: 0;
         }
 
         .nav-btn:hover {
-            border-color: var(--accent-color);
-            transform: scale(1.05);
+            background-color: rgba(255, 255, 255, 0.1);
+            border-color: rgba(255, 255, 255, 0.22);
         }
 
         .nav-btn:active {
             background-color: var(--panel-active);
-            transform: scale(0.95);
+            transform: scale(0.96);
         }
 
         .nav-btn svg {
-            width: 26px;
-            height: 26px;
-            stroke: var(--accent-color);
+            width: 18px;
+            height: 18px;
+            stroke: #e4e4e7;
             fill: none;
-            stroke-width: 2;
+            stroke-width: 1.65;
             stroke-linecap: round;
             stroke-linejoin: round;
         }
@@ -107,78 +110,75 @@
         .tabs {
             display: flex;
             flex-direction: column;
-            gap: 6px;
-            padding: 0 16px;
+            gap: 4px;
+            padding: 0 12px;
         }
 
         .tab-btn {
             background: none;
             border: none;
             color: var(--text-muted);
-            font-size: 1.15rem;
-            padding: 14px 16px;
+            font-size: 0.94rem;
+            padding: 10px 12px;
             text-align: left;
-            border-radius: 12px;
+            border-radius: 9px;
             cursor: pointer;
-            transition: all 0.2s ease;
+            transition: background-color 0.15s ease, color 0.15s ease;
             font-weight: 500;
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 11px;
+            letter-spacing: -0.01em;
         }
 
         .tab-btn:hover {
             background-color: rgba(255, 255, 255, 0.05);
-            color: var(--text-color);
+            color: #e4e4e7;
         }
 
         .tab-logo {
-            width: 22px;
-            height: 22px;
+            width: 18px;
+            height: 18px;
             object-fit: contain;
-            opacity: 0.7;
-            transition: opacity 0.2s ease;
+            opacity: 0.65;
+            transition: opacity 0.15s ease;
+            flex-shrink: 0;
         }
 
         .tab-btn:active {
             transform: scale(0.98);
-            background-color: var(--panel-active);
         }
 
         .tab-btn.active {
-            background-color: rgba(255, 215, 0, 0.12);
-            color: var(--accent-color);
-            font-weight: 700;
+            background-color: rgba(255, 255, 255, 0.1);
+            color: #ffffff;
+            font-weight: 600;
         }
 
         .tab-btn.active .tab-logo {
             opacity: 1;
         }
 
-        /* ESPN Attribution in Sidebar Footer */
+        /* Subtle ESPN Attribution */
         .sidebar-footer {
-            padding: 16px 24px;
-            border-top: 1px solid #222;
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
+            padding: 14px 20px 4px 20px;
+            border-top: 1px solid rgba(255, 255, 255, 0.05);
         }
 
         .espn-attribution {
             display: flex;
             align-items: center;
-            gap: 8px;
-            color: #777;
-            font-size: 0.85rem;
-            font-weight: 600;
-            letter-spacing: 0.5px;
+            gap: 7px;
+            color: #52525b;
+            font-size: 0.74rem;
+            font-weight: 500;
         }
 
         .espn-logo {
-            height: 16px;
+            height: 11px;
             width: auto;
             object-fit: contain;
-            opacity: 0.75;
+            opacity: 0.5;
         }
 
         /* Main Content List */
@@ -198,7 +198,7 @@
             box-sizing: border-box;
             display: none;
             flex-direction: column;
-            gap: 20px;
+            gap: 22px;
             overflow-y: auto;
         }
 
@@ -213,29 +213,29 @@
         }
 
         h2 {
-            font-weight: 300;
+            font-weight: 600;
             margin: 0;
-            letter-spacing: 2px;
-            font-size: 1.8rem;
+            letter-spacing: -0.025em;
+            font-size: 1.65rem;
+            color: #ffffff;
         }
 
         .live-count-badge {
-            background: rgba(255, 71, 87, 0.15);
-            border: 1px solid rgba(255, 71, 87, 0.4);
-            color: var(--danger-color);
-            padding: 4px 12px;
-            border-radius: 14px;
-            font-size: 0.85rem;
-            font-weight: 700;
-            letter-spacing: 0.5px;
+            background: rgba(239, 68, 68, 0.12);
+            border: 1px solid rgba(239, 68, 68, 0.24);
+            color: #f87171;
+            padding: 4px 11px;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 600;
             display: flex;
             align-items: center;
             gap: 6px;
         }
 
         .live-dot {
-            width: 8px;
-            height: 8px;
+            width: 6px;
+            height: 6px;
             border-radius: 50%;
             background: var(--danger-color);
             animation: pulse 1.5s infinite;
@@ -244,7 +244,7 @@
         .games-list {
             display: grid;
             grid-template-columns: repeat(3, 1fr);
-            gap: 20px;
+            gap: 14px;
             padding-bottom: 48px;
         }
 
@@ -256,25 +256,25 @@
 
         .game-card {
             background-color: var(--panel-bg);
-            border: 1px solid #333;
-            border-radius: 18px;
-            padding: 20px;
+            border: 1px solid var(--border-subtle);
+            border-radius: 14px;
+            padding: 16px 18px;
             cursor: pointer;
-            transition: transform 0.15s ease, border-color 0.2s ease, background-color 0.15s ease, box-shadow 0.2s ease;
+            transition: transform 0.14s ease, border-color 0.16s ease, background-color 0.16s ease;
             display: flex;
             flex-direction: column;
-            gap: 16px;
+            gap: 14px;
             justify-content: space-between;
         }
 
         .game-card:hover {
-            border-color: rgba(255, 215, 0, 0.5);
-            transform: translateY(-2px);
-            box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+            border-color: rgba(255, 255, 255, 0.22);
+            background-color: #101014;
+            transform: translateY(-1px);
         }
 
         .game-card:active {
-            transform: scale(0.97);
+            transform: scale(0.98);
             background-color: var(--panel-active);
         }
 
@@ -282,34 +282,31 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            font-size: 0.95rem;
-            color: var(--text-muted);
-            font-weight: 600;
+            font-size: 0.78rem;
+            color: #71717a;
+            font-weight: 500;
         }
 
         .status.live, .status.in { 
-            color: var(--danger-color); 
-            font-weight: 800; 
+            color: #f87171; 
+            font-weight: 600; 
             display: flex; 
             align-items: center; 
             gap: 6px; 
         }
-        .status.post { color: var(--text-muted); font-weight: 700; }
-        .status.pre { color: var(--success-color); font-weight: 700; }
+        .status.post { color: #71717a; font-weight: 500; }
+        .status.pre { color: var(--info-color); font-weight: 500; }
 
         .broadcast-tag {
-            background: rgba(255, 255, 255, 0.08);
-            padding: 2px 8px;
-            border-radius: 4px;
-            font-size: 0.8rem;
-            font-weight: 700;
-            color: #ccc;
+            font-size: 0.74rem;
+            font-weight: 500;
+            color: #71717a;
         }
 
         .card-teams {
             display: flex;
             flex-direction: column;
-            gap: 12px;
+            gap: 10px;
         }
 
         .card-team-row {
@@ -318,33 +315,40 @@
             justify-content: space-between;
         }
 
+        .card-team-row.dimmed {
+            opacity: 0.48;
+        }
+
         .card-team-info {
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 11px;
             overflow: hidden;
         }
 
         .card-logo {
-            width: 34px;
-            height: 34px;
+            width: 28px;
+            height: 28px;
             object-fit: contain;
             flex-shrink: 0;
         }
 
         .card-name {
-            font-size: 1.25rem;
-            font-weight: bold;
+            font-size: 1.05rem;
+            font-weight: 600;
+            color: #f4f4f5;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+            letter-spacing: -0.01em;
         }
 
         .card-score {
-            font-size: 1.7rem;
-            font-weight: 700;
+            font-size: 1.35rem;
+            font-weight: 600;
             font-variant-numeric: tabular-nums;
             margin-left: 12px;
+            color: #ffffff;
         }
 
         /* Fullscreen Game View */
@@ -368,45 +372,45 @@
             position: absolute;
             inset: 0;
             z-index: -1;
-            background: linear-gradient(135deg, #111 0%, #111 50%, #222 50%, #222 100%);
+            background: linear-gradient(135deg, #09090b 0%, #09090b 50%, #18181b 50%, #18181b 100%);
             opacity: 1;
         }
 
         .fs-overlay {
             position: absolute;
             inset: 0;
-            background: rgba(0,0,0,0.45);
+            background: rgba(0, 0, 0, 0.62);
             z-index: -1;
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
+            backdrop-filter: blur(28px);
+            -webkit-backdrop-filter: blur(28px);
         }
 
         .fs-header {
-            padding: 32px 40px;
+            padding: 28px 40px;
             display: flex;
             justify-content: space-between;
             align-items: center;
         }
 
         .back-btn {
-            background: rgba(0, 0, 0, 0.6);
-            border: 2px solid rgba(255, 255, 255, 0.25);
-            color: white;
-            padding: 12px 24px;
-            border-radius: 24px;
-            font-size: 1.15rem;
-            font-weight: 600;
+            background: rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            color: #f4f4f5;
+            padding: 9px 16px;
+            border-radius: 10px;
+            font-size: 0.92rem;
+            font-weight: 500;
             cursor: pointer;
             display: flex;
             align-items: center;
-            gap: 10px;
-            transition: all 0.2s ease;
+            gap: 8px;
+            transition: all 0.15s ease;
         }
 
         .back-btn:hover {
-            border-color: var(--accent-color);
-            background: rgba(0,0,0,0.85);
-            transform: scale(1.04);
+            border-color: rgba(255, 255, 255, 0.4);
+            background: rgba(0, 0, 0, 0.75);
+            color: #ffffff;
         }
 
         .fs-main {
@@ -415,22 +419,22 @@
             flex-direction: column;
             justify-content: center;
             align-items: center;
-            gap: 40px;
+            gap: 32px;
         }
 
         .fs-status {
-            font-size: 2.25rem;
-            font-weight: bold;
+            font-size: 1.1rem;
+            font-weight: 600;
             text-transform: uppercase;
-            letter-spacing: 4px;
-            text-shadow: 0 4px 12px rgba(0,0,0,0.6);
+            letter-spacing: 0.12em;
+            color: #e4e4e7;
         }
 
         .fs-scoreboard {
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 60px;
+            gap: 56px;
             width: 100%;
             padding: 0 40px;
             box-sizing: border-box;
@@ -440,52 +444,55 @@
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 16px;
+            gap: 12px;
             flex: 1;
         }
 
         .fs-logo {
-            width: 180px;
-            height: 180px;
+            width: 140px;
+            height: 140px;
             object-fit: contain;
-            filter: drop-shadow(0 10px 20px rgba(0,0,0,0.6));
+            filter: drop-shadow(0 8px 20px rgba(0,0,0,0.5));
         }
 
         .fs-name {
-            font-size: 3.2rem;
-            font-weight: bold;
-            text-shadow: 0 4px 12px rgba(0,0,0,0.6);
+            font-size: 2.4rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
             text-align: center;
         }
 
         .fs-record {
-            font-size: 1.4rem;
-            opacity: 0.85;
+            font-size: 1rem;
+            color: rgba(255, 255, 255, 0.65);
+            font-variant-numeric: tabular-nums;
         }
 
         .fs-score-container {
             display: flex;
             align-items: center;
-            gap: 40px;
+            gap: 32px;
         }
 
         .fs-score {
-            font-size: 11rem;
-            font-weight: 200;
+            font-size: 8.5rem;
+            font-weight: 300;
             font-variant-numeric: tabular-nums;
             line-height: 1;
-            text-shadow: 0 8px 24px rgba(0,0,0,0.6);
+            letter-spacing: -0.03em;
         }
 
         .fs-divider {
-            font-size: 4rem;
-            opacity: 0.35;
+            font-size: 2.5rem;
+            opacity: 0.25;
         }
 
         .fs-stats-bar {
-            background: rgba(0,0,0,0.65);
-            border-top: 1px solid rgba(255,255,255,0.12);
-            padding: 24px 40px;
+            background: rgba(0, 0, 0, 0.72);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 20px 40px;
             display: flex;
             justify-content: space-around;
             align-items: center;
@@ -495,53 +502,54 @@
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 6px;
+            gap: 4px;
         }
 
         .fs-stat-label {
-            color: var(--text-muted);
+            color: #71717a;
             text-transform: uppercase;
-            letter-spacing: 2px;
-            font-size: 0.95rem;
+            letter-spacing: 0.08em;
+            font-size: 0.74rem;
+            font-weight: 500;
         }
 
         .fs-stat-val {
-            font-size: 1.45rem;
-            font-weight: 600;
+            font-size: 1.05rem;
+            font-weight: 500;
+            color: #f4f4f5;
         }
 
         .all-stats-btn {
-            background: var(--accent-color);
-            color: #000;
+            background: #ffffff;
+            color: #000000;
             border: none;
-            padding: 12px 26px;
-            border-radius: 24px;
-            font-size: 1.15rem;
-            font-weight: bold;
+            padding: 10px 22px;
+            border-radius: 10px;
+            font-size: 0.92rem;
+            font-weight: 600;
             cursor: pointer;
-            transition: transform 0.15s ease, background 0.15s ease;
+            transition: transform 0.12s ease, background 0.15s ease;
         }
 
         .all-stats-btn:hover {
-            background: #ffe033;
-            transform: scale(1.05);
+            background: #e4e4e7;
         }
 
         .all-stats-btn:active {
-            transform: scale(0.95);
+            transform: scale(0.96);
         }
 
         /* Stats Modal Styles */
         .modal-overlay {
             position: fixed;
             inset: 0;
-            background: rgba(0,0,0,0.75);
+            background: rgba(0, 0, 0, 0.82);
             z-index: 2000;
             display: none;
             justify-content: center;
             align-items: center;
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
         }
 
         .modal-overlay.active {
@@ -549,20 +557,20 @@
         }
 
         .modal-content {
-            background: var(--panel-bg);
+            background: #0a0a0c;
             width: 90%;
-            max-width: 620px;
-            max-height: 80vh;
-            border-radius: 20px;
-            border: 1px solid #333;
+            max-width: 560px;
+            max-height: 78vh;
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
             display: flex;
             flex-direction: column;
-            box-shadow: 0 24px 60px rgba(0,0,0,0.8);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.92);
         }
 
         .modal-header {
-            padding: 20px 24px;
-            border-bottom: 1px solid #333;
+            padding: 18px 22px;
+            border-bottom: 1px solid var(--border-subtle);
             display: flex;
             justify-content: space-between;
             align-items: center;
@@ -570,22 +578,24 @@
 
         .modal-header h3 {
             margin: 0;
-            font-size: 1.6rem;
-            color: var(--accent-color);
+            font-size: 1.15rem;
+            font-weight: 600;
+            color: #ffffff;
+            letter-spacing: -0.02em;
         }
 
         .close-modal-btn {
             background: none;
             border: none;
             color: var(--text-muted);
-            font-size: 2rem;
+            font-size: 1.5rem;
             cursor: pointer;
             line-height: 1;
         }
         .close-modal-btn:hover { color: white; }
 
         .modal-body {
-            padding: 24px;
+            padding: 18px 22px;
             overflow-y: auto;
         }
 
@@ -593,24 +603,36 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 12px 0;
-            border-bottom: 1px solid #222;
+            padding: 10px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .stat-row:last-child {
+            border-bottom: none;
         }
 
         .stat-team-val {
-            font-weight: bold;
-            font-size: 1.3rem;
+            font-weight: 600;
+            font-size: 1rem;
             width: 80px;
             text-align: center;
+            font-variant-numeric: tabular-nums;
+            color: #f4f4f5;
         }
 
         .stat-label-text {
-            color: var(--text-muted);
-            font-size: 1rem;
-            text-transform: uppercase;
-            letter-spacing: 1px;
+            color: #71717a;
+            font-size: 0.82rem;
             flex: 1;
             text-align: center;
+        }
+
+        .empty-state {
+            color: #71717a;
+            grid-column: span 3;
+            text-align: center;
+            padding: 48px 20px;
+            font-size: 0.96rem;
         }
 
         @keyframes pulse {
@@ -631,11 +653,12 @@
                         <polyline points="9 22 9 12 15 12 15 22"></polyline>
                     </svg>
                 </a>
-                <img src="https://resources.jakerowe.me/logos/rowe/logo-white.png" alt="Rowe Logo" style="height: 32px; width: auto; object-fit: contain;">
+                <img src="https://resources.jakerowe.me/logos/rowe/logo-white.png" alt="Rowe Logo" style="height: 24px; width: auto; object-fit: contain; opacity: 0.9;">
             </div>
             
             <nav class="tabs">
                 <button class="tab-btn active" data-target="all-games" onclick="switchTab('all', 'all-games')">
+                    <svg class="tab-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
                     Today
                 </button>
                 <button class="tab-btn" data-target="football" onclick="switchTab('nfl', 'football')">
@@ -656,61 +679,59 @@
             </nav>
         </div>
 
-        <!-- Powered by ESPN Attribution -->
         <div class="sidebar-footer">
             <div class="espn-attribution">
                 <img src="https://upload.wikimedia.org/wikipedia/commons/2/2f/ESPN_wordmark.svg" class="espn-logo" alt="ESPN">
-                <span>Powered by ESPN</span>
+                <span>Data via ESPN</span>
             </div>
         </div>
     </aside>
 
     <main class="content">
-        <!-- Views for each league -->
         <div id="all-games" class="view active">
             <div class="view-header">
-                <h2>All Today's Matchups</h2>
+                <h2>Today</h2>
                 <div class="live-count-badge" id="live-badge-all" style="display: none;">
                     <span class="live-dot"></span>
                     <span id="live-count-num">0</span> Live
                 </div>
             </div>
-            <div class="games-list" id="all-list"><div style="color:#888; grid-column: span 3; text-align: center; padding: 40px; font-size: 1.25rem;">Loading games...</div></div>
+            <div class="games-list" id="all-list"><div class="empty-state">Loading games...</div></div>
         </div>
 
         <div id="football" class="view">
             <div class="view-header">
-                <h2>NFL Matchups</h2>
+                <h2>NFL</h2>
             </div>
-            <div class="games-list" id="nfl-list"><div style="color:#888; grid-column: span 3; text-align: center; padding: 40px; font-size: 1.25rem;">Loading games...</div></div>
+            <div class="games-list" id="nfl-list"><div class="empty-state">Loading games...</div></div>
         </div>
 
         <div id="basketball" class="view">
             <div class="view-header">
-                <h2>NBA Matchups</h2>
+                <h2>NBA</h2>
             </div>
-            <div class="games-list" id="nba-list"><div style="color:#888; grid-column: span 3; text-align: center; padding: 40px; font-size: 1.25rem;">Loading games...</div></div>
+            <div class="games-list" id="nba-list"><div class="empty-state">Loading games...</div></div>
         </div>
 
         <div id="baseball" class="view">
             <div class="view-header">
-                <h2>MLB Matchups</h2>
+                <h2>MLB</h2>
             </div>
-            <div class="games-list" id="mlb-list"><div style="color:#888; grid-column: span 3; text-align: center; padding: 40px; font-size: 1.25rem;">Loading games...</div></div>
+            <div class="games-list" id="mlb-list"><div class="empty-state">Loading games...</div></div>
         </div>
 
         <div id="hockey" class="view">
             <div class="view-header">
-                <h2>NHL Matchups</h2>
+                <h2>NHL</h2>
             </div>
-            <div class="games-list" id="nhl-list"><div style="color:#888; grid-column: span 3; text-align: center; padding: 40px; font-size: 1.25rem;">Loading games...</div></div>
+            <div class="games-list" id="nhl-list"><div class="empty-state">Loading games...</div></div>
         </div>
 
         <div id="college-football" class="view">
             <div class="view-header">
-                <h2>College Football Matchups</h2>
+                <h2>College Football</h2>
             </div>
-            <div class="games-list" id="college-football-list"><div style="color:#888; grid-column: span 3; text-align: center; padding: 40px; font-size: 1.25rem;">Loading games...</div></div>
+            <div class="games-list" id="college-football-list"><div class="empty-state">Loading games...</div></div>
         </div>
     </main>
 
@@ -721,13 +742,13 @@
         
         <div class="fs-header">
             <button class="back-btn" onclick="closeFullscreen()">
-                <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="1.75" fill="none" stroke-linecap="round" stroke-linejoin="round">
                     <line x1="19" y1="12" x2="5" y2="12"></line>
                     <polyline points="12 19 5 12 12 5"></polyline>
                 </svg>
-                Back to List
+                Back
             </button>
-            <div style="font-size: 1.35rem; font-weight: bold;" id="fs-network">NETWORK</div>
+            <div style="font-size: 0.95rem; font-weight: 500; color: rgba(255,255,255,0.75);" id="fs-network"></div>
         </div>
 
         <div class="fs-main">
@@ -742,7 +763,7 @@
 
                 <div class="fs-score-container">
                     <div class="fs-score" id="fs-away-score">-</div>
-                    <div class="fs-divider">-</div>
+                    <div class="fs-divider">&ndash;</div>
                     <div class="fs-score" id="fs-home-score">-</div>
                 </div>
 
@@ -760,7 +781,7 @@
                 <span class="fs-stat-val" id="fs-venue">Stadium</span>
             </div>
             <div class="fs-stat" id="fs-odds-container">
-                <span class="fs-stat-label">Odds</span>
+                <span class="fs-stat-label">Line</span>
                 <span class="fs-stat-val" id="fs-odds">N/A</span>
             </div>
             <div class="fs-stat">
@@ -768,7 +789,7 @@
                 <span class="fs-stat-val" id="fs-date">Date</span>
             </div>
             <div class="fs-stat">
-                <button class="all-stats-btn" onclick="openStatsModal()">All Stats</button>
+                <button class="all-stats-btn" onclick="openStatsModal()">Stats</button>
             </div>
         </div>
     </div>
@@ -777,11 +798,11 @@
     <div class="modal-overlay" id="stats-modal" onclick="closeStatsModal(event)">
         <div class="modal-content" onclick="event.stopPropagation()">
             <div class="modal-header">
-                <h3>Team Statistics</h3>
+                <h3>Statistics</h3>
                 <button class="close-modal-btn" onclick="closeStatsModal()">&times;</button>
             </div>
             <div class="modal-body" id="modal-stats-body">
-                <div style="text-align:center; color:#888;">Loading stats...</div>
+                <div style="text-align:center; color:#71717a;">Loading...</div>
             </div>
         </div>
     </div>
@@ -836,30 +857,41 @@
                 const comp = game.competitions[0];
                 const away = comp.competitors.find(c => c.homeAway === 'away') || comp.competitors[0];
                 const home = comp.competitors.find(c => c.homeAway === 'home') || comp.competitors[1];
-                const isLive = game.status.type.state === 'in';
-                const statusClass = isLive ? 'live' : game.status.type.state;
+                const state = game.status.type.state;
+                const isLive = state === 'in';
+                const isPre = state === 'pre';
+                const isPost = state === 'post';
+                const statusClass = isLive ? 'live' : state;
                 const broadcastName = comp.broadcasts && comp.broadcasts.length > 0 ? (comp.broadcasts[0].names ? comp.broadcasts[0].names[0] : (comp.broadcasts[0].media ? comp.broadcasts[0].media.shortName : '')) : '';
+
+                const awayNum = Number(away.score);
+                const homeNum = Number(home.score);
+                const awayDim = isPost && !isNaN(awayNum) && !isNaN(homeNum) && awayNum < homeNum ? 'dimmed' : '';
+                const homeDim = isPost && !isNaN(awayNum) && !isNaN(homeNum) && homeNum < awayNum ? 'dimmed' : '';
+
+                const awayScoreText = isPre ? '' : (away.score !== undefined ? away.score : '');
+                const homeScoreText = isPre ? '' : (home.score !== undefined ? home.score : '');
 
                 return `
                     <div class="game-card" onclick="openFullscreen('${game.leagueKey || currentLeague}', '${game.id}')">
                         <div class="card-header">
-                            <span class="status ${statusClass}">${isLive ? '<span class="live-dot"></span>' : ''}${game.status.type.detail}</span>
+                            <span class="status ${statusClass}">${isLive ? '<span class="live-dot"></span>' : ''}${game.status.type.shortDetail || game.status.type.detail}</span>
                             ${broadcastName ? `<span class="broadcast-tag">${broadcastName}</span>` : ''}
                         </div>
                         <div class="card-teams">
-                            <div class="card-team-row">
+                            <div class="card-team-row ${awayDim}">
                                 <div class="card-team-info">
                                     <img src="${away.team.logo || ''}" class="card-logo" onerror="this.style.display='none'">
                                     <span class="card-name">${away.team.shortDisplayName || away.team.name}</span>
                                 </div>
-                                <span class="card-score">${away.score !== undefined ? away.score : '-'}</span>
+                                <span class="card-score">${awayScoreText}</span>
                             </div>
-                            <div class="card-team-row">
+                            <div class="card-team-row ${homeDim}">
                                 <div class="card-team-info">
                                     <img src="${home.team.logo || ''}" class="card-logo" onerror="this.style.display='none'">
                                     <span class="card-name">${home.team.shortDisplayName || home.team.name}</span>
                                 </div>
-                                <span class="card-score">${home.score !== undefined ? home.score : '-'}</span>
+                                <span class="card-score">${homeScoreText}</span>
                             </div>
                         </div>
                     </div>
@@ -874,7 +906,7 @@
                 const container = document.getElementById(containerId);
                 
                 if (!data.events || data.events.length === 0) {
-                    container.innerHTML = `<div style="color:#888; grid-column: span 3; text-align: center; padding: 40px; font-size: 1.25rem;">No games scheduled for today.</div>`;
+                    container.innerHTML = `<div class="empty-state">No games scheduled today.</div>`;
                     return;
                 }
 
@@ -884,7 +916,7 @@
             } catch (err) {
                 console.error(err);
                 const container = document.getElementById(containerId);
-                if (container) container.innerHTML = `<div style="color:#888; grid-column: span 3; text-align: center; padding: 40px; font-size: 1.25rem;">Could not load scores.</div>`;
+                if (container) container.innerHTML = `<div class="empty-state">Could not load scores.</div>`;
             }
         }
 
@@ -920,7 +952,7 @@
                 }
 
                 if (allEvents.length === 0) {
-                    container.innerHTML = `<div style="color:#888; grid-column: span 3; text-align: center; padding: 40px; font-size: 1.25rem;">No games found across any league for today.</div>`;
+                    container.innerHTML = `<div class="empty-state">No games scheduled today.</div>`;
                     return;
                 }
 
@@ -1031,7 +1063,7 @@
             modal.classList.add('active');
 
             if (!currentDetailedStats || !currentDetailedStats.stats || currentDetailedStats.stats.length < 2) {
-                body.innerHTML = '<div style="text-align:center; color:#888; padding: 24px; font-size: 1.1rem;">Detailed statistics are not available for this game yet.</div>';
+                body.innerHTML = '<div style="text-align:center; color:#71717a; padding: 20px; font-size: 0.92rem;">Statistics not available yet.</div>';
                 return;
             }
 
@@ -1039,15 +1071,15 @@
             const team2 = currentDetailedStats.stats[1];
 
             if (!team1.statistics || !team2.statistics) {
-                body.innerHTML = '<div style="text-align:center; color:#888; padding: 24px; font-size: 1.1rem;">Stats currently empty.</div>';
+                body.innerHTML = '<div style="text-align:center; color:#71717a; padding: 20px; font-size: 0.92rem;">No statistics recorded.</div>';
                 return;
             }
 
             let html = `
-                <div style="display:flex; justify-content:space-between; margin-bottom: 16px; border-bottom: 1px solid #444; padding-bottom: 12px;">
-                    <div style="font-weight:bold; font-size:1.4rem; width: 80px; text-align:center;">${currentDetailedStats.awayAbbr}</div>
-                    <div style="flex:1; text-align:center; color:var(--text-muted); font-size:1rem; letter-spacing: 2px;">TEAM STATS</div>
-                    <div style="font-weight:bold; font-size:1.4rem; width: 80px; text-align:center;">${currentDetailedStats.homeAbbr}</div>
+                <div style="display:flex; justify-content:space-between; margin-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 10px;">
+                    <div style="font-weight:600; font-size:1.05rem; width: 80px; text-align:center; color:#fff;">${currentDetailedStats.awayAbbr}</div>
+                    <div style="flex:1;"></div>
+                    <div style="font-weight:600; font-size:1.05rem; width: 80px; text-align:center; color:#fff;">${currentDetailedStats.homeAbbr}</div>
                 </div>
             `;
 

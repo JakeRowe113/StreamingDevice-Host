@@ -994,26 +994,26 @@
         style.textContent = `
             /* Controller Focus Ring */
             body.gp-nav-active .gp-focused {
-                outline: 3px solid #ffd700 !important;
-                outline-offset: 3px !important;
-                box-shadow: 0 0 0 5px rgba(255, 215, 0, 0.25), 0 10px 28px rgba(0, 0, 0, 0.7) !important;
+                outline: 2px solid #ffffff !important;
+                outline-offset: 2px !important;
+                box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.16), 0 8px 24px rgba(0, 0, 0, 0.75) !important;
                 z-index: 50 !important;
             }
             body.gp-nav-active .app-wrapper.gp-focused {
                 outline: none !important;
                 box-shadow: none !important;
-                transform: translateY(-14px) scale(1.06) !important;
+                transform: translateY(-12px) scale(1.05) !important;
             }
             body.gp-nav-active .app-wrapper.gp-focused .card {
-                border: 3px solid #ffd700 !important;
-                background: rgba(255, 255, 255, 0.1) !important;
-                box-shadow: 0 0 28px rgba(255, 215, 0, 0.55) !important;
+                border: 2.5px solid #ffffff !important;
+                background: rgba(255, 255, 255, 0.08) !important;
+                box-shadow: 0 12px 32px rgba(0, 0, 0, 0.85), 0 0 24px rgba(255, 255, 255, 0.25) !important;
             }
             body.gp-nav-active .app-wrapper.gp-focused .card .glow {
                 opacity: 0.65 !important;
             }
             body.gp-nav-active .app-wrapper.gp-focused .card-label {
-                color: #ffd700 !important;
+                color: #ffffff !important;
             }
 
             /* Virtual Air-Mouse Cursor */
@@ -1021,14 +1021,14 @@
                 position: fixed;
                 top: 0;
                 left: 0;
-                width: 26px;
-                height: 26px;
-                margin-left: -13px;
-                margin-top: -13px;
+                width: 24px;
+                height: 24px;
+                margin-left: -12px;
+                margin-top: -12px;
                 border-radius: 50%;
-                border: 2.5px solid #ffd700;
-                background: rgba(0, 0, 0, 0.45);
-                box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.85), 0 0 16px rgba(255, 215, 0, 0.75);
+                border: 2px solid #ffffff;
+                background: rgba(0, 0, 0, 0.55);
+                box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.9), 0 4px 14px rgba(0, 0, 0, 0.65);
                 pointer-events: none;
                 z-index: 2147483646;
                 display: none;
@@ -1038,15 +1038,14 @@
             }
             #gp-virtual-cursor::after {
                 content: '';
-                width: 6px;
-                height: 6px;
+                width: 5px;
+                height: 5px;
                 border-radius: 50%;
                 background: #ffffff;
-                box-shadow: 0 0 4px #ffd700;
             }
             #gp-virtual-cursor.clicking {
-                transform: scale(0.76);
-                background: rgba(255, 215, 0, 0.65);
+                transform: scale(0.78);
+                background: rgba(255, 255, 255, 0.55);
             }
 
             /* Controller Toast Notifications */
@@ -1061,37 +1060,37 @@
                 pointer-events: none;
             }
             .gp-toast {
-                background: rgba(18, 18, 22, 0.94);
-                border: 1px solid rgba(255, 215, 0, 0.45);
-                backdrop-filter: blur(14px);
-                -webkit-backdrop-filter: blur(14px);
+                background: rgba(10, 10, 12, 0.94);
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                backdrop-filter: blur(16px);
+                -webkit-backdrop-filter: blur(16px);
                 color: #fff;
-                padding: 12px 18px;
-                border-radius: 14px;
-                box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
+                padding: 12px 16px;
+                border-radius: 12px;
+                box-shadow: 0 12px 32px rgba(0, 0, 0, 0.8);
                 display: flex;
                 align-items: center;
                 gap: 12px;
                 font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-                animation: gpToastIn 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+                animation: gpToastIn 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
             }
             @keyframes gpToastIn {
-                from { opacity: 0; transform: translateX(30px); }
+                from { opacity: 0; transform: translateX(24px); }
                 to { opacity: 1; transform: translateX(0); }
             }
             .gp-toast-icon {
-                width: 34px;
-                height: 34px;
-                border-radius: 10px;
-                background: rgba(255, 215, 0, 0.15);
-                color: #ffd700;
+                width: 32px;
+                height: 32px;
+                border-radius: 8px;
+                background: rgba(255, 255, 255, 0.08);
+                color: #ffffff;
                 display: flex;
                 align-items: center;
                 justify-content: center;
                 flex-shrink: 0;
             }
-            .gp-toast-title { font-size: 0.95rem; font-weight: 700; color: #fff; }
-            .gp-toast-sub { font-size: 0.8rem; color: #aaa; margin-top: 2px; }
+            .gp-toast-title { font-size: 0.9rem; font-weight: 600; color: #fff; letter-spacing: -0.01em; }
+            .gp-toast-sub { font-size: 0.78rem; color: #8e8e93; margin-top: 2px; }
 
             /* Bottom-Right Controller Button Legend HUD */
             #gp-hud-bar {
@@ -1099,20 +1098,20 @@
                 bottom: 18px;
                 right: 24px;
                 z-index: 2147483640;
-                background: rgba(14, 14, 18, 0.86);
-                border: 1px solid rgba(255, 255, 255, 0.14);
-                backdrop-filter: blur(12px);
-                -webkit-backdrop-filter: blur(12px);
-                padding: 8px 16px;
+                background: rgba(8, 8, 10, 0.88);
+                border: 1px solid rgba(255, 255, 255, 0.1);
+                backdrop-filter: blur(16px);
+                -webkit-backdrop-filter: blur(16px);
+                padding: 7px 14px;
                 border-radius: 999px;
                 display: none;
                 align-items: center;
-                gap: 16px;
+                gap: 14px;
                 pointer-events: none;
-                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
                 font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-                font-size: 0.82rem;
-                color: #ccc;
+                font-size: 0.78rem;
+                color: #a1a1aa;
             }
             .gp-hud-item {
                 display: inline-flex;
@@ -1124,15 +1123,15 @@
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                min-width: 22px;
-                height: 22px;
+                min-width: 20px;
+                height: 20px;
                 padding: 0 6px;
-                border-radius: 11px;
-                background: rgba(255, 215, 0, 0.18);
-                border: 1px solid rgba(255, 215, 0, 0.5);
-                color: #ffd700;
-                font-weight: 800;
-                font-size: 0.75rem;
+                border-radius: 6px;
+                background: rgba(255, 255, 255, 0.1);
+                border: 1px solid rgba(255, 255, 255, 0.2);
+                color: #ffffff;
+                font-weight: 600;
+                font-size: 0.72rem;
                 line-height: 1;
             }
 
@@ -1141,9 +1140,9 @@
             #gp-select-overlay, #gp-osk-overlay, #gp-dialog-overlay {
                 position: fixed;
                 inset: 0;
-                background: rgba(0, 0, 0, 0.82);
-                backdrop-filter: blur(14px);
-                -webkit-backdrop-filter: blur(14px);
+                background: rgba(0, 0, 0, 0.84);
+                backdrop-filter: blur(16px);
+                -webkit-backdrop-filter: blur(16px);
                 z-index: 2147483645;
                 display: none;
                 align-items: center;
@@ -1151,112 +1150,119 @@
                 font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             }
             .gp-picker-box, .gp-dialog-box {
-                background: #16161a;
-                border: 1px solid rgba(255, 215, 0, 0.38);
-                border-radius: 20px;
+                background: #0a0a0c;
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                border-radius: 16px;
                 width: 90%;
-                max-width: 480px;
+                max-width: 460px;
                 max-height: 74vh;
                 display: flex;
                 flex-direction: column;
                 overflow: hidden;
-                box-shadow: 0 24px 64px rgba(0, 0, 0, 0.92);
+                box-shadow: 0 24px 64px rgba(0, 0, 0, 0.95);
             }
             .gp-dialog-box {
-                max-width: 460px;
-                padding: 26px 28px;
-                gap: 16px;
+                max-width: 440px;
+                padding: 24px 26px;
+                gap: 14px;
             }
             .gp-dialog-title {
                 margin: 0;
-                font-size: 1.25rem;
-                font-weight: 700;
-                color: #ffd700;
+                font-size: 1.15rem;
+                font-weight: 600;
+                color: #ffffff;
+                letter-spacing: -0.02em;
             }
             .gp-dialog-msg {
                 margin: 0;
-                font-size: 0.98rem;
+                font-size: 0.92rem;
                 line-height: 1.5;
-                color: #d6d6dc;
+                color: #a1a1aa;
                 white-space: pre-line;
             }
             .gp-dialog-actions {
                 display: flex;
                 justify-content: flex-end;
                 gap: 10px;
-                margin-top: 6px;
+                margin-top: 8px;
             }
             .gp-dialog-btn {
-                background: #23232a;
-                border: 1px solid #353540;
-                color: #fff;
-                padding: 10px 20px;
+                background: rgba(255, 255, 255, 0.06);
+                border: 1px solid rgba(255, 255, 255, 0.1);
+                color: #e4e4e7;
+                padding: 9px 18px;
                 border-radius: 10px;
-                font-size: 0.95rem;
-                font-weight: 600;
+                font-size: 0.9rem;
+                font-weight: 500;
                 cursor: pointer;
                 transition: background 0.15s ease, border-color 0.15s ease;
             }
             .gp-dialog-btn:hover {
-                background: #2f2f38;
-                border-color: #555;
+                background: rgba(255, 255, 255, 0.12);
+                border-color: rgba(255, 255, 255, 0.2);
+                color: #ffffff;
             }
             .gp-dialog-btn.primary {
-                background: #ffd700;
-                border-color: #ffd700;
-                color: #000;
+                background: #ffffff;
+                border-color: #ffffff;
+                color: #000000;
+                font-weight: 600;
             }
             .gp-dialog-btn.primary:hover {
-                background: #ffe24a;
+                background: #e4e4e7;
+                border-color: #e4e4e7;
+                color: #000000;
             }
             .gp-dialog-btn.danger {
-                background: #ff4757;
-                border-color: #ff4757;
-                color: #fff;
+                background: #ef4444;
+                border-color: #ef4444;
+                color: #ffffff;
+                font-weight: 600;
             }
             .gp-dialog-btn.danger:hover {
-                background: #ff606e;
+                background: #dc2626;
             }
             .gp-picker-header {
-                padding: 18px 24px;
-                border-bottom: 1px solid #2a2a2e;
-                font-size: 1.15rem;
-                font-weight: 700;
-                color: #ffd700;
+                padding: 16px 20px;
+                border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+                font-size: 1rem;
+                font-weight: 600;
+                color: #ffffff;
                 display: flex;
                 justify-content: space-between;
                 align-items: center;
+                letter-spacing: -0.01em;
             }
             .gp-picker-list {
-                padding: 12px;
+                padding: 10px;
                 overflow-y: auto;
                 display: flex;
                 flex-direction: column;
-                gap: 6px;
+                gap: 4px;
             }
             .gp-picker-opt {
-                background: #202026;
-                border: 1px solid #2e2e36;
-                color: #fff;
-                padding: 13px 18px;
-                border-radius: 12px;
-                font-size: 0.98rem;
+                background: transparent;
+                border: 1px solid transparent;
+                color: #d4d4d8;
+                padding: 11px 14px;
+                border-radius: 10px;
+                font-size: 0.92rem;
                 text-align: left;
                 cursor: pointer;
                 display: flex;
                 justify-content: space-between;
                 align-items: center;
-                transition: background 0.14s ease, border-color 0.14s ease;
+                transition: background 0.14s ease, color 0.14s ease;
             }
             .gp-picker-opt:hover {
-                background: #2a2a33;
-                border-color: rgba(255, 215, 0, 0.45);
+                background: rgba(255, 255, 255, 0.07);
+                color: #ffffff;
             }
             .gp-picker-opt.selected {
-                background: rgba(255, 215, 0, 0.1);
-                border-color: rgba(255, 215, 0, 0.65);
-                color: #ffd700;
-                font-weight: 700;
+                background: rgba(255, 255, 255, 0.11);
+                border-color: rgba(255, 255, 255, 0.16);
+                color: #ffffff;
+                font-weight: 600;
             }
 
             /* On-Screen Keyboard (OSK) */
@@ -1265,16 +1271,16 @@
                 padding-bottom: 32px;
             }
             .gp-osk-box {
-                background: #16161c;
-                border: 1px solid rgba(255, 215, 0, 0.4);
-                border-radius: 22px;
-                padding: 20px 24px;
+                background: #0a0a0c;
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                border-radius: 18px;
+                padding: 18px 20px;
                 width: 92%;
                 max-width: 820px;
                 box-shadow: 0 24px 64px rgba(0, 0, 0, 0.95);
                 display: flex;
                 flex-direction: column;
-                gap: 14px;
+                gap: 10px;
             }
             .gp-osk-preview {
                 display: flex;
@@ -1283,37 +1289,38 @@
             }
             .gp-osk-input-mirror {
                 flex: 1;
-                background: #0b0b0e;
-                border: 1px solid #333;
+                background: #000000;
+                border: 1px solid rgba(255, 255, 255, 0.12);
                 color: #fff;
-                padding: 12px 16px;
+                padding: 11px 14px;
                 border-radius: 10px;
-                font-size: 1.1rem;
+                font-size: 1.05rem;
                 min-height: 24px;
             }
             .gp-osk-row {
                 display: flex;
-                gap: 8px;
+                gap: 6px;
                 justify-content: center;
             }
             .gp-osk-key {
                 flex: 1;
-                min-width: 44px;
-                height: 46px;
-                background: #24242c;
-                border: 1px solid #353542;
-                color: #fff;
-                border-radius: 10px;
-                font-size: 1rem;
-                font-weight: 600;
+                min-width: 42px;
+                height: 44px;
+                background: #141418;
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                color: #f4f4f5;
+                border-radius: 9px;
+                font-size: 0.95rem;
+                font-weight: 500;
                 cursor: pointer;
                 display: flex;
                 align-items: center;
                 justify-content: center;
             }
+            .gp-osk-key:hover { background: #1f1f25; }
             .gp-osk-key.wide { flex: 2.2; }
             .gp-osk-key.space { flex: 4.5; }
-            .gp-osk-key.done { background: #ffd700; color: #000; font-weight: 800; border-color: #ffd700; }
+            .gp-osk-key.done { background: #ffffff; color: #000000; font-weight: 600; border-color: #ffffff; }
         `;
         document.head.appendChild(style);
 
@@ -1358,7 +1365,7 @@
         el.className = 'gp-toast';
         el.innerHTML = `
             <div class="gp-toast-icon">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                     <rect x="2" y="6" width="20" height="12" rx="5"></rect>
                     <path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"></path>
                 </svg>

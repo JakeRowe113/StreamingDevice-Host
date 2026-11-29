@@ -22,13 +22,14 @@
     <style>
         :root {
             --bg-color: #000000;
-            --panel-bg: #141414;
-            --panel-active: #2a2a2a;
+            --panel-bg: #0a0a0c;
+            --panel-active: #18181b;
+            --border-subtle: rgba(255, 255, 255, 0.08);
             --text-color: #ffffff;
-            --text-muted: #888888;
-            --accent-color: #ffd700;
-            --danger-color: #ff4757;
-            --success-color: #2ed573;
+            --text-muted: #8e8e93;
+            --accent-color: #ffffff;
+            --danger-color: #ef4444;
+            --success-color: #22c55e;
         }
 
         body {
@@ -41,19 +42,20 @@
             overflow: hidden;
             user-select: none;
             -webkit-user-select: none;
+            -webkit-font-smoothing: antialiased;
         }
 
         /* Custom Scrollbar */
-        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar { width: 6px; }
         ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
-        ::-webkit-scrollbar-thumb:hover { background: #555; }
+        ::-webkit-scrollbar-thumb { background: #27272a; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #3f3f46; }
 
-        /* Sidebar (Lists Panel) */
+        /* Minimal Sidebar */
         .sidebar {
-            width: 300px;
-            background-color: var(--panel-bg);
-            border-right: 1px solid #333;
+            width: 264px;
+            background-color: #000000;
+            border-right: 1px solid var(--border-subtle);
             display: flex;
             flex-direction: column;
             box-sizing: border-box;
@@ -62,110 +64,112 @@
         }
 
         .home-container {
-            padding: 24px;
+            padding: 24px 20px 20px 20px;
             display: flex;
             align-items: center;
-            gap: 16px;
-            border-bottom: 1px solid #222;
+            gap: 12px;
         }
 
         .nav-btn {
-            background-color: var(--bg-color);
-            border-radius: 50%;
-            width: 48px;
-            height: 48px;
+            background-color: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            width: 38px;
+            height: 38px;
             display: flex;
             align-items: center;
             justify-content: center;
             text-decoration: none;
-            box-shadow: 0 4px 6px rgba(255, 255, 255, 0.05);
-            transition: transform 0.1s ease, background-color 0.1s ease;
+            transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
             cursor: pointer;
-            border: none;
             flex-shrink: 0;
-            color: var(--text-muted);
+            color: #e4e4e7;
         }
 
-        .nav-btn:active { background-color: var(--panel-active); transform: scale(0.95); }
-        .nav-btn svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-        .nav-btn:hover { color: var(--accent-color); }
+        .nav-btn:hover { background-color: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.22); color: #ffffff; }
+        .nav-btn:active { background-color: var(--panel-active); transform: scale(0.96); }
+        .nav-btn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 
         /* Sidebar Lists Container */
         .sidebar-lists {
             flex-grow: 1;
             overflow-y: auto;
-            padding: 12px 0;
+            padding: 4px 12px;
             display: flex;
             flex-direction: column;
+            gap: 4px;
         }
 
         .list-btn {
             background: none;
             border: none;
             color: var(--text-muted);
-            font-size: 1.1rem;
-            padding: 16px 24px;
+            font-size: 0.94rem;
+            padding: 10px 12px;
+            border-radius: 9px;
             text-align: left;
             cursor: pointer;
-            transition: all 0.2s ease;
+            transition: background-color 0.15s ease, color 0.15s ease;
             display: flex;
             justify-content: space-between;
             align-items: center;
             font-weight: 500;
+            letter-spacing: -0.01em;
         }
 
-        .list-btn:hover { background-color: rgba(255, 255, 255, 0.02); }
+        .list-btn:hover { background-color: rgba(255, 255, 255, 0.05); color: #e4e4e7; }
         .list-btn:active { background-color: var(--panel-active); }
         
         .list-btn.active {
-            color: var(--accent-color);
-            background-color: rgba(255, 215, 0, 0.08);
-            border-right: 3px solid var(--accent-color);
+            color: #ffffff;
+            background-color: rgba(255, 255, 255, 0.1);
+            font-weight: 600;
         }
 
         .list-btn svg {
-            width: 18px; height: 18px;
-            stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
-            opacity: 0.5;
+            width: 15px; height: 15px;
+            stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
+            opacity: 0.4;
         }
-        .list-btn.active svg { opacity: 1; }
+        .list-btn.active svg { opacity: 0.9; }
 
         /* Sidebar Bottom (Create & Settings) */
         .sidebar-bottom {
-            padding: 24px;
-            border-top: 1px solid #222;
+            padding: 16px 16px 20px 16px;
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
             display: flex;
             flex-direction: column;
-            gap: 16px;
+            gap: 12px;
         }
 
         .sidebar-input-group {
             display: flex;
-            background-color: var(--bg-color);
-            border: 1px solid #333;
-            border-radius: 20px;
+            background-color: var(--panel-bg);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
             padding: 4px;
         }
 
         .sidebar-input-group input {
             flex: 1; background: transparent; border: none; color: var(--text-color);
-            padding: 8px 12px; font-size: 0.95rem; outline: none; min-width: 0;
+            padding: 6px 10px; font-size: 0.88rem; outline: none; min-width: 0;
         }
         
         .sidebar-input-group button {
-            background-color: var(--accent-color); color: #000; border: none;
-            border-radius: 16px; padding: 8px 16px; font-weight: bold; cursor: pointer;
-            transition: transform 0.1s ease;
+            background-color: #ffffff; color: #000000; border: none;
+            border-radius: 7px; padding: 6px 12px; font-size: 0.82rem; font-weight: 600; cursor: pointer;
+            transition: background-color 0.15s ease, transform 0.1s ease;
         }
-        .sidebar-input-group button:active { transform: scale(0.95); }
+        .sidebar-input-group button:hover { background-color: #e4e4e7; }
+        .sidebar-input-group button:active { transform: scale(0.96); }
 
         .settings-btn {
-            background: none; border: none; color: var(--text-muted); font-size: 1rem;
-            cursor: pointer; display: flex; align-items: center; gap: 12px;
-            padding: 8px 0; transition: color 0.2s ease;
+            background: none; border: none; color: #71717a; font-size: 0.86rem; font-weight: 500;
+            cursor: pointer; display: flex; align-items: center; gap: 9px;
+            padding: 6px 4px; transition: color 0.15s ease;
         }
-        .settings-btn:hover { color: var(--text-color); }
-        .settings-btn svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;}
+        .settings-btn:hover { color: #e4e4e7; }
+        .settings-btn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round;}
 
         /* Main Content */
         .content {
@@ -177,36 +181,36 @@
         .view {
             position: absolute;
             top: 0; left: 0; width: 100%; height: 100%;
-            padding: 48px; box-sizing: border-box;
+            padding: 40px 48px; box-sizing: border-box;
             display: none; flex-direction: column;
-            overflow-y: auto; animation: fadeIn 0.2s ease-in-out;
+            overflow-y: auto; animation: fadeIn 0.18s ease-out;
         }
 
         .view.active { display: flex; }
 
         @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(10px); }
+            from { opacity: 0; transform: translateY(6px); }
             to { opacity: 1; transform: translateY(0); }
         }
 
         .view-header {
-            display: flex; align-items: center; justify-content: space-between; margin-bottom: 32px;
+            display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; max-width: 760px;
         }
         
         .view-header-left {
-            display: flex; align-items: center; gap: 16px;
+            display: flex; align-items: center; gap: 14px;
         }
 
-        h2 { font-weight: 300; margin: 0; letter-spacing: 1px; font-size: 2rem; color: var(--accent-color); }
+        h2 { font-weight: 600; margin: 0; letter-spacing: -0.025em; font-size: 1.65rem; color: #ffffff; }
 
         /* Delete List Button */
         .delete-list-btn {
-            background: none; border: none; color: var(--text-muted); cursor: pointer;
-            padding: 12px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-            transition: all 0.2s ease; margin-right: -12px; /* optical alignment */
+            background: none; border: 1px solid transparent; color: #71717a; cursor: pointer;
+            padding: 8px; border-radius: 9px; display: flex; align-items: center; justify-content: center;
+            transition: all 0.15s ease;
         }
-        .delete-list-btn svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-        .delete-list-btn:hover { color: var(--danger-color); background-color: rgba(255, 71, 87, 0.1); }
+        .delete-list-btn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+        .delete-list-btn:hover { color: #f87171; background-color: rgba(239, 68, 68, 0.1); border-color: rgba(239, 68, 68, 0.22); }
         .delete-list-btn:active { transform: scale(0.95); }
 
         /* Mobile Back Button */
@@ -214,109 +218,92 @@
 
         /* Input Groups (Main View) */
         .input-group {
-            display: flex; background-color: var(--panel-bg); border: 1px solid #333;
-            border-radius: 28px; padding: 6px; margin-bottom: 32px;
-            transition: border-color 0.2s ease; max-width: 800px;
+            display: flex; background-color: var(--panel-bg); border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px; padding: 5px; margin-bottom: 20px;
+            transition: border-color 0.15s ease; max-width: 760px;
         }
-        .input-group:focus-within { border-color: var(--accent-color); }
+        .input-group:focus-within { border-color: rgba(255, 255, 255, 0.32); }
         
         .input-group input {
             flex: 1; background: transparent; border: none; color: var(--text-color);
-            padding: 0 20px; font-size: 1.1rem; outline: none; min-width: 0;
+            padding: 0 14px; font-size: 0.96rem; outline: none; min-width: 0;
         }
         
         .input-group button, .btn {
-            background-color: var(--accent-color); color: #000; border: none;
-            padding: 14px 28px; font-size: 1.05rem; font-weight: 600; border-radius: 24px;
-            cursor: pointer; transition: transform 0.1s ease, filter 0.1s ease;
-            display: flex; align-items: center; justify-content: center; gap: 8px;
+            background-color: #ffffff; color: #000000; border: none;
+            padding: 10px 18px; font-size: 0.9rem; font-weight: 600; border-radius: 9px;
+            cursor: pointer; transition: transform 0.1s ease, background-color 0.15s ease;
+            display: flex; align-items: center; justify-content: center; gap: 6px;
         }
-        .input-group button:active, .btn:active { transform: scale(0.96); filter: brightness(0.9); }
+        .input-group button:hover, .btn:hover { background-color: #e4e4e7; }
+        .input-group button:active, .btn:active { transform: scale(0.97); }
 
         /* Task Items */
-        .task-list { display: flex; flex-direction: column; gap: 12px; max-width: 800px; }
+        .task-list { display: flex; flex-direction: column; gap: 8px; max-width: 760px; }
 
         .task-item {
-            background-color: var(--panel-bg); padding: 16px 24px; border-radius: 20px;
-            border: 1px solid #333; display: flex; justify-content: space-between; align-items: center;
-            transition: transform 0.1s ease, background-color 0.1s ease;
+            background-color: var(--panel-bg); padding: 13px 16px; border-radius: 12px;
+            border: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: center;
+            transition: border-color 0.15s ease, background-color 0.15s ease;
         }
-        .task-item:active { background-color: var(--panel-active); transform: scale(0.98); }
+        .task-item:hover { border-color: rgba(255, 255, 255, 0.16); }
+        .task-item:active { background-color: var(--panel-active); }
         
-        .task-content { display: flex; align-items: center; gap: 20px; cursor: pointer; flex: 1; }
+        .task-content { display: flex; align-items: center; gap: 14px; cursor: pointer; flex: 1; }
         
         .task-checkbox {
-            width: 28px; height: 28px; border: 2px solid #555; border-radius: 50%;
+            width: 20px; height: 20px; border: 1.5px solid #52525b; border-radius: 6px;
             display: flex; align-items: center; justify-content: center;
-            transition: all 0.2s ease; flex-shrink: 0;
+            transition: all 0.15s ease; flex-shrink: 0;
         }
         .task-checkbox svg {
-            width: 16px; height: 16px; stroke: #000; fill: none; stroke-width: 3;
-            stroke-linecap: round; stroke-linejoin: round; opacity: 0; transition: opacity 0.2s ease;
+            width: 13px; height: 13px; stroke: #000; fill: none; stroke-width: 2.5;
+            stroke-linecap: round; stroke-linejoin: round; opacity: 0; transition: opacity 0.15s ease;
         }
         
-        .task-item.completed .task-checkbox { background-color: var(--accent-color); border-color: var(--accent-color); }
+        .task-item.completed .task-checkbox { background-color: #ffffff; border-color: #ffffff; }
         .task-item.completed .task-checkbox svg { opacity: 1; }
-        .task-item.completed span { text-decoration: line-through; color: #666; }
-        .task-item span { font-size: 1.1rem; }
+        .task-item.completed span { text-decoration: line-through; color: #52525b; }
+        .task-item span { font-size: 0.96rem; color: #f4f4f5; }
         
         .delete-btn { 
-            background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 8px;
-            display: flex; align-items: center; justify-content: center; border-radius: 50%;
-            transition: color 0.2s ease, background-color 0.2s ease;
+            background: none; border: none; color: #52525b; cursor: pointer; padding: 6px;
+            display: flex; align-items: center; justify-content: center; border-radius: 7px;
+            transition: color 0.15s ease, background-color 0.15s ease;
         }
-        .delete-btn svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
-        .delete-btn:hover { color: var(--danger-color); }
-        .delete-btn:active { background-color: rgba(255, 71, 87, 0.1); }
+        .delete-btn svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; }
+        .delete-btn:hover { color: #f87171; background-color: rgba(239, 68, 68, 0.1); }
 
         /* Settings Form */
-        .settings-container { max-width: 600px; }
-        .form-group { margin-bottom: 24px; }
-        .form-group label { display: block; margin-bottom: 8px; color: var(--text-muted); font-size: 0.95rem; padding-left: 12px;}
+        .settings-container { max-width: 520px; }
+        .form-group { margin-bottom: 18px; }
+        .form-group label { display: block; margin-bottom: 6px; color: #8e8e93; font-size: 0.84rem; }
         .standalone-input {
-            width: 100%; padding: 18px 24px; background-color: var(--panel-bg); border: 1px solid #333;
-            color: var(--text-color); border-radius: 24px; font-size: 1.1rem; outline: none; box-sizing: border-box;
-            transition: border-color 0.2s ease;
+            width: 100%; padding: 11px 14px; background-color: var(--panel-bg); border: 1px solid rgba(255, 255, 255, 0.12);
+            color: var(--text-color); border-radius: 10px; font-size: 0.94rem; outline: none; box-sizing: border-box;
+            transition: border-color 0.15s ease;
         }
-        .standalone-input:focus { border-color: var(--accent-color); }
+        .standalone-input:focus { border-color: rgba(255, 255, 255, 0.35); }
 
         /* Empty States */
         .empty-state {
-            padding: 48px; text-align: center; border: 1px dashed #333;
-            border-radius: 24px; color: var(--text-muted); font-size: 1.25rem; max-width: 800px;
+            padding: 40px; text-align: center; border: 1px dashed var(--border-subtle);
+            border-radius: 14px; color: #71717a; font-size: 0.94rem; max-width: 760px;
         }
-        .sidebar-empty { padding: 24px; text-align: center; color: #555; font-size: 0.95rem; }
-        #error-msg { color: var(--danger-color); margin-top: 1rem; font-weight: 500; padding-left: 12px;}
+        .sidebar-empty { padding: 20px; text-align: center; color: #52525b; font-size: 0.86rem; }
+        #error-msg { color: #f87171; margin-top: 0.75rem; font-size: 0.86rem; font-weight: 500; }
 
         /* ========================================================
            MOBILE RESPONSIVE STYLES (Drill-down Navigation)
            ======================================================== */
         @media (max-width: 768px) {
             .sidebar { width: 100%; border-right: none; }
-            
-            /* By default on mobile, content is hidden (showing sidebar) */
             .content { display: none; }
-            
-            /* When a detail view is active, hide sidebar and show content */
             body.mobile-detail-active .sidebar { display: none; }
             body.mobile-detail-active .content { display: flex; width: 100%; }
-            
-            /* Show back button in header on mobile */
             .mobile-back-btn { display: flex; }
-            
-            .view { padding: 32px 20px; }
-            h2 { font-size: 1.5rem; }
-            
-            .input-group { border-radius: 20px; padding: 4px; margin-bottom: 24px; }
-            .input-group input { padding: 0 12px; font-size: 1rem; }
-            .input-group button, .btn { padding: 10px 20px; border-radius: 16px; font-size: 0.95rem; }
-            
-            .task-item { padding: 12px 16px; border-radius: 16px; }
-            .task-content { gap: 12px; }
-            .task-checkbox { width: 24px; height: 24px; }
-            .task-item span { font-size: 1rem; }
-            
-            .empty-state { padding: 32px; font-size: 1.1rem; }
+            .view { padding: 28px 20px; }
+            h2 { font-size: 1.4rem; }
         }
     </style>
 </head>
@@ -331,7 +318,7 @@
                     <polyline points="9 22 9 12 15 12 15 22"></polyline>
                 </svg>
             </a>
-            <img src="https://resources.jakerowe.me/logos/rowe/logo-white.png" alt="Rowe Logo" style="height: 30px; width: auto; object-fit: contain;">
+            <img src="https://resources.jakerowe.me/logos/rowe/logo-white.png" alt="Rowe Logo" style="height: 24px; width: auto; object-fit: contain; opacity: 0.9;">
         </div>
         
         <div class="sidebar-lists" id="sidebarLists">
@@ -340,7 +327,7 @@
 
         <div class="sidebar-bottom">
             <div class="sidebar-input-group">
-                <input type="text" id="newListName" placeholder="New list name...">
+                <input type="text" id="newListName" placeholder="New list...">
                 <button onclick="createList()">Add</button>
             </div>
             <button class="settings-btn" onclick="showSettings()">
@@ -356,7 +343,7 @@
         <!-- WELCOME VIEW (Desktop Only Default) -->
         <div id="welcomeView" class="view active">
             <div class="empty-state" style="margin-top: auto; margin-bottom: auto;">
-                Select a list from the sidebar to view its items.
+                Select a list to view items.
             </div>
         </div>
 
@@ -373,14 +360,14 @@
             
             <div class="settings-container">
                 <div class="form-group">
-                    <label>API Base URL</label>
+                    <label>Base URL</label>
                     <input type="url" id="apiUrl" class="standalone-input" placeholder="https://api.rowenetwork.com">
                 </div>
                 <div class="form-group">
                     <label>API Key</label>
-                    <input type="password" id="apiKey" class="standalone-input" placeholder="Enter your x-api-key">
+                    <input type="password" id="apiKey" class="standalone-input" placeholder="x-api-key">
                 </div>
-                <button class="btn" style="width: 100%; margin-top: 8px; padding: 18px;" onclick="saveSettings()">Save & Connect</button>
+                <button class="btn" style="margin-top: 4px;" onclick="saveSettings()">Save</button>
                 <div id="error-msg"></div>
             </div>
         </div>
@@ -392,7 +379,7 @@
                     <button class="nav-btn mobile-back-btn" onclick="goBackToSidebar()" aria-label="Back">
                         <svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
                     </button>
-                    <h2 id="currentListTitle">List Name</h2>
+                    <h2 id="currentListTitle">List</h2>
                 </div>
                 
                 <button class="delete-list-btn" onclick="deleteCurrentList()" aria-label="Delete List" title="Delete List">
@@ -404,9 +391,9 @@
             </div>
             
             <div class="input-group">
-                <input type="text" id="newItemName" placeholder="Add a new item...">
+                <input type="text" id="newItemName" placeholder="Add item..." onkeydown="if(event.key==='Enter') addItem()">
                 <button onclick="addItem()">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                     Add
                 </button>
             </div>

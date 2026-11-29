@@ -23,13 +23,16 @@
     <style>
         :root {
             --bg-color: #000000;
-            --panel-bg: #141414;
-            --panel-active: #2a2a2a;
+            --panel-bg: #0a0a0c;
+            --panel-active: #18181b;
+            --border-subtle: rgba(255, 255, 255, 0.08);
+            --border-row: rgba(255, 255, 255, 0.05);
             --text-color: #ffffff;
-            --text-muted: #888888;
-            --accent-color: #ffd700;
-            --danger-color: #ff4757;
-            --success-color: #2ed573;
+            --text-muted: #8e8e93;
+            --accent-color: #ffffff;
+            --danger-color: #ef4444;
+            --success-color: #22c55e;
+            --info-color: #38bdf8;
         }
 
         body {
@@ -42,13 +45,14 @@
             overflow: hidden;
             user-select: none;
             -webkit-user-select: none;
+            -webkit-font-smoothing: antialiased;
         }
 
-        /* Sidebar Panel */
+        /* Minimal Sidebar */
         .sidebar {
-            width: 250px;
-            background-color: var(--panel-bg);
-            border-right: 1px solid #333;
+            width: 232px;
+            background-color: #000000;
+            border-right: 1px solid var(--border-subtle);
             display: flex;
             flex-direction: column;
             padding: 24px 0;
@@ -58,38 +62,43 @@
         }
 
         .home-container {
-            padding: 0 24px 32px 24px;
+            padding: 0 20px 24px 20px;
             display: flex;
             align-items: center;
-            gap: 16px;
+            gap: 12px;
         }
 
         .nav-btn {
-            background-color: var(--bg-color);
-            border-radius: 50%;
-            width: 56px;
-            height: 56px;
+            background-color: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            width: 38px;
+            height: 38px;
             display: flex;
             align-items: center;
             justify-content: center;
             text-decoration: none;
-            box-shadow: 0 4px 6px rgba(255, 255, 255, 0.05);
-            transition: transform 0.1s ease, background-color 0.1s ease;
+            transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
             cursor: pointer;
-            border: none;
+            flex-shrink: 0;
+        }
+
+        .nav-btn:hover {
+            background-color: rgba(255, 255, 255, 0.1);
+            border-color: rgba(255, 255, 255, 0.2);
         }
 
         .nav-btn:active {
             background-color: var(--panel-active);
-            transform: scale(0.95);
+            transform: scale(0.96);
         }
 
         .nav-btn svg {
-            width: 28px;
-            height: 28px;
-            stroke: var(--accent-color);
+            width: 18px;
+            height: 18px;
+            stroke: #e4e4e7;
             fill: none;
-            stroke-width: 2;
+            stroke-width: 1.65;
             stroke-linecap: round;
             stroke-linejoin: round;
         }
@@ -97,8 +106,8 @@
         .tabs {
             display: flex;
             flex-direction: column;
-            gap: 8px;
-            padding: 0 16px;
+            gap: 4px;
+            padding: 0 12px;
             overflow-y: auto;
             flex: 1;
         }
@@ -107,42 +116,51 @@
             background: none;
             border: none;
             color: var(--text-muted);
-            font-size: 1.1rem;
-            padding: 16px;
+            font-size: 0.92rem;
+            padding: 10px 12px;
             text-align: left;
-            border-radius: 12px;
+            border-radius: 9px;
             cursor: pointer;
-            transition: all 0.2s ease;
+            transition: background-color 0.15s ease, color 0.15s ease;
             font-weight: 500;
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 11px;
+            letter-spacing: -0.01em;
         }
 
         .tab-btn:hover {
             background-color: rgba(255, 255, 255, 0.05);
-            color: var(--text-color);
+            color: #e4e4e7;
         }
 
         .tab-btn.active {
-            background-color: rgba(255, 215, 0, 0.1);
-            color: var(--accent-color);
+            background-color: rgba(255, 255, 255, 0.1);
+            color: #ffffff;
+            font-weight: 600;
         }
 
         .tab-icon {
-            width: 24px;
-            height: 24px;
+            width: 18px;
+            height: 18px;
             stroke: currentColor;
             fill: none;
-            stroke-width: 2;
+            stroke-width: 1.6;
             stroke-linecap: round;
             stroke-linejoin: round;
+            flex-shrink: 0;
+            opacity: 0.85;
+        }
+
+        .tab-btn.active .tab-icon {
+            opacity: 1;
         }
 
         /* Main Content Area */
         .content {
             flex-grow: 1;
             position: relative;
+            background-color: #000000;
         }
 
         .view {
@@ -151,7 +169,7 @@
             left: 0;
             width: 100%;
             height: 100%;
-            padding: 48px;
+            padding: 40px 48px;
             box-sizing: border-box;
             display: none;
             flex-direction: column;
@@ -163,200 +181,245 @@
         }
 
         h2 {
-            font-weight: 300;
+            font-size: 1.65rem;
+            font-weight: 600;
             margin-top: 0;
-            margin-bottom: 32px;
-            letter-spacing: 2px;
+            margin-bottom: 24px;
+            letter-spacing: -0.025em;
+            color: #ffffff;
         }
 
-        /* Settings UI Elements / Cards */
+        /* Minimal Settings Cards */
         .settings-card {
             background-color: var(--panel-bg);
-            border: 1px solid #333;
-            border-radius: 16px;
-            padding: 24px;
-            margin-bottom: 24px;
+            border: 1px solid var(--border-subtle);
+            border-radius: 14px;
+            padding: 18px 22px;
+            margin-bottom: 16px;
             display: flex;
             flex-direction: column;
-            gap: 16px;
-            max-width: 900px;
+            gap: 12px;
+            max-width: 840px;
         }
 
         .setting-row {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 12px 0;
-            border-bottom: 1px solid #222;
+            padding: 10px 0;
+            border-bottom: 1px solid var(--border-row);
+            gap: 16px;
+        }
+
+        .setting-row:first-child {
+            padding-top: 2px;
         }
 
         .setting-row:last-child {
             border-bottom: none;
-            padding-bottom: 0;
+            padding-bottom: 2px;
         }
 
         .setting-label {
-            font-size: 1.2rem;
+            font-size: 0.96rem;
             font-weight: 500;
+            color: #f4f4f5;
+            letter-spacing: -0.01em;
         }
 
         .setting-sub {
             display: block;
-            font-size: 0.9rem;
-            color: var(--text-muted);
-            margin-top: 4px;
+            font-size: 0.81rem;
+            color: #71717a;
+            margin-top: 3px;
+            line-height: 1.4;
         }
 
         .setting-value {
-            font-size: 1.2rem;
-            color: var(--text-muted);
+            font-size: 0.94rem;
+            color: #a1a1aa;
             font-variant-numeric: tabular-nums;
         }
 
         .status-badge {
-            background-color: rgba(46, 213, 115, 0.15);
-            color: var(--success-color);
-            padding: 6px 12px;
-            border-radius: 12px;
-            font-size: 0.9rem;
-            font-weight: bold;
-            text-transform: uppercase;
+            background-color: rgba(34, 197, 94, 0.12);
+            color: #4ade80;
+            border: 1px solid rgba(34, 197, 94, 0.22);
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 0.76rem;
+            font-weight: 500;
+            letter-spacing: 0;
+            white-space: nowrap;
+        }
+
+        .status-badge.success {
+            background-color: rgba(34, 197, 94, 0.12);
+            color: #4ade80;
+            border-color: rgba(34, 197, 94, 0.22);
         }
 
         /* Form Controls */
-        select.custom-select {
-            background-color: var(--bg-color);
-            color: var(--text-color);
-            border: 1px solid #333;
-            padding: 10px 16px;
-            border-radius: 8px;
-            font-size: 1rem;
+        select.custom-select,
+        select.select-input {
+            background-color: #000000;
+            color: #f4f4f5;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            padding: 8px 12px;
+            border-radius: 9px;
+            font-size: 0.88rem;
             outline: none;
             cursor: pointer;
+            transition: border-color 0.15s ease;
+            max-width: 320px;
+        }
+
+        select.custom-select:hover,
+        select.select-input:hover,
+        select.custom-select:focus,
+        select.select-input:focus {
+            border-color: rgba(255, 255, 255, 0.32);
         }
 
         input[type="range"] {
             -webkit-appearance: none;
             width: 100%;
             background: transparent;
-            margin-top: 16px;
+            margin-top: 8px;
         }
         
         input[type="range"]::-webkit-slider-thumb {
             -webkit-appearance: none;
-            height: 20px;
-            width: 20px;
+            height: 16px;
+            width: 16px;
             border-radius: 50%;
-            background: var(--accent-color);
+            background: #ffffff;
             cursor: pointer;
-            margin-top: -8px;
-            box-shadow: 0 0 10px rgba(255, 215, 0, 0.3);
+            margin-top: -6px;
+            box-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
         }
 
         input[type="range"]::-webkit-slider-runnable-track {
             width: 100%;
-            height: 6px;
+            height: 4px;
             cursor: pointer;
-            background: #333;
-            border-radius: 3px;
+            background: #27272a;
+            border-radius: 2px;
         }
 
-        /* Progress Bars */
+        /* Progress Bars with Subtle Color Accents */
         .progress-container {
             width: 100%;
-            height: 12px;
-            background-color: var(--bg-color);
-            border-radius: 6px;
+            height: 6px;
+            background-color: #18181b;
+            border-radius: 999px;
             overflow: hidden;
-            margin-top: 12px;
+            margin-top: 6px;
         }
 
         .progress-bar {
             height: 100%;
-            background-color: var(--accent-color);
-            border-radius: 6px;
+            background-color: #ffffff;
+            border-radius: 999px;
             transition: width 0.3s ease;
         }
 
-        /* Touch Controls / Buttons */
+        #cpu-bar, #tester-lt-bar, #tester-rt-bar { background-color: #38bdf8; }
+        #ram-bar { background-color: #a78bfa; }
+        #disk-bar { background-color: #34d399; }
+
+        /* Action Buttons */
         .controls {
             display: flex;
-            gap: 20px;
-            margin-top: 12px;
-            margin-bottom: 48px;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 8px;
+            margin-bottom: 40px;
         }
 
         .btn {
-            background-color: var(--panel-bg);
-            color: var(--text-color);
-            border: 1px solid #333;
-            padding: 16px 32px;
-            border-radius: 24px;
-            font-size: 1.1rem;
+            background-color: rgba(255, 255, 255, 0.05);
+            color: #e4e4e7;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 10px 18px;
+            border-radius: 10px;
+            font-size: 0.9rem;
             cursor: pointer;
-            transition: transform 0.1s ease, background 0.1s ease;
-            font-weight: bold;
+            transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+            font-weight: 500;
             text-decoration: none;
             text-align: center;
-            display: inline-block;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .btn:hover {
+            background-color: rgba(255, 255, 255, 0.1);
+            border-color: rgba(255, 255, 255, 0.2);
+            color: #ffffff;
         }
 
         .btn:active {
-            background-color: var(--panel-active);
-            transform: scale(0.95);
+            transform: scale(0.97);
         }
 
         .btn-danger {
-            background-color: rgba(255, 71, 87, 0.15);
-            color: var(--danger-color);
-            border-color: rgba(255, 71, 87, 0.3);
+            background-color: rgba(239, 68, 68, 0.1);
+            color: #f87171;
+            border-color: rgba(239, 68, 68, 0.22);
+        }
+
+        .btn-danger:hover {
+            background-color: rgba(239, 68, 68, 0.18);
+            border-color: rgba(239, 68, 68, 0.35);
+            color: #fca5a5;
         }
         
         .btn-primary {
-            background-color: rgba(255, 215, 0, 0.15);
-            color: var(--accent-color);
-            border-color: rgba(255, 215, 0, 0.3);
+            background-color: #ffffff;
+            color: #000000;
+            border-color: #ffffff;
+            font-weight: 600;
+        }
+
+        .btn-primary:hover {
+            background-color: #e4e4e7;
+            border-color: #e4e4e7;
+            color: #000000;
         }
         
         .about-content {
-            text-align: center;
-            padding: 40px 20px;
+            align-items: flex-start;
+            padding: 28px;
+            gap: 16px;
         }
         
         .about-title {
-            font-size: 2rem;
-            color: var(--accent-color);
-            margin-bottom: 30px;
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: #ffffff;
+            margin: 0;
+            letter-spacing: -0.02em;
         }
 
         /* Display Settings Styles */
         .scale-preset-btn {
-            background: rgba(255, 255, 255, 0.06);
-            border: 1px solid #333;
-            color: #ddd;
-            padding: 8px 16px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border-subtle);
+            color: #d4d4d8;
+            padding: 6px 13px;
             border-radius: 8px;
             cursor: pointer;
-            font-size: 0.9rem;
-            font-weight: 600;
-            transition: all 0.2s ease;
+            font-size: 0.84rem;
+            font-weight: 500;
+            transition: all 0.15s ease;
         }
 
         .scale-preset-btn:hover {
-            background: rgba(255, 215, 0, 0.15);
-            border-color: var(--accent-color);
-            color: var(--accent-color);
-        }
-
-        .aspect-pill {
-            background: rgba(255, 215, 0, 0.15);
-            color: var(--accent-color);
-            border: 1px solid rgba(255, 215, 0, 0.3);
-            padding: 6px 12px;
-            border-radius: 8px;
-            font-size: 0.85rem;
-            font-weight: 700;
-            white-space: nowrap;
+            background: #ffffff;
+            border-color: #ffffff;
+            color: #000000;
         }
 
         #confirm-modal {
@@ -366,7 +429,7 @@
             left: 0;
             width: 100vw;
             height: 100vh;
-            background: rgba(0, 0, 0, 0.8);
+            background: rgba(0, 0, 0, 0.84);
             backdrop-filter: blur(16px);
             -webkit-backdrop-filter: blur(16px);
             z-index: 99999;
@@ -375,21 +438,21 @@
         }
 
         .confirm-box {
-            background: #18181c;
-            border: 1px solid rgba(255, 215, 0, 0.4);
-            border-radius: 20px;
-            padding: 36px 40px;
-            max-width: 460px;
+            background: #0a0a0c;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 16px;
+            padding: 28px 32px;
+            max-width: 420px;
             text-align: center;
-            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.9);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.95);
         }
 
-        /* Controller & Bluetooth Settings Styles */
+        /* Minimal Toggle Switch */
         .toggle-switch {
             position: relative;
             display: inline-block;
-            width: 54px;
-            height: 30px;
+            width: 44px;
+            height: 24px;
             flex-shrink: 0;
         }
         .toggle-switch input {
@@ -401,130 +464,138 @@
             position: absolute;
             cursor: pointer;
             inset: 0;
-            background-color: #2a2a2e;
-            border: 1px solid #444;
-            transition: 0.2s;
-            border-radius: 30px;
+            background-color: #18181b;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            transition: 0.18s ease;
+            border-radius: 999px;
         }
         .toggle-slider:before {
             position: absolute;
             content: "";
-            height: 22px;
-            width: 22px;
-            left: 3px;
-            bottom: 3px;
-            background-color: #aaa;
-            transition: 0.2s;
+            height: 18px;
+            width: 18px;
+            left: 2px;
+            bottom: 2px;
+            background-color: #71717a;
+            transition: 0.18s ease;
             border-radius: 50%;
         }
         .toggle-switch input:checked + .toggle-slider {
-            background-color: rgba(255, 215, 0, 0.22);
-            border-color: var(--accent-color);
+            background-color: #ffffff;
+            border-color: #ffffff;
         }
         .toggle-switch input:checked + .toggle-slider:before {
-            transform: translateX(24px);
-            background-color: var(--accent-color);
-            box-shadow: 0 0 8px rgba(255, 215, 0, 0.6);
+            transform: translateX(20px);
+            background-color: #000000;
         }
 
+        /* Minimal Device Rows */
         .device-list {
             display: flex;
             flex-direction: column;
-            gap: 12px;
+            gap: 8px;
         }
         .device-item {
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px solid #2b2b30;
-            border-radius: 12px;
-            padding: 16px 18px;
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid var(--border-subtle);
+            border-radius: 11px;
+            padding: 12px 14px;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            gap: 16px;
+            gap: 14px;
             flex-wrap: wrap;
         }
         .device-meta {
             display: flex;
             align-items: center;
-            gap: 14px;
+            gap: 12px;
         }
         .device-icon-box {
-            width: 44px;
-            height: 44px;
-            border-radius: 12px;
-            background: rgba(255, 215, 0, 0.12);
-            border: 1px solid rgba(255, 215, 0, 0.28);
-            color: var(--accent-color);
+            width: 36px;
+            height: 36px;
+            border-radius: 9px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border-subtle);
+            color: #d4d4d8;
             display: flex;
             align-items: center;
             justify-content: center;
             flex-shrink: 0;
         }
         .device-title {
-            font-size: 1.08rem;
-            font-weight: 600;
-            color: #fff;
+            font-size: 0.95rem;
+            font-weight: 500;
+            color: #f4f4f5;
             display: flex;
             align-items: center;
             gap: 8px;
             flex-wrap: wrap;
         }
         .device-sub {
-            font-size: 0.85rem;
-            color: var(--text-muted);
-            margin-top: 4px;
+            font-size: 0.79rem;
+            color: #71717a;
+            margin-top: 2px;
         }
         .pill-tag {
-            font-size: 0.75rem;
-            font-weight: 700;
-            padding: 3px 9px;
+            font-size: 0.71rem;
+            font-weight: 500;
+            padding: 2px 8px;
             border-radius: 999px;
-            text-transform: uppercase;
-            letter-spacing: 0.4px;
-            background: rgba(255, 255, 255, 0.08);
-            color: #ccc;
-            border: 1px solid rgba(255, 255, 255, 0.14);
+            background: rgba(255, 255, 255, 0.06);
+            color: #a1a1aa;
+            border: 1px solid rgba(255, 255, 255, 0.1);
         }
-        .pill-tag.usb { background: rgba(0, 168, 225, 0.15); color: #38bdf8; border-color: rgba(56, 189, 248, 0.35); }
-        .pill-tag.bt { background: rgba(99, 102, 241, 0.18); color: #818cf8; border-color: rgba(129, 140, 248, 0.4); }
-        .pill-tag.dongle { background: rgba(168, 85, 247, 0.18); color: #c084fc; border-color: rgba(192, 132, 252, 0.4); }
-        .pill-tag.connected { background: rgba(46, 213, 115, 0.15); color: var(--success-color); border-color: rgba(46, 213, 115, 0.35); }
-        .pill-tag.battery { background: rgba(255, 215, 0, 0.14); color: var(--accent-color); border-color: rgba(255, 215, 0, 0.35); }
+        .pill-tag.usb { background: rgba(56, 189, 248, 0.1); color: #38bdf8; border-color: rgba(56, 189, 248, 0.22); }
+        .pill-tag.bt { background: rgba(129, 140, 248, 0.12); color: #a5b4fc; border-color: rgba(129, 140, 248, 0.24); }
+        .pill-tag.dongle { background: rgba(192, 132, 252, 0.12); color: #d8b4fe; border-color: rgba(192, 132, 252, 0.24); }
+        .pill-tag.connected { background: rgba(34, 197, 94, 0.12); color: #4ade80; border-color: rgba(34, 197, 94, 0.24); }
+        .pill-tag.battery { background: rgba(255, 255, 255, 0.06); color: #d4d4d8; border-color: rgba(255, 255, 255, 0.12); }
 
         .btn-mini {
-            background: rgba(255, 255, 255, 0.07);
-            border: 1px solid #3a3a42;
-            color: #eee;
-            padding: 8px 14px;
-            border-radius: 10px;
-            font-size: 0.88rem;
-            font-weight: 600;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #e4e4e7;
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 0.82rem;
+            font-weight: 500;
             cursor: pointer;
             transition: all 0.15s ease;
         }
         .btn-mini:hover {
-            border-color: var(--accent-color);
-            color: var(--accent-color);
-            background: rgba(255, 215, 0, 0.12);
+            border-color: rgba(255, 255, 255, 0.25);
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.1);
         }
         .btn-mini.primary {
-            background: rgba(255, 215, 0, 0.16);
-            border-color: rgba(255, 215, 0, 0.4);
-            color: var(--accent-color);
+            background: #ffffff;
+            border-color: #ffffff;
+            color: #000000;
+            font-weight: 600;
+        }
+        .btn-mini.primary:hover {
+            background: #e4e4e7;
+            border-color: #e4e4e7;
+            color: #000000;
         }
         .btn-mini.danger {
-            background: rgba(255, 71, 87, 0.14);
-            border-color: rgba(255, 71, 87, 0.35);
-            color: var(--danger-color);
+            background: rgba(239, 68, 68, 0.1);
+            border-color: rgba(239, 68, 68, 0.22);
+            color: #f87171;
+        }
+        .btn-mini.danger:hover {
+            background: rgba(239, 68, 68, 0.18);
+            color: #fca5a5;
         }
 
         /* Live Controller Input Tester */
         .tester-grid {
             display: grid;
             grid-template-columns: 1fr 1fr 1.4fr;
-            gap: 20px;
+            gap: 18px;
             align-items: center;
-            margin-top: 8px;
+            margin-top: 6px;
         }
         @media (max-width: 960px) {
             .tester-grid { grid-template-columns: 1fr; }
@@ -533,14 +604,14 @@
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 8px;
+            gap: 6px;
         }
         .stick-radar {
-            width: 116px;
-            height: 116px;
+            width: 104px;
+            height: 104px;
             border-radius: 50%;
-            background: #0a0a0d;
-            border: 2px solid #333;
+            background: #000000;
+            border: 1px solid rgba(255, 255, 255, 0.14);
             position: relative;
             display: flex;
             align-items: center;
@@ -548,41 +619,39 @@
         }
         .stick-deadzone-ring {
             border-radius: 50%;
-            border: 1px dashed rgba(255, 71, 87, 0.55);
-            background: rgba(255, 71, 87, 0.06);
+            border: 1px dashed rgba(239, 68, 68, 0.45);
+            background: rgba(239, 68, 68, 0.05);
             position: absolute;
             pointer-events: none;
         }
         .stick-dot {
-            width: 14px;
-            height: 14px;
+            width: 10px;
+            height: 10px;
             border-radius: 50%;
-            background: var(--accent-color);
-            box-shadow: 0 0 10px rgba(255, 215, 0, 0.8);
+            background: #ffffff;
             position: absolute;
             transform: translate(0px, 0px);
         }
         .tester-buttons-wrap {
             display: flex;
             flex-wrap: wrap;
-            gap: 8px;
+            gap: 6px;
         }
         .tester-btn-chip {
-            padding: 6px 11px;
-            border-radius: 8px;
-            background: #0d0d11;
-            border: 1px solid #2c2c34;
-            color: #777;
-            font-size: 0.82rem;
-            font-weight: 700;
+            padding: 4px 9px;
+            border-radius: 6px;
+            background: #000000;
+            border: 1px solid var(--border-subtle);
+            color: #71717a;
+            font-size: 0.76rem;
+            font-weight: 500;
             transition: all 0.06s ease;
         }
         .tester-btn-chip.pressed {
-            background: var(--accent-color);
-            color: #000;
-            border-color: var(--accent-color);
-            box-shadow: 0 0 12px rgba(255, 215, 0, 0.6);
-            transform: scale(1.06);
+            background: #ffffff;
+            color: #000000;
+            border-color: #ffffff;
+            transform: scale(1.04);
         }
 
         #gp-remap-modal {
@@ -590,48 +659,48 @@
             position: fixed;
             inset: 0;
             background: rgba(0, 0, 0, 0.84);
-            backdrop-filter: blur(14px);
-            -webkit-backdrop-filter: blur(14px);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
             z-index: 99998;
             align-items: center;
             justify-content: center;
         }
         .remap-box {
-            background: #18181c;
-            border: 1px solid rgba(255, 215, 0, 0.4);
-            border-radius: 20px;
-            padding: 28px 32px;
+            background: #0a0a0c;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 16px;
+            padding: 24px 28px;
             width: 90%;
-            max-width: 560px;
+            max-width: 520px;
             max-height: 82vh;
             display: flex;
             flex-direction: column;
-            gap: 16px;
-            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.92);
+            gap: 14px;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.95);
         }
         .remap-list {
             overflow-y: auto;
             display: flex;
             flex-direction: column;
-            gap: 8px;
+            gap: 6px;
             padding-right: 4px;
         }
         .remap-row {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 10px 14px;
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px solid #2b2b32;
-            border-radius: 10px;
+            padding: 9px 12px;
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid var(--border-subtle);
+            border-radius: 9px;
         }
 
         /* API & Services Settings Styles */
         .api-field-group {
             display: flex;
             flex-direction: column;
-            gap: 8px;
-            padding: 8px 0;
+            gap: 6px;
+            padding: 6px 0;
         }
         .api-field-header {
             display: flex;
@@ -641,57 +710,60 @@
         }
         .api-input-row {
             display: flex;
-            gap: 10px;
+            gap: 8px;
             align-items: center;
         }
         .api-input {
             flex: 1;
-            background-color: var(--bg-color);
-            border: 1px solid #333;
+            background-color: #000000;
+            border: 1px solid rgba(255, 255, 255, 0.12);
             color: var(--text-color);
-            padding: 12px 16px;
-            border-radius: 10px;
-            font-size: 1rem;
+            padding: 9px 13px;
+            border-radius: 9px;
+            font-size: 0.9rem;
             outline: none;
-            transition: border-color 0.2s ease;
+            transition: border-color 0.15s ease;
             font-family: inherit;
             min-width: 0;
         }
         .api-input:focus {
-            border-color: var(--accent-color);
+            border-color: rgba(255, 255, 255, 0.35);
         }
         .status-badge.muted {
-            background-color: rgba(255, 255, 255, 0.08);
-            color: #aaa;
+            background-color: rgba(255, 255, 255, 0.05);
+            color: #8e8e93;
+            border-color: rgba(255, 255, 255, 0.08);
         }
         .status-badge.error {
-            background-color: rgba(255, 71, 87, 0.15);
-            color: var(--danger-color);
+            background-color: rgba(239, 68, 68, 0.12);
+            color: #f87171;
+            border-color: rgba(239, 68, 68, 0.24);
         }
         .status-badge.warn {
-            background-color: rgba(255, 215, 0, 0.15);
-            color: var(--accent-color);
+            background-color: rgba(56, 189, 248, 0.12);
+            color: #38bdf8;
+            border-color: rgba(56, 189, 248, 0.24);
         }
 
         /* Wi-Fi Signal Bars & Modal */
         .wifi-bars {
             display: inline-flex;
             align-items: flex-end;
-            gap: 3px;
-            height: 18px;
-            width: 22px;
+            gap: 2.5px;
+            height: 15px;
+            width: 18px;
         }
         .wifi-bars span {
-            width: 4px;
-            background: #3a3a44;
-            border-radius: 2px;
+            width: 3px;
+            background: #27272a;
+            border-radius: 1.5px;
         }
         .wifi-bars span:nth-child(1) { height: 25%; }
         .wifi-bars span:nth-child(2) { height: 50%; }
         .wifi-bars span:nth-child(3) { height: 75%; }
         .wifi-bars span:nth-child(4) { height: 100%; }
         .wifi-bars span.lit {
-            background: var(--accent-color);
+            background: #e4e4e7;
         }
         .wifi-bars.connected span.lit {
             background: var(--success-color);
@@ -702,8 +774,8 @@
             position: fixed;
             inset: 0;
             background: rgba(0, 0, 0, 0.84);
-            backdrop-filter: blur(14px);
-            -webkit-backdrop-filter: blur(14px);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
             z-index: 99998;
             align-items: center;
             justify-content: center;
@@ -721,47 +793,46 @@
                     <polyline points="9 22 9 12 15 12 15 22"></polyline>
                 </svg>
             </a>
-            <img src="https://resources.jakerowe.me/logos/rowe/logo-white.png" alt="Rowe Logo" style="height: 32px; width: auto; object-fit: contain;">
+            <img src="https://resources.jakerowe.me/logos/rowe/logo-white.png" alt="Rowe Logo" style="height: 24px; width: auto; object-fit: contain; opacity: 0.9;">
         </div>
         
         <nav class="tabs">
             <button class="tab-btn active" data-target="system">
-                <svg class="tab-icon" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+                <svg class="tab-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
                 System
             </button>
             <button class="tab-btn" data-target="hardware">
-                <svg class="tab-icon" viewBox="0 0 24 24"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
-                Hardware & CPU
+                <svg class="tab-icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"></rect><rect x="9" y="9" width="6" height="6"></rect><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"></path></svg>
+                Hardware
             </button>
             <button class="tab-btn" data-target="network">
                 <svg class="tab-icon" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14.08 0"></path><path d="M1.42 9a16 16 0 0 1 21.16 0"></path><path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path><line x1="12" y1="20" x2="12.01" y2="20"></line></svg>
                 Network
             </button>
             <button class="tab-btn" data-target="storage">
-                <svg class="tab-icon" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
-                Storage & RAM
+                <svg class="tab-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="3" y1="12" x2="21" y2="12"></line><line x1="7" y1="8" x2="7.01" y2="8"></line><line x1="7" y1="16" x2="7.01" y2="16"></line></svg>
+                Storage
             </button>
             <button class="tab-btn" data-target="audio">
-                <svg class="tab-icon" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
-                Audio & Sound
+                <svg class="tab-icon" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
+                Audio
             </button>
             <button class="tab-btn" data-target="display">
                 <svg class="tab-icon" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
-                Display & Screen
+                Display
             </button>
             <button class="tab-btn" data-target="controllers">
-                <svg class="tab-icon" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="5"></rect><path d="M6 12h4"></path><path d="M8 10v4"></path><line x1="15" y1="11" x2="15.01" y2="11"></line><line x1="18" y1="13" x2="18.01" y2="13"></line></svg>
+                <svg class="tab-icon" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="5"></rect><path d="M6 12h4M8 10v4"></path><line x1="15" y1="11" x2="15.01" y2="11"></line><line x1="18" y1="13" x2="18.01" y2="13"></line></svg>
                 Controllers
             </button>
             <button class="tab-btn" data-target="plugins">
-                <svg class="tab-icon" viewBox="0 0 24 24"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"></path><rect x="7" y="7" width="10" height="10" rx="2"></rect></svg>
+                <svg class="tab-icon" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5"></rect><rect x="13" y="3" width="8" height="8" rx="1.5"></rect><rect x="3" y="13" width="8" height="8" rx="1.5"></rect><rect x="13" y="13" width="8" height="8" rx="1.5"></rect></svg>
                 Plugins
             </button>
             <button class="tab-btn" data-target="api">
                 <svg class="tab-icon" viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path></svg>
-                API &amp; Services
+                Services
             </button>
-            <!-- NEW ABOUT TAB BUTTON -->
             <button class="tab-btn" data-target="about">
                 <svg class="tab-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
                 About
@@ -773,26 +844,26 @@
         
         <!-- SYSTEM TAB -->
         <div id="system" class="view active">
-            <h2>System &amp; Software Updates</h2>
+            <h2>System</h2>
             <div class="settings-card">
                 <div class="setting-row">
-                    <span class="setting-label">Operating System</span>
+                    <span class="setting-label">OS</span>
                     <span class="setting-value" id="sys-os">Loading...</span>
                 </div>
                 <div class="setting-row">
-                    <span class="setting-label">Kernel Version</span>
+                    <span class="setting-label">Kernel</span>
                     <span class="setting-value" id="sys-kernel">Loading...</span>
                 </div>
                 <div class="setting-row">
-                    <span class="setting-label">Display Session</span>
+                    <span class="setting-label">Session</span>
                     <span class="setting-value" id="sys-dm">LightDM Kiosk</span>
                 </div>
                 <div class="setting-row">
-                    <span class="setting-label">Client Runtime</span>
+                    <span class="setting-label">Runtime</span>
                     <span class="setting-value" id="sys-electron">Loading...</span>
                 </div>
                 <div class="setting-row">
-                    <span class="setting-label">System Uptime</span>
+                    <span class="setting-label">Uptime</span>
                     <span class="setting-value" id="sys-uptime">Loading...</span>
                 </div>
             </div>
@@ -801,36 +872,30 @@
             <div class="settings-card">
                 <div class="setting-row">
                     <div>
-                        <span class="setting-label">GitHub Device Software Update</span>
-                        <span class="setting-sub" id="sys-update-sub">Pulls public updates directly from JakeRowe113/StreamingDevice-Host</span>
+                        <span class="setting-label">Software Updates</span>
+                        <span class="setting-sub" id="sys-update-sub">Ready</span>
                     </div>
                     <span class="status-badge muted" id="sys-update-badge">Idle</span>
                 </div>
 
                 <div class="setting-row">
                     <div>
-                        <span class="setting-label" style="font-size: 1.05rem;">Installed Build</span>
-                        <span class="setting-sub" id="gh-local-commit-sub">Reading local git commit...</span>
+                        <span class="setting-label">Current Build</span>
+                        <span class="setting-sub" id="gh-local-commit-sub">Reading commit...</span>
                     </div>
-                    <span class="setting-value" id="gh-local-version" style="font-size: 1rem; color: var(--accent-color);">Loading...</span>
+                    <span class="setting-value" id="gh-local-version" style="color: #e4e4e7;">Loading...</span>
                 </div>
 
                 <div class="setting-row">
-                    <div>
-                        <span class="setting-label" style="font-size: 1.05rem;">Update Channel (Branch)</span>
-                        <span class="setting-sub">Select which GitHub branch this device tracks</span>
-                    </div>
+                    <span class="setting-label">Channel</span>
                     <select id="gh-branch-select" class="custom-select" aria-label="GitHub Update Branch" onchange="onGithubConfigChange()">
-                        <option value="main">main (Stable Release)</option>
-                        <option value="development">development (Preview)</option>
+                        <option value="main">main</option>
+                        <option value="development">development</option>
                     </select>
                 </div>
 
                 <div class="setting-row">
-                    <div>
-                        <span class="setting-label" style="font-size: 1.05rem;">Auto-Update on Device Boot</span>
-                        <span class="setting-sub">Automatically fast-forward from GitHub when the kiosk launches</span>
-                    </div>
+                    <span class="setting-label">Auto-Update on Boot</span>
                     <label class="toggle-switch">
                         <input type="checkbox" id="gh-auto-boot-toggle" onchange="onGithubConfigChange()">
                         <span class="toggle-slider"></span>
@@ -838,17 +903,17 @@
                 </div>
 
                 <div class="api-field-group">
-                    <label class="setting-sub" for="gh-repo-url" style="color: #ccc; font-weight: 600;">GitHub Repository URL (Public HTTPS)</label>
+                    <label class="setting-sub" for="gh-repo-url">Repository</label>
                     <div class="api-input-row">
                         <input type="url" id="gh-repo-url" class="api-input" value="https://github.com/JakeRowe113/StreamingDevice-Host.git" onchange="onGithubConfigChange()">
                     </div>
                 </div>
 
-                <div id="gh-changelog-box" style="display: none; background: #0c0c10; border: 1px solid #2d2d36; border-radius: 12px; padding: 14px 16px; font-size: 0.9rem; color: #ddd; line-height: 1.6;"></div>
+                <div id="gh-changelog-box" style="display: none; background: #000000; border: 1px solid var(--border-subtle); border-radius: 10px; padding: 12px 14px; font-size: 0.85rem; color: #d4d4d8; line-height: 1.55;"></div>
 
-                <div style="display: flex; gap: 12px; flex-wrap: wrap; padding-top: 4px;">
-                    <button class="btn-mini primary" id="btn-check-updates" onclick="checkForSystemUpdates()">Check for GitHub Updates</button>
-                    <button class="btn-mini primary" id="btn-install-update" onclick="installGithubUpdate()" style="background: var(--accent-color); color: #000; font-weight: 800;">Pull Latest &amp; Restart App</button>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap; padding-top: 2px;">
+                    <button class="btn-mini" id="btn-check-updates" onclick="checkForSystemUpdates()">Check for Updates</button>
+                    <button class="btn-mini primary" id="btn-install-update" onclick="installGithubUpdate()">Update &amp; Restart</button>
                 </div>
             </div>
 
@@ -856,39 +921,30 @@
                 <div class="setting-row">
                     <div>
                         <span class="setting-label">Date &amp; Time</span>
-                        <span class="setting-sub" id="system-time-preview">Loading current date and time...</span>
+                        <span class="setting-sub" id="system-time-preview">Loading...</span>
                     </div>
-                    <span class="status-badge muted" id="system-ntp-badge">Checking NTP...</span>
+                    <span class="status-badge muted" id="system-ntp-badge">Checking...</span>
                 </div>
 
                 <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Time Zone</span>
-                        <span class="setting-sub">Sets both the system OS timezone and the Home screen clock.</span>
-                    </div>
-                    <select class="select-input" id="system-timezone" onchange="onTimezoneChange()">
-                        <option value="">Detecting timezones...</option>
+                    <span class="setting-label">Time Zone</span>
+                    <select class="select-input" id="system-timezone" aria-label="Time Zone" onchange="onTimezoneChange()">
+                        <option value="">Detecting...</option>
                     </select>
                 </div>
 
                 <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Clock Format</span>
-                        <span class="setting-sub">Choose 12-hour or 24-hour format for the Home screen clock.</span>
-                    </div>
-                    <select class="select-input" id="system-time-format" onchange="onTimeFormatChange()">
-                        <option value="12h">12-Hour (9:30 PM)</option>
-                        <option value="24h">24-Hour (21:30)</option>
-                        <option value="12h-sec">12-Hour with Seconds (9:30:45 PM)</option>
-                        <option value="24h-sec">24-Hour with Seconds (21:30:45)</option>
+                    <span class="setting-label">Clock Format</span>
+                    <select class="select-input" id="system-time-format" aria-label="Clock Format" onchange="onTimeFormatChange()">
+                        <option value="12h">12-Hour</option>
+                        <option value="24h">24-Hour</option>
+                        <option value="12h-sec">12-Hour + Seconds</option>
+                        <option value="24h-sec">24-Hour + Seconds</option>
                     </select>
                 </div>
 
                 <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Automatic Network Time (NTP)</span>
-                        <span class="setting-sub">Keep system clock synced automatically over the internet.</span>
-                    </div>
+                    <span class="setting-label">Automatic Time (NTP)</span>
                     <label class="toggle-switch">
                         <input type="checkbox" id="system-ntp-toggle" checked onchange="onNtpToggle()">
                         <span class="toggle-slider"></span>
@@ -896,13 +952,10 @@
                 </div>
 
                 <div class="setting-row" id="manual-time-row" style="display: none; gap: 12px; flex-wrap: wrap;">
-                    <div>
-                        <span class="setting-label">Manual Date &amp; Time</span>
-                        <span class="setting-sub">Available when Automatic Network Time (NTP) is turned off.</span>
-                    </div>
-                    <div style="display: flex; align-items: center; gap: 10px;">
-                        <input type="datetime-local" id="system-manual-datetime" class="api-input" style="max-width: 240px;">
-                        <button class="btn-mini primary" onclick="applyManualDateTime()">Set Time</button>
+                    <span class="setting-label">Manual Time</span>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <input type="datetime-local" id="system-manual-datetime" class="api-input" style="max-width: 230px;">
+                        <button class="btn-mini primary" onclick="applyManualDateTime()">Apply</button>
                     </div>
                 </div>
             </div>
@@ -910,61 +963,55 @@
             <div class="settings-card">
                 <div class="setting-row">
                     <div>
-                        <span class="setting-label">Power &amp; Wake from USB</span>
-                        <span class="setting-sub" id="usb-wake-summary">Choose what happens when you press Power (physical button, USB TV remote, or UI) and enable USB wake from sleep.</span>
+                        <span class="setting-label">Power &amp; Sleep</span>
+                        <span class="setting-sub" id="usb-wake-summary">Configure power button and USB wake</span>
                     </div>
                     <span class="status-badge muted" id="usb-wake-badge">Checking...</span>
                 </div>
 
                 <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Power Button Action</span>
-                        <span class="setting-sub">Sleep (Suspend) wakes in ~1–2 seconds from a USB remote or keyboard. Hibernate requires swap/resume configured.</span>
-                    </div>
-                    <select class="select-input" id="system-power-action" onchange="onPowerActionChange()">
-                        <option value="suspend">Sleep / Suspend (USB Wake)</option>
-                        <option value="hibernate">Hibernate (Disk Sleep)</option>
-                        <option value="poweroff">Power Off (Full Shutdown)</option>
+                    <span class="setting-label">Power Action</span>
+                    <select class="select-input" id="system-power-action" aria-label="Power Action" onchange="onPowerActionChange()">
+                        <option value="suspend">Sleep</option>
+                        <option value="hibernate">Hibernate</option>
+                        <option value="poweroff">Shut Down</option>
                     </select>
                 </div>
 
                 <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Wake from USB Devices</span>
-                        <span class="setting-sub">Enable wakeup on USB ports &amp; host controllers so USB remotes, receivers, and keyboards can wake the device from Sleep.</span>
-                    </div>
+                    <span class="setting-label">Wake from USB</span>
                     <label class="toggle-switch">
                         <input type="checkbox" id="system-usb-wake-toggle" onchange="onUsbWakeToggle()">
                         <span class="toggle-slider"></span>
                     </label>
                 </div>
 
-                <div id="power-wake-note" class="setting-sub" style="display: none; color: var(--accent-color); font-size: 0.86rem; line-height: 1.5; padding-top: 2px;"></div>
+                <div id="power-wake-note" class="setting-sub" style="display: none; color: #a1a1aa; padding-top: 2px;"></div>
             </div>
 
             <div class="controls">
+                <button class="btn btn-primary" id="btn-primary-power" onclick="triggerConfiguredPowerAction()">Sleep</button>
                 <button class="btn" onclick="location.reload()">Reload UI</button>
-                <button class="btn btn-primary" id="btn-primary-power" onclick="triggerConfiguredPowerAction()">Sleep Now</button>
-                <button class="btn btn-danger" onclick="rebootDevice()">Reboot Device</button>
-                <button class="btn btn-danger" onclick="shutdownDevice()">Full Shut Down</button>
+                <button class="btn btn-danger" onclick="rebootDevice()">Reboot</button>
+                <button class="btn btn-danger" onclick="shutdownDevice()">Shut Down</button>
             </div>
         </div>
 
         <!-- HARDWARE & CPU TAB -->
         <div id="hardware" class="view">
-            <h2>Hardware &amp; CPU Performance</h2>
+            <h2>Hardware</h2>
             <div class="settings-card">
                 <div class="setting-row">
                     <div>
-                        <span class="setting-label">Processor (CPU)</span>
-                        <span class="setting-sub" id="cpu-model">Loading processor specs...</span>
+                        <span class="setting-label">Processor</span>
+                        <span class="setting-sub" id="cpu-model">Loading...</span>
                     </div>
-                    <span class="setting-value" id="cpu-cores">-- Cores</span>
+                    <span class="setting-value" id="cpu-cores">--</span>
                 </div>
-                <div class="setting-row">
+                <div class="setting-row" style="border-bottom: none; padding-bottom: 0;">
                     <div>
-                        <span class="setting-label">CPU Utilization &amp; Load Average</span>
-                        <span class="setting-sub" id="cpu-load-sub">1m / 5m / 15m intervals</span>
+                        <span class="setting-label">CPU Load</span>
+                        <span class="setting-sub" id="cpu-load-sub">--</span>
                     </div>
                     <span class="setting-value" id="cpu-load">--%</span>
                 </div>
@@ -975,144 +1022,138 @@
             <div class="settings-card">
                 <div class="setting-row">
                     <div>
-                        <span class="setting-label">Graphics Processor (GPU)</span>
-                        <span class="setting-sub" id="gpu-sub">Detected display / rendering hardware</span>
+                        <span class="setting-label">Graphics</span>
+                        <span class="setting-sub" id="gpu-sub" style="display: none;"></span>
                     </div>
-                    <span class="setting-value" id="sys-gpu" style="font-size: 1rem; text-align: right; max-width: 60%;">Detecting...</span>
+                    <span class="setting-value" id="sys-gpu" style="text-align: right; max-width: 65%;">Detecting...</span>
                 </div>
                 <div class="setting-row">
-                    <span class="setting-label">CPU Thermal Sensor</span>
+                    <span class="setting-label">Temperature</span>
                     <span class="setting-value" id="sys-temp">Reading...</span>
                 </div>
                 <div class="setting-row">
-                    <span class="setting-label">Device Architecture</span>
+                    <span class="setting-label">Architecture</span>
                     <span class="setting-value" id="sys-arch">Loading...</span>
-                </div>
-                <div class="setting-row">
-                    <span class="setting-label">Platform Endianness</span>
-                    <span class="setting-value" id="sys-endian">Loading...</span>
                 </div>
             </div>
             <div class="controls">
-                <button class="btn btn-primary" onclick="loadHardwareInfo(true)">Refresh Hardware Stats</button>
+                <button class="btn" onclick="loadHardwareInfo(true)">Refresh</button>
             </div>
         </div>
 
         <!-- NETWORK TAB -->
         <div id="network" class="view">
-            <h2>Network &amp; Wi-Fi Connectivity</h2>
+            <h2>Network</h2>
 
-            <!-- CARD 1: ACTIVE NETWORK SUMMARY -->
             <div class="settings-card">
                 <div class="setting-row">
                     <div>
-                        <span class="setting-label">Internet &amp; Link Status</span>
-                        <span class="setting-sub" id="net-active-conn">Checking active network link...</span>
+                        <span class="setting-label">Status</span>
+                        <span class="setting-sub" id="net-active-conn">Checking...</span>
                     </div>
                     <span class="status-badge" id="net-status">Checking...</span>
                 </div>
                 <div class="setting-row">
-                    <span class="setting-label">Assigned Local IP</span>
-                    <span class="setting-value" id="net-ip">Scanning...</span>
+                    <span class="setting-label">IP Address</span>
+                    <span class="setting-value" id="net-ip">--</span>
                 </div>
                 <div class="setting-row">
-                    <span class="setting-label">Default Gateway</span>
+                    <span class="setting-label">Gateway</span>
                     <span class="setting-value" id="net-gateway">--</span>
                 </div>
                 <div class="setting-row">
-                    <span class="setting-label">Device Hostname</span>
-                    <span class="setting-value" id="net-hostname">Loading...</span>
+                    <span class="setting-label">Hostname</span>
+                    <span class="setting-value" id="net-hostname">--</span>
                 </div>
                 <div class="setting-row">
-                    <span class="setting-label">Active Interface &amp; MAC</span>
-                    <span class="setting-value" id="net-interface">Loading...</span>
+                    <span class="setting-label">Interface</span>
+                    <span class="setting-value" id="net-interface">--</span>
                 </div>
             </div>
 
-            <!-- CARD 2: WI-FI NETWORK SCANNER & CONNECTION MANAGER -->
             <div class="settings-card">
                 <div class="setting-row">
                     <div>
-                        <span class="setting-label">Wi-Fi Wireless Radio</span>
-                        <span class="setting-sub" id="wifi-adapter-sub">Checking NetworkManager wireless interface...</span>
+                        <span class="setting-label">Wi-Fi</span>
+                        <span class="setting-sub" id="wifi-adapter-sub">Checking...</span>
                     </div>
-                    <div style="display: flex; align-items: center; gap: 14px;">
+                    <div style="display: flex; align-items: center; gap: 12px;">
                         <span class="status-badge muted" id="wifi-status-badge">Checking</span>
-                        <label class="toggle-switch" title="Toggle Wi-Fi Radio">
+                        <label class="toggle-switch" title="Toggle Wi-Fi">
                             <input type="checkbox" id="wifi-power-toggle" onchange="onWifiPowerToggle(this.checked)">
                             <span class="toggle-slider"></span>
                         </label>
                     </div>
                 </div>
 
-                <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center; padding-top: 4px;">
-                    <button class="btn-mini primary" id="wifi-scan-btn" onclick="scanWifiNetworks(true)">Scan Wi-Fi Networks</button>
-                    <button class="btn-mini" onclick="openHiddenWifiModal()">Join Hidden Network</button>
-                    <button class="btn-mini" onclick="loadNetworkInfo()">Refresh IP Stats</button>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                    <button class="btn-mini primary" id="wifi-scan-btn" onclick="scanWifiNetworks(true)">Scan</button>
+                    <button class="btn-mini" onclick="openHiddenWifiModal()">Hidden Network</button>
+                    <button class="btn-mini" onclick="loadNetworkInfo()">Refresh</button>
                 </div>
 
-                <div id="wifi-networks-list" class="device-list" style="margin-top: 8px;">
-                    <div style="color: var(--text-muted); padding: 8px 0;">Scanning wireless networks...</div>
+                <div id="wifi-networks-list" class="device-list" style="margin-top: 4px;">
+                    <div style="color: var(--text-muted); font-size: 0.88rem; padding: 6px 0;">Scanning networks...</div>
                 </div>
             </div>
         </div>
 
         <!-- STORAGE & RAM TAB -->
         <div id="storage" class="view">
-            <h2>Storage &amp; Memory Utilization</h2>
+            <h2>Storage</h2>
             <div class="settings-card">
-                <div class="setting-row">
+                <div class="setting-row" style="border-bottom: none; padding-bottom: 0;">
                     <div>
-                        <span class="setting-label">System Memory (RAM)</span>
-                        <span class="setting-sub" id="ram-sub">Available / Total physical memory</span>
+                        <span class="setting-label">Memory</span>
+                        <span class="setting-sub" id="ram-sub">--</span>
                     </div>
-                    <span class="setting-value" id="ram-val">-- GB / -- GB</span>
+                    <span class="setting-value" id="ram-val">--</span>
                 </div>
                 <div class="progress-container">
                     <div class="progress-bar" id="ram-bar" style="width: 0%;"></div>
                 </div>
             </div>
             <div class="settings-card">
-                <div class="setting-row">
+                <div class="setting-row" style="border-bottom: none; padding-bottom: 0;">
                     <div>
-                        <span class="setting-label">Root Partition Storage</span>
-                        <span class="setting-sub" id="disk-sub">Filesystem mount (/)</span>
+                        <span class="setting-label">Disk</span>
+                        <span class="setting-sub" id="disk-sub">--</span>
                     </div>
-                    <span class="setting-value" id="disk-val">Loading...</span>
+                    <span class="setting-value" id="disk-val">--</span>
                 </div>
                 <div class="progress-container">
                     <div class="progress-bar" id="disk-bar" style="width: 0%;"></div>
                 </div>
-                <div class="setting-row" style="margin-top: 6px;">
+                <div class="setting-row" style="margin-top: 6px; border-top: 1px solid var(--border-row); padding-top: 12px;">
                     <div>
-                        <span class="setting-label">Streaming Webview &amp; App Cache</span>
-                        <span class="setting-sub">Temporary cached media, shaders, and web assets (preserves logins)</span>
+                        <span class="setting-label">App Cache</span>
+                        <span class="setting-sub">Preserves saved logins</span>
                     </div>
                     <span class="setting-value" id="cache-size-val">Ready</span>
                 </div>
             </div>
             <div class="controls">
-                <button class="btn btn-primary" onclick="loadStorageInfo()">Refresh Storage</button>
-                <button class="btn btn-danger" onclick="clearApplicationCache()">Clear App Cache</button>
+                <button class="btn" onclick="loadStorageInfo()">Refresh</button>
+                <button class="btn btn-danger" onclick="clearApplicationCache()">Clear Cache</button>
             </div>
         </div>
 
         <!-- AUDIO TAB -->
         <div id="audio" class="view">
-            <h2>Audio &amp; Sound</h2>
+            <h2>Audio</h2>
             
             <div class="settings-card">
-                <div class="setting-row">
+                <div class="setting-row" style="border-bottom: none; padding-bottom: 0;">
                     <div>
-                        <span class="setting-label">Master Volume</span>
-                        <span class="setting-sub" id="audio-backend-sub">Adjust global system output level</span>
+                        <span class="setting-label">Volume</span>
+                        <span class="setting-sub" id="audio-backend-sub">System output</span>
                     </div>
-                    <div style="display: flex; align-items: center; gap: 14px;">
+                    <div style="display: flex; align-items: center; gap: 12px;">
                         <button class="btn-mini" id="audio-mute-btn" onclick="toggleAudioMute()">Mute</button>
                         <span class="setting-value" id="vol-val">--%</span>
                     </div>
                 </div>
-                <div style="padding: 12px 0;">
+                <div style="padding: 6px 0 2px 0;">
                     <input type="range" id="volume-slider" min="0" max="100" value="50" oninput="updateVolume(this.value)">
                 </div>
             </div>
@@ -1120,12 +1161,12 @@
             <div class="settings-card">
                 <div class="setting-row">
                     <div>
-                        <span class="setting-label">Output Source</span>
-                        <span class="setting-sub" id="audio-sink-sub">Select active audio output hardware</span>
+                        <span class="setting-label">Output Device</span>
+                        <span class="setting-sub" id="audio-sink-sub">Active sink</span>
                     </div>
-                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                         <select id="audio-source" class="custom-select" aria-label="Audio Output Source" onchange="setAudioSource(this.value)">
-                            <option value="default">Detecting Audio Outputs...</option>
+                            <option value="default">Detecting...</option>
                         </select>
                         <button class="btn-mini" onclick="refreshAudioDevices()">Refresh</button>
                     </div>
@@ -1133,11 +1174,11 @@
                 <div class="setting-row">
                     <div>
                         <span class="setting-label">Startup Sound</span>
-                        <span class="setting-sub" id="startup-sound-sub">Choose a built-in Ubuntu chime to play on boot</span>
+                        <span class="setting-sub" id="startup-sound-sub">Boot chime</span>
                     </div>
-                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                         <select id="startup-sound-select" class="custom-select" aria-label="Startup Sound" onchange="onStartupSoundFileChange(this.value)">
-                            <option value="">Scanning Ubuntu sounds...</option>
+                            <option value="">Scanning...</option>
                         </select>
                         <button class="btn-mini" onclick="previewStartupSound()">Preview</button>
                         <label class="toggle-switch" title="Enable Startup Sound">
@@ -1149,22 +1190,21 @@
             </div>
 
             <div class="controls">
-                <button class="btn btn-primary" id="btn-test-audio" onclick="testAudio()">Play Test Sound</button>
+                <button class="btn" id="btn-test-audio" onclick="testAudio()">Test Audio</button>
             </div>
         </div>
         
         <!-- DISPLAY & SCREEN TAB -->
         <div id="display" class="view">
-            <h2>Display &amp; Screen Settings</h2>
+            <h2>Display</h2>
 
-            <!-- CARD 1: DISPLAY & RESOLUTION -->
             <div class="settings-card">
                 <div class="setting-row">
                     <div>
-                        <span class="setting-label">Display Output</span>
-                        <span class="setting-sub" id="display-summary-sub">Scanning connected displays...</span>
+                        <span class="setting-label">Output</span>
+                        <span class="setting-sub" id="display-summary-sub">Scanning...</span>
                     </div>
-                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                         <select id="display-select" class="custom-select" aria-label="Display Output" onchange="onDisplaySelected()">
                             <option value="HDMI-1">HDMI-1</option>
                         </select>
@@ -1175,28 +1215,22 @@
                 <div class="setting-row">
                     <div>
                         <span class="setting-label">Resolution</span>
-                        <span class="setting-sub" id="resolution-sub">Hardware-supported display modes</span>
+                        <span class="setting-sub" id="resolution-sub">Supported modes</span>
                     </div>
                     <select id="resolution-select" class="custom-select" aria-label="Screen Resolution" onchange="populateRefreshRatesForSelectedMode()">
-                        <option value="1920x1080" selected>1920 × 1080 (16:9 - 1080p FHD)</option>
+                        <option value="1920x1080" selected>1920 × 1080 (16:9)</option>
                     </select>
                 </div>
 
                 <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Refresh Rate</span>
-                        <span class="setting-sub">Display refresh frequency</span>
-                    </div>
+                    <span class="setting-label">Refresh Rate</span>
                     <select id="refresh-rate-select" class="custom-select" aria-label="Refresh Rate">
                         <option value="60">60 Hz</option>
                     </select>
                 </div>
 
                 <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Orientation</span>
-                        <span class="setting-sub">Screen rotation</span>
-                    </div>
+                    <span class="setting-label">Orientation</span>
                     <select id="orientation-select" class="custom-select" aria-label="Orientation">
                         <option value="normal">Normal (0°)</option>
                         <option value="inverted">Inverted (180°)</option>
@@ -1206,21 +1240,17 @@
                 </div>
             </div>
 
-            <!-- CARD 2: DISPLAY SCALING -->
             <div class="settings-card">
-                <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Display Scaling (UI Zoom)</span>
-                        <span class="setting-sub">Adjust interface size for couch viewing</span>
-                    </div>
-                    <span class="setting-value" id="scale-val" style="color: var(--accent-color); font-weight: 700;">100%</span>
+                <div class="setting-row" style="border-bottom: none; padding-bottom: 0;">
+                    <span class="setting-label">UI Scale</span>
+                    <span class="setting-value" id="scale-val" style="color: #ffffff; font-weight: 600;">100%</span>
                 </div>
                 
-                <div style="padding: 12px 0;">
+                <div style="padding: 6px 0;">
                     <input type="range" id="scale-slider" min="80" max="200" step="5" value="100" oninput="onScaleSliderChange(this.value)">
                 </div>
 
-                <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;">
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
                     <button class="scale-preset-btn" onclick="setScale(100)">100%</button>
                     <button class="scale-preset-btn" onclick="setScale(125)">125%</button>
                     <button class="scale-preset-btn" onclick="setScale(150)">150%</button>
@@ -1230,42 +1260,37 @@
             </div>
 
             <div class="controls">
-                <button class="btn btn-primary" onclick="applyDisplaySettings()">Apply Display Settings</button>
-                <button class="btn" onclick="resetDisplayDefaults()">Reset to Defaults</button>
+                <button class="btn btn-primary" onclick="applyDisplaySettings()">Apply</button>
+                <button class="btn" onclick="resetDisplayDefaults()">Reset</button>
             </div>
         </div>
         
         <!-- CONTROLLERS & BLUETOOTH TAB -->
         <div id="controllers" class="view">
-            <h2>Controllers, Remotes &amp; Bluetooth</h2>
+            <h2>Controllers</h2>
 
-            <!-- CARD 1: CONNECTED CONTROLLERS & REMOTES (USB, 2.4GHZ, BLUETOOTH) -->
             <div class="settings-card">
                 <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Connected Controllers &amp; USB Remotes</span>
-                        <span class="setting-sub">Active USB TV remotes, 2.4GHz wireless receivers, and USB / Bluetooth gamepads</span>
-                    </div>
-                    <div style="display: flex; align-items: center; gap: 12px;">
+                    <span class="setting-label">Connected Devices</span>
+                    <div style="display: flex; align-items: center; gap: 10px;">
                         <span class="status-badge" id="ctrl-connected-badge">0 Active</span>
-                        <button class="btn-mini" onclick="refreshControllerLists()">Refresh Ports</button>
+                        <button class="btn-mini" onclick="refreshControllerLists()">Refresh</button>
                     </div>
                 </div>
                 <div id="connected-controllers-list" class="device-list">
-                    <div style="color: var(--text-muted); padding: 12px 0;">Scanning USB &amp; Bluetooth input interfaces...</div>
+                    <div style="color: var(--text-muted); font-size: 0.88rem; padding: 6px 0;">Scanning inputs...</div>
                 </div>
             </div>
 
-            <!-- CARD 2: BLUETOOTH PAIRING & DEVICE MANAGER -->
             <div class="settings-card">
                 <div class="setting-row">
                     <div>
-                        <span class="setting-label">Bluetooth Wireless Adapter</span>
-                        <span class="setting-sub" id="bt-adapter-sub">Checking system Bluetooth radio...</span>
+                        <span class="setting-label">Bluetooth</span>
+                        <span class="setting-sub" id="bt-adapter-sub">Checking...</span>
                     </div>
-                    <div style="display: flex; align-items: center; gap: 14px;">
+                    <div style="display: flex; align-items: center; gap: 12px;">
                         <span class="status-badge" id="bt-status-badge">Checking</span>
-                        <label class="toggle-switch" title="Toggle Bluetooth Radio">
+                        <label class="toggle-switch" title="Toggle Bluetooth">
                             <input type="checkbox" id="bt-power-toggle" onchange="onBtPowerToggle(this.checked)">
                             <span class="toggle-slider"></span>
                         </label>
@@ -1273,36 +1298,26 @@
                 </div>
 
                 <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Filter Bluetooth Discovery</span>
-                        <span class="setting-sub">Only list gamepads &amp; controllers during Bluetooth scans (hide phones/TVs)</span>
-                    </div>
+                    <span class="setting-label">Controllers Only</span>
                     <label class="toggle-switch">
                         <input type="checkbox" id="bt-filter-controllers" onchange="onBtFilterChange(this.checked)">
                         <span class="toggle-slider"></span>
                     </label>
                 </div>
 
-                <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center; padding-top: 4px;">
-                    <button class="btn-mini primary" id="bt-scan-btn" onclick="toggleBluetoothScan()">Scan for Bluetooth Controllers</button>
-                    <button class="btn-mini" onclick="refreshBluetoothDevices()">Refresh Paired List</button>
-                    <span style="font-size: 0.82rem; color: var(--text-muted);">
-                        Pairing Mode: Xbox (Hold Pair 3s) &bull; PlayStation (Share + PS 3s) &bull; Switch (Sync 3s)
-                    </span>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                    <button class="btn-mini primary" id="bt-scan-btn" onclick="toggleBluetoothScan()">Scan</button>
+                    <button class="btn-mini" onclick="refreshBluetoothDevices()">Refresh</button>
                 </div>
 
-                <div id="bt-devices-list" class="device-list" style="margin-top: 8px;">
-                    <div style="color: var(--text-muted); padding: 8px 0;">Loading Bluetooth devices...</div>
+                <div id="bt-devices-list" class="device-list" style="margin-top: 4px;">
+                    <div style="color: var(--text-muted); font-size: 0.88rem; padding: 6px 0;">Loading devices...</div>
                 </div>
             </div>
 
-            <!-- CARD 3: NAVIGATION, USB REMOTE & HAPTICS -->
             <div class="settings-card">
                 <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Enable USB TV Remote Navigation</span>
-                        <span class="setting-sub">Navigate menus and apps using a USB / 2.4GHz TV remote (Arrows, OK, Back, Home, Ch+/Ch-)</span>
-                    </div>
+                    <span class="setting-label">TV Remote Navigation</span>
                     <label class="toggle-switch">
                         <input type="checkbox" id="ctrl-remote-enabled-toggle" checked onchange="saveCtrlSetting('remoteEnabled', this.checked)">
                         <span class="toggle-slider"></span>
@@ -1310,10 +1325,7 @@
                 </div>
 
                 <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Remote Volume &amp; Media Keys</span>
-                        <span class="setting-sub">Let TV remote Volume Up/Down/Mute and Play/Pause keys control system audio &amp; playback</span>
-                    </div>
+                    <span class="setting-label">Remote Volume &amp; Media Keys</span>
                     <label class="toggle-switch">
                         <input type="checkbox" id="ctrl-remote-media-toggle" checked onchange="saveCtrlSetting('remoteMediaKeys', this.checked)">
                         <span class="toggle-slider"></span>
@@ -1321,10 +1333,7 @@
                 </div>
 
                 <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Enable Gamepad Navigation</span>
-                        <span class="setting-sub">Control menus, apps, and streaming webviews with D-Pad &amp; analog sticks</span>
-                    </div>
+                    <span class="setting-label">Gamepad Navigation</span>
                     <label class="toggle-switch">
                         <input type="checkbox" id="ctrl-enabled-toggle" checked onchange="saveCtrlSetting('enabled', this.checked)">
                         <span class="toggle-slider"></span>
@@ -1332,36 +1341,27 @@
                 </div>
 
                 <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Button Prompt Icons</span>
-                        <span class="setting-sub">Controller button glyph style shown in the on-screen HUD</span>
-                    </div>
+                    <span class="setting-label">Button Prompts</span>
                     <select id="ctrl-profile-select" class="custom-select" aria-label="Button Prompt Icons" onchange="saveCtrlSetting('profile', this.value)">
-                        <option value="auto">Auto-Detect (Xbox / PlayStation / Switch)</option>
-                        <option value="xbox">Xbox (A / B / X / Y)</option>
-                        <option value="playstation">PlayStation (&#10005; / &#9675; / &#9633; / &#9651;)</option>
-                        <option value="switch">Nintendo Switch (A / B / X / Y)</option>
-                        <option value="generic">Generic Gamepad</option>
+                        <option value="auto">Auto-Detect</option>
+                        <option value="xbox">Xbox</option>
+                        <option value="playstation">PlayStation</option>
+                        <option value="switch">Nintendo Switch</option>
+                        <option value="generic">Generic</option>
                     </select>
                 </div>
 
                 <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Confirm / Back Button Layout</span>
-                        <span class="setting-sub">Choose standard bottom-button confirm or swapped Nintendo layout</span>
-                    </div>
+                    <span class="setting-label">Confirm Layout</span>
                     <select id="ctrl-confirm-select" class="custom-select" aria-label="Confirm Button Layout" onchange="saveCtrlSetting('confirmLayout', this.value)">
-                        <option value="auto">Auto (Standard; Nintendo Layout on Switch)</option>
-                        <option value="standard">Standard (Bottom = Select, Right = Back)</option>
-                        <option value="nintendo">Nintendo Style (Right = Select, Bottom = Back)</option>
+                        <option value="auto">Auto</option>
+                        <option value="standard">Bottom = Select</option>
+                        <option value="nintendo">Right = Select</option>
                     </select>
                 </div>
 
                 <div class="setting-row">
-                    <div>
-                        <span class="setting-label">On-Screen Button Hints HUD</span>
-                        <span class="setting-sub">Show floating controller button legend bar when a controller is active</span>
-                    </div>
+                    <span class="setting-label">Button Hints HUD</span>
                     <label class="toggle-switch">
                         <input type="checkbox" id="ctrl-hud-toggle" checked onchange="saveCtrlSetting('showHud', this.checked)">
                         <span class="toggle-slider"></span>
@@ -1369,10 +1369,7 @@
                 </div>
 
                 <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Controller UI Sound Effects</span>
-                        <span class="setting-sub">Play subtle navigation and selection feedback tones</span>
-                    </div>
+                    <span class="setting-label">Navigation Sounds</span>
                     <label class="toggle-switch">
                         <input type="checkbox" id="ctrl-sounds-toggle" checked onchange="saveCtrlSetting('uiSounds', this.checked)">
                         <span class="toggle-slider"></span>
@@ -1380,12 +1377,9 @@
                 </div>
 
                 <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Vibration &amp; Haptic Rumble</span>
-                        <span class="setting-sub">Haptic rumble feedback on supported USB &amp; Bluetooth controllers</span>
-                    </div>
-                    <div style="display: flex; align-items: center; gap: 12px;">
-                        <button class="btn-mini" onclick="testControllerRumble()">Test Rumble</button>
+                    <span class="setting-label">Vibration</span>
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <button class="btn-mini" onclick="testControllerRumble()">Test</button>
                         <label class="toggle-switch">
                             <input type="checkbox" id="ctrl-vibration-toggle" checked onchange="saveCtrlSetting('vibration', this.checked)">
                             <span class="toggle-slider"></span>
@@ -1393,77 +1387,66 @@
                     </div>
                 </div>
 
-                <div>
+                <div style="padding-top: 2px;">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                         <span class="setting-sub">Vibration Intensity</span>
-                        <span class="setting-value" id="ctrl-vib-val" style="font-size: 1rem;">70%</span>
+                        <span class="setting-value" id="ctrl-vib-val">70%</span>
                     </div>
                     <input type="range" id="ctrl-vib-slider" min="10" max="100" step="5" value="70" oninput="onCtrlSlider('vibrationIntensity', this.value, 'ctrl-vib-val', '%')">
                 </div>
             </div>
 
-            <!-- CARD 4: ANALOG STICKS, DEADZONES & VIRTUAL POINTER -->
             <div class="settings-card">
                 <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Right-Stick Virtual Cursor</span>
-                        <span class="setting-sub">Air-mouse pointer for streaming web apps (Netflix, Hulu, browsers)</span>
-                    </div>
+                    <span class="setting-label">Right-Stick Cursor</span>
                     <select id="ctrl-cursor-mode" class="custom-select" aria-label="Virtual Cursor Mode" onchange="saveCtrlSetting('cursorMode', this.value)">
-                        <option value="auto">Auto (Wake on Right Stick Anywhere)</option>
-                        <option value="viewer_only">Streaming Viewer Apps Only</option>
-                        <option value="toggle">Toggle Mode (Press R3 Stick Click)</option>
-                        <option value="off">Disabled</option>
+                        <option value="auto">Auto</option>
+                        <option value="viewer_only">Apps Only</option>
+                        <option value="toggle">Toggle (R3)</option>
+                        <option value="off">Off</option>
                     </select>
                 </div>
 
-                <div class="setting-row" style="flex-direction: column; align-items: stretch; gap: 6px;">
+                <div class="setting-row" style="flex-direction: column; align-items: stretch; gap: 4px;">
                     <div style="display: flex; justify-content: space-between;">
-                        <span class="setting-label" style="font-size: 1.05rem;">Virtual Cursor Speed</span>
-                        <span class="setting-value" id="ctrl-cursor-speed-val" style="font-size: 1rem;">100%</span>
+                        <span class="setting-label">Cursor Speed</span>
+                        <span class="setting-value" id="ctrl-cursor-speed-val">100%</span>
                     </div>
                     <input type="range" id="ctrl-cursor-speed" min="30" max="250" step="10" value="100" oninput="onCtrlSlider('cursorSpeed', this.value, 'ctrl-cursor-speed-val', '%')">
                 </div>
 
-                <div class="setting-row" style="flex-direction: column; align-items: stretch; gap: 6px;">
+                <div class="setting-row" style="flex-direction: column; align-items: stretch; gap: 4px;">
                     <div style="display: flex; justify-content: space-between;">
-                        <span class="setting-label" style="font-size: 1.05rem;">Trigger Scroll Speed (L2 / R2)</span>
-                        <span class="setting-value" id="ctrl-scroll-speed-val" style="font-size: 1rem;">100%</span>
+                        <span class="setting-label">Scroll Speed (L2 / R2)</span>
+                        <span class="setting-value" id="ctrl-scroll-speed-val">100%</span>
                     </div>
                     <input type="range" id="ctrl-scroll-speed" min="30" max="250" step="10" value="100" oninput="onCtrlSlider('scrollSpeed', this.value, 'ctrl-scroll-speed-val', '%')">
                 </div>
 
-                <div class="setting-row" style="flex-direction: column; align-items: stretch; gap: 6px;">
+                <div class="setting-row" style="flex-direction: column; align-items: stretch; gap: 4px;">
                     <div style="display: flex; justify-content: space-between;">
-                        <div>
-                            <span class="setting-label" style="font-size: 1.05rem;">Left Stick Deadzone</span>
-                            <span class="setting-sub">Increase if menus scroll on their own (stick drift compensation)</span>
-                        </div>
-                        <span class="setting-value" id="ctrl-ldz-val" style="font-size: 1rem;">18%</span>
+                        <span class="setting-label">Left Stick Deadzone</span>
+                        <span class="setting-value" id="ctrl-ldz-val">18%</span>
                     </div>
                     <input type="range" id="ctrl-ldz-slider" min="5" max="45" step="1" value="18" oninput="onCtrlSlider('leftDeadzone', this.value, 'ctrl-ldz-val', '%'); updateDeadzoneRings();">
                 </div>
 
-                <div class="setting-row" style="flex-direction: column; align-items: stretch; gap: 6px;">
+                <div class="setting-row" style="flex-direction: column; align-items: stretch; gap: 4px;">
                     <div style="display: flex; justify-content: space-between;">
-                        <div>
-                            <span class="setting-label" style="font-size: 1.05rem;">Right Stick Deadzone</span>
-                            <span class="setting-sub">Prevents unintended virtual cursor wake or drift</span>
-                        </div>
-                        <span class="setting-value" id="ctrl-rdz-val" style="font-size: 1rem;">15%</span>
+                        <span class="setting-label">Right Stick Deadzone</span>
+                        <span class="setting-value" id="ctrl-rdz-val">15%</span>
                     </div>
                     <input type="range" id="ctrl-rdz-slider" min="5" max="45" step="1" value="15" oninput="onCtrlSlider('rightDeadzone', this.value, 'ctrl-rdz-val', '%'); updateDeadzoneRings();">
                 </div>
             </div>
 
-            <!-- CARD 5: LIVE CONTROLLER & REMOTE DIAGNOSTICS -->
             <div class="settings-card">
                 <div class="setting-row">
                     <div>
-                        <span class="setting-label">Live Controller &amp; Remote Input Diagnostics</span>
-                        <span class="setting-sub" id="tester-active-name">Press buttons on any connected USB TV remote or gamepad to test</span>
+                        <span class="setting-label">Input Tester</span>
+                        <span class="setting-sub" id="tester-active-name">Waiting for input</span>
                     </div>
-                    <span class="status-badge" id="tester-remote-key-badge" style="background: rgba(255,255,255,0.08); color: #aaa;">Remote Key: —</span>
+                    <span class="status-badge muted" id="tester-remote-key-badge">Key: —</span>
                 </div>
 
                 <div class="tester-grid">
@@ -1472,7 +1455,7 @@
                             <div class="stick-deadzone-ring" id="tester-ldz-ring"></div>
                             <div class="stick-dot" id="tester-lstick-dot"></div>
                         </div>
-                        <span class="setting-sub" id="tester-lstick-coords">L-Stick: 0.00, 0.00</span>
+                        <span class="setting-sub" id="tester-lstick-coords">L: 0.00, 0.00</span>
                     </div>
 
                     <div class="stick-visualizer-wrap">
@@ -1480,25 +1463,25 @@
                             <div class="stick-deadzone-ring" id="tester-rdz-ring"></div>
                             <div class="stick-dot" id="tester-rstick-dot"></div>
                         </div>
-                        <span class="setting-sub" id="tester-rstick-coords">R-Stick: 0.00, 0.00</span>
+                        <span class="setting-sub" id="tester-rstick-coords">R: 0.00, 0.00</span>
                     </div>
 
-                    <div style="display: flex; flex-direction: column; gap: 14px;">
+                    <div style="display: flex; flex-direction: column; gap: 12px;">
                         <div>
-                            <div style="display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--text-muted);">
-                                <span>L2 Trigger</span>
+                            <div style="display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--text-muted);">
+                                <span>L2</span>
                                 <span id="tester-lt-val">0%</span>
                             </div>
-                            <div class="progress-container" style="height: 8px; margin-top: 6px;">
+                            <div class="progress-container" style="margin-top: 4px;">
                                 <div class="progress-bar" id="tester-lt-bar" style="width: 0%; transition: none;"></div>
                             </div>
                         </div>
                         <div>
-                            <div style="display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--text-muted);">
-                                <span>R2 Trigger</span>
+                            <div style="display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--text-muted);">
+                                <span>R2</span>
                                 <span id="tester-rt-val">0%</span>
                             </div>
-                            <div class="progress-container" style="height: 8px; margin-top: 6px;">
+                            <div class="progress-container" style="margin-top: 4px;">
                                 <div class="progress-bar" id="tester-rt-bar" style="width: 0%; transition: none;"></div>
                             </div>
                         </div>
@@ -1508,152 +1491,142 @@
             </div>
 
             <div class="controls">
-                <button class="btn btn-primary" onclick="openRemoteRemapModal()">Remap TV Remote Keys</button>
-                <button class="btn" onclick="openRemapModal()">Remap Controller Buttons</button>
+                <button class="btn btn-primary" onclick="openRemoteRemapModal()">Remap Remote</button>
+                <button class="btn" onclick="openRemapModal()">Remap Controller</button>
                 <button class="btn" onclick="resetAllControllerDefaults()">Reset Defaults</button>
             </div>
         </div>
 
         <!-- PLUGINS TAB -->
         <div id="plugins" class="view">
-            <h2>Plugins &amp; Add-Ons</h2>
+            <h2>Plugins</h2>
 
             <div class="settings-card">
                 <div class="setting-row">
                     <div>
-                        <span class="setting-label">Plugin Repository</span>
-                        <span class="setting-sub" id="plugins-summary-sub">Plugins are downloaded on-demand only when installed</span>
+                        <span class="setting-label">Catalog</span>
+                        <span class="setting-sub" id="plugins-summary-sub">On-demand extensions</span>
                     </div>
-                    <div style="display: flex; align-items: center; gap: 12px;">
+                    <div style="display: flex; align-items: center; gap: 10px;">
                         <span class="status-badge muted" id="plugins-installed-badge">0 Installed</span>
-                        <button class="btn-mini primary" id="btn-refresh-plugins" onclick="refreshPluginsUi(true, true)">Refresh Catalog</button>
+                        <button class="btn-mini" id="btn-refresh-plugins" onclick="refreshPluginsUi(true, true)">Refresh</button>
                     </div>
                 </div>
-                <div class="setting-row" style="gap: 12px; flex-wrap: wrap;">
-                    <input type="url" id="plugins-repo-url" class="api-input" style="flex: 2; min-width: 260px;" placeholder="https://github.com/JakeRowe113/StreamingDevice-Plugins" onchange="onPluginsRepoConfigChange()">
-                    <input type="text" id="plugins-repo-branch" class="api-input" style="max-width: 140px;" placeholder="main" onchange="onPluginsRepoConfigChange()">
+                <div class="setting-row" style="gap: 8px; flex-wrap: wrap;">
+                    <input type="url" id="plugins-repo-url" class="api-input" style="flex: 2; min-width: 240px;" placeholder="https://github.com/JakeRowe113/StreamingDevice-Plugins" onchange="onPluginsRepoConfigChange()">
+                    <input type="text" id="plugins-repo-branch" class="api-input" style="max-width: 120px;" placeholder="main" onchange="onPluginsRepoConfigChange()">
                 </div>
             </div>
 
-            <div id="plugins-catalog-list" style="display: flex; flex-direction: column; gap: 20px;">
-                <div class="settings-card" style="color: var(--text-muted);">Loading plugin catalog from GitHub...</div>
+            <div id="plugins-catalog-list" style="display: flex; flex-direction: column; gap: 12px;">
+                <div class="settings-card" style="color: var(--text-muted);">Loading plugins...</div>
             </div>
         </div>
 
         <!-- API & SERVICES CONFIGURATION TAB -->
         <div id="api" class="view">
-            <h2>API &amp; Services Configuration</h2>
+            <h2>Services</h2>
 
-            <!-- CARD 1: TMDB API -->
             <div class="settings-card">
                 <div class="setting-row">
-                    <div>
-                        <span class="setting-label">TMDB (The Movie Database)</span>
-                        <span class="setting-sub">Powers &ldquo;In Theaters&rdquo; and &ldquo;Trending Now&rdquo; hero banners on the Home screen</span>
-                    </div>
-                    <div style="display: flex; align-items: center; gap: 10px;">
-                        <span class="status-badge muted" id="tmdb-status-badge">Not Configured</span>
-                        <button class="btn-mini" onclick="testTmdbConnection()">Test Key</button>
+                    <span class="setting-label">TMDB</span>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span class="status-badge muted" id="tmdb-status-badge">Not Set</span>
+                        <button class="btn-mini" onclick="testTmdbConnection()">Test</button>
                     </div>
                 </div>
 
                 <div class="api-field-group">
-                    <div class="api-field-header">
-                        <label class="setting-sub" for="api-tmdb-key" style="color: #ccc; font-weight: 600;">TMDB v3 API Key</label>
-                    </div>
+                    <label class="setting-sub" for="api-tmdb-key">v3 API Key</label>
                     <div class="api-input-row">
-                        <input type="password" id="api-tmdb-key" class="api-input" placeholder="Enter TMDB API Key (e.g. a1b2c3d4e5f6...)" autocomplete="off">
+                        <input type="password" id="api-tmdb-key" class="api-input" placeholder="TMDB API Key" autocomplete="off">
                         <button type="button" class="btn-mini" onclick="toggleSecretVisibility('api-tmdb-key', this)">Show</button>
                     </div>
                 </div>
             </div>
 
-            <!-- CARD 2: JELLYFIN MEDIA SERVER -->
             <div class="settings-card">
                 <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Jellyfin Media Server</span>
-                        <span class="setting-sub">Powers &ldquo;From Your Library&rdquo; personal media slides on the Home screen</span>
-                    </div>
-                    <div style="display: flex; align-items: center; gap: 10px;">
-                        <span class="status-badge muted" id="jellyfin-status-badge">Not Configured</span>
-                        <button class="btn-mini" onclick="testJellyfinConnection()">Test Server</button>
+                    <span class="setting-label">Jellyfin</span>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span class="status-badge muted" id="jellyfin-status-badge">Not Set</span>
+                        <button class="btn-mini" onclick="testJellyfinConnection()">Test</button>
                     </div>
                 </div>
 
                 <div class="api-field-group">
-                    <label class="setting-sub" for="api-jellyfin-url" style="color: #ccc; font-weight: 600;">Jellyfin Server URL</label>
+                    <label class="setting-sub" for="api-jellyfin-url">Server URL</label>
                     <div class="api-input-row">
                         <input type="url" id="api-jellyfin-url" class="api-input" placeholder="https://library.rowenetwork.com" autocomplete="off">
                     </div>
                 </div>
 
                 <div class="api-field-group">
-                    <label class="setting-sub" for="api-jellyfin-key" style="color: #ccc; font-weight: 600;">Jellyfin API Key</label>
+                    <label class="setting-sub" for="api-jellyfin-key">API Key</label>
                     <div class="api-input-row">
-                        <input type="password" id="api-jellyfin-key" class="api-input" placeholder="Enter Jellyfin API Key" autocomplete="off">
+                        <input type="password" id="api-jellyfin-key" class="api-input" placeholder="Jellyfin API Key" autocomplete="off">
                         <button type="button" class="btn-mini" onclick="toggleSecretVisibility('api-jellyfin-key', this)">Show</button>
                     </div>
                 </div>
 
                 <div class="api-field-group">
                     <div class="api-field-header">
-                        <label class="setting-sub" for="api-jellyfin-userid" style="color: #ccc; font-weight: 600;">Jellyfin User ID</label>
-                        <button type="button" class="btn-mini primary" onclick="fetchJellyfinUsers()">Fetch Users from Server</button>
+                        <label class="setting-sub" for="api-jellyfin-userid">User ID</label>
+                        <button type="button" class="btn-mini" onclick="fetchJellyfinUsers()">Fetch Users</button>
                     </div>
                     <div class="api-input-row">
-                        <input type="text" id="api-jellyfin-userid" class="api-input" placeholder="32-character Jellyfin User GUID (or click Fetch Users)" autocomplete="off">
+                        <input type="text" id="api-jellyfin-userid" class="api-input" placeholder="User GUID" autocomplete="off">
                         <select id="api-jellyfin-user-picker" class="custom-select" aria-label="Select Jellyfin User" style="display: none;" onchange="if(this.value) document.getElementById('api-jellyfin-userid').value = this.value;">
                         </select>
                     </div>
                 </div>
             </div>
 
-            <!-- CARD 3: ROWE NETWORK LISTS API -->
             <div class="settings-card">
                 <div class="setting-row">
-                    <div>
-                        <span class="setting-label">Rowe Network Lists API</span>
-                        <span class="setting-sub">Shared API credentials for Rowe Network Lists</span>
-                    </div>
-                    <div style="display: flex; align-items: center; gap: 10px;">
-                        <span class="status-badge muted" id="rowe-status-badge">Not Configured</span>
-                        <button class="btn-mini" onclick="testRoweListsApi()">Test API</button>
+                    <span class="setting-label">Rowe Lists</span>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span class="status-badge muted" id="rowe-status-badge">Not Set</span>
+                        <button class="btn-mini" onclick="testRoweListsApi()">Test</button>
                     </div>
                 </div>
 
                 <div class="api-field-group">
-                    <label class="setting-sub" for="api-rowe-url" style="color: #ccc; font-weight: 600;">API Base URL</label>
+                    <label class="setting-sub" for="api-rowe-url">Base URL</label>
                     <div class="api-input-row">
                         <input type="url" id="api-rowe-url" class="api-input" placeholder="https://api.rowenetwork.com" autocomplete="off">
                     </div>
                 </div>
 
                 <div class="api-field-group">
-                    <label class="setting-sub" for="api-rowe-key" style="color: #ccc; font-weight: 600;">API Key (x-api-key)</label>
+                    <label class="setting-sub" for="api-rowe-key">API Key</label>
                     <div class="api-input-row">
-                        <input type="password" id="api-rowe-key" class="api-input" placeholder="Enter your x-api-key" autocomplete="off">
+                        <input type="password" id="api-rowe-key" class="api-input" placeholder="x-api-key" autocomplete="off">
                         <button type="button" class="btn-mini" onclick="toggleSecretVisibility('api-rowe-key', this)">Show</button>
                     </div>
                 </div>
             </div>
 
             <div class="controls">
-                <button class="btn btn-primary" onclick="saveApiConfigSettings()">Save API Settings</button>
-                <button class="btn" onclick="testAllApiConnections()">Test All Connections</button>
-                <button class="btn btn-danger" onclick="clearApiConfigSettings()">Clear API Keys</button>
+                <button class="btn btn-primary" onclick="saveApiConfigSettings()">Save</button>
+                <button class="btn" onclick="testAllApiConnections()">Test All</button>
+                <button class="btn btn-danger" onclick="clearApiConfigSettings()">Clear Keys</button>
             </div>
         </div>
 
-        <!-- NEW ABOUT TAB -->
+        <!-- ABOUT TAB -->
         <div id="about" class="view">
             <h2>About</h2>
             
             <div class="settings-card about-content">
-                <h3 class="about-title">Made with Love, Jake Rowe</h3>
-                <div class="controls" style="justify-content: center;">
-                    <a href="viewer.html?url=https://www.jakerowe.me" class="btn btn-primary">Homepage</a>
-                    <a href="viewer.html?url=https://www.rowenetwork.com" class="btn btn-primary">Rowe Network</a>
+                <img src="https://resources.jakerowe.me/logos/rowe/logo-white.png" alt="Rowe" style="height: 28px; width: auto; opacity: 0.9;">
+                <div>
+                    <h3 class="about-title">Rowe Streaming Host</h3>
+                    <span class="setting-sub">Designed &amp; built by Jake Rowe</span>
+                </div>
+                <div class="controls" style="margin: 4px 0 0 0;">
+                    <a href="viewer.html?url=https://www.jakerowe.me" class="btn btn-primary">jakerowe.me</a>
+                    <a href="viewer.html?url=https://www.rowenetwork.com" class="btn">Rowe Network</a>
                 </div>
             </div>
         </div>
@@ -1844,11 +1817,11 @@
             const btn = document.getElementById('btn-check-updates');
             const sub = document.getElementById('sys-update-sub');
             const logBox = document.getElementById('gh-changelog-box');
-            if (btn) { btn.disabled = true; btn.innerText = 'Checking GitHub...'; }
+            if (btn) { btn.disabled = true; btn.innerText = 'Checking...'; }
             setApiBadge('sys-update-badge', 'Checking...', 'warn');
 
             const res = await updater.checkForUpdates();
-            if (btn) { btn.disabled = false; btn.innerText = 'Check for GitHub Updates'; }
+            if (btn) { btn.disabled = false; btn.innerText = 'Check for Updates'; }
 
             if (!res.ok) {
                 setApiBadge('sys-update-badge', 'Check Failed', 'error');
@@ -1902,7 +1875,7 @@
             setApiBadge('sys-update-badge', 'Updating...', 'warn');
 
             const res = await updater.installUpdate({ forceStashLocal });
-            if (btn) { btn.disabled = false; btn.innerText = 'Pull Latest & Restart App'; }
+            if (btn) { btn.disabled = false; btn.innerText = 'Update & Restart'; }
 
             if (!res.ok && res.needsForceConfirm) {
                 setApiBadge('sys-update-badge', 'Local Edits Found', 'warn');
@@ -2373,7 +2346,6 @@
                 document.getElementById('cpu-cores').innerText = `${cpus.length} Threads`;
             }
             document.getElementById('sys-arch').innerText = `${os.arch().toUpperCase()} (${os.platform()})`;
-            document.getElementById('sys-endian').innerText = os.endianness() === 'LE' ? 'Little-Endian (LE)' : 'Big-Endian (BE)';
             document.getElementById('sys-temp').innerText = readCpuTemperature();
 
             const loads = os.loadavg();
@@ -2390,7 +2362,7 @@
             prevCpuSnapshot = curSnap;
 
             document.getElementById('cpu-load').innerText = `${cpuPercent}%`;
-            document.getElementById('cpu-load-sub').innerText = `Load avg (1m / 5m / 15m): ${loads[0].toFixed(2)} / ${loads[1].toFixed(2)} / ${loads[2].toFixed(2)}`;
+            document.getElementById('cpu-load-sub').innerText = `Avg: ${loads[0].toFixed(2)} / ${loads[1].toFixed(2)} / ${loads[2].toFixed(2)}`;
             document.getElementById('cpu-bar').style.width = `${cpuPercent}%`;
 
             if (!gpuDetectedOnce || forceGpu) {
@@ -2451,7 +2423,7 @@
                 for (let i = 0; i < iface.length; i++) {
                     const alias = iface[i];
                     if (alias.family === 'IPv4' && !alias.internal) {
-                        localIP = `${alias.address}${alias.cidr ? ' (' + alias.cidr.split('/')[1] + '-bit)' : ''}`;
+                        localIP = alias.address;
                         activeInterface = devName;
                         macAddr = alias.mac && alias.mac !== '00:00:00:00:00:00' ? alias.mac.toUpperCase() : '';
                         break outerLoop;
@@ -2460,7 +2432,7 @@
             }
 
             document.getElementById('net-ip').innerText = localIP;
-            document.getElementById('net-interface').innerText = macAddr ? `${activeInterface} (${macAddr})` : activeInterface;
+            document.getElementById('net-interface').innerText = macAddr ? `${activeInterface} • ${macAddr}` : activeInterface;
 
             // Check NetworkManager active connection name & internet connectivity
             const [connRes, nmStateRes] = await Promise.all([
@@ -2590,7 +2562,7 @@
                 runFileAsync('nmcli', ['-t', '-f', 'NAME,TYPE', 'connection', 'show'], 5000)
             ]);
 
-            if (scanBtn) { scanBtn.disabled = false; scanBtn.innerText = 'Scan Wi-Fi Networks'; }
+            if (scanBtn) { scanBtn.disabled = false; scanBtn.innerText = 'Scan'; }
 
             const savedProfiles = new Set();
             if (savedRes.ok) {
@@ -2656,9 +2628,9 @@
                         <span class="${barsLit >= 4 ? 'lit' : ''}"></span>
                     </div>
                 `;
-                const connPill = net.inUse ? `<span class="pill-tag connected">Connected</span>` : (net.saved ? `<span class="pill-tag bt">Saved</span>` : '');
-                const bandPill = net.band ? `<span class="pill-tag usb">${escapeUiText(net.band)}</span>` : '';
-                const secText = net.isOpen ? 'Open Network' : net.security;
+                const connPill = net.inUse ? `<span class="pill-tag connected">Connected</span>` : '';
+                const secText = net.isOpen ? 'Open' : net.security;
+                const subMeta = [net.band, secText, (net.saved && !net.inUse) ? 'Saved' : ''].filter(Boolean).join(' • ');
 
                 const encodedSsid = encodeURIComponent(net.ssid);
                 const encodedSec = encodeURIComponent(net.security);
@@ -2684,19 +2656,18 @@
                 return `
                     <div class="device-item" data-wifi-idx="${idx}">
                         <div class="device-meta">
-                            <div class="device-icon-box" style="${net.inUse ? 'border-color: var(--success-color); background: rgba(46,213,115,0.12);' : ''}">
+                            <div class="device-icon-box" style="${net.inUse ? 'border-color: rgba(34,197,94,0.3); background: rgba(34,197,94,0.08);' : ''}">
                                 ${barsHtml}
                             </div>
                             <div>
                                 <div class="device-title">
                                     <span>${escapeUiText(net.ssid)}</span>
                                     ${connPill}
-                                    ${bandPill}
                                 </div>
-                                <div class="device-sub">${escapeUiText(secText)} &bull; Signal ${net.signal}%</div>
+                                <div class="device-sub">${escapeUiText(subMeta)}</div>
                             </div>
                         </div>
-                        <div style="display: flex; gap: 8px; align-items: center;">
+                        <div style="display: flex; gap: 6px; align-items: center;">
                             ${actions}
                         </div>
                     </div>
@@ -3979,32 +3950,24 @@
 
             container.innerHTML = list.map(c => {
                 const isRemote = c.deviceKind === 'remote';
-                const badgeCls = getTransportBadgeClass(c.connectionType);
                 const battHtml = c.battery !== null && c.battery !== undefined
-                    ? `<span class="pill-tag battery">&#128267; ${c.battery}%${c.batteryStatus ? ' • ' + escapeUiText(c.batteryStatus) : ''}</span>`
+                    ? `<span class="pill-tag battery">${c.battery}%</span>`
                     : '';
                 const subDetails = isRemote
-                    ? [
-                        'TV Remote',
-                        c.vpId && c.vpId !== '0000:0000' ? `ID ${c.vpId}` : '',
-                        c.mac ? `MAC ${c.mac}` : '',
-                        'Active (HID Remote)'
-                    ].filter(Boolean).join(' • ')
+                    ? ['TV Remote', c.connectionType].filter(Boolean).join(' • ')
                     : [
                         `Player ${c.slot}`,
-                        c.brand ? c.brand.toUpperCase() : 'HID',
-                        c.vpId && c.vpId !== '0000:0000' ? `ID ${c.vpId}` : '',
-                        c.mac ? `MAC ${c.mac}` : '',
-                        c.activeInWebApi ? `${c.buttonsCount} btns / ${c.axesCount} axes` : 'Standby (press any button)'
+                        c.connectionType,
+                        c.activeInWebApi ? '' : 'Standby'
                     ].filter(Boolean).join(' • ');
 
                 const iconSvg = isRemote
-                    ? `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    ? `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                             <rect x="7" y="2" width="10" height="20" rx="3"></rect>
                             <circle cx="12" cy="8" r="2"></circle>
                             <path d="M10 14h4M10 17h4"></path>
                        </svg>`
-                    : `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    : `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                             <rect x="2" y="6" width="20" height="12" rx="5"></rect>
                             <path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"></path>
                        </svg>`;
@@ -4018,15 +3981,14 @@
                             <div>
                                 <div class="device-title">
                                     <span>${escapeUiText(c.name)}</span>
-                                    <span class="pill-tag ${badgeCls}">${escapeUiText(c.connectionType)}</span>
                                     ${battHtml}
                                 </div>
                                 <div class="device-sub">${escapeUiText(subDetails)}</div>
                             </div>
                         </div>
-                        <div style="display: flex; gap: 8px; align-items: center;">
-                            ${(!isRemote && c.activeInWebApi) ? `<button class="btn-mini" onclick="window.ControllerManager.triggerRumble(220, 0.7, 0.8, ${c.index})">Ping Rumble</button>` : ''}
-                            ${isRemote ? `<button class="btn-mini" onclick="openRemoteRemapModal()">Remap Keys</button>` : ''}
+                        <div style="display: flex; gap: 6px; align-items: center;">
+                            ${(!isRemote && c.activeInWebApi) ? `<button class="btn-mini" onclick="window.ControllerManager.triggerRumble(220, 0.7, 0.8, ${c.index})">Rumble</button>` : ''}
+                            ${isRemote ? `<button class="btn-mini" onclick="openRemoteRemapModal()">Remap</button>` : ''}
                             ${c.mac ? `<button class="btn-mini danger" onclick="disconnectBtDevice('${escapeUiText(c.mac)}')">Disconnect</button>` : ''}
                         </div>
                     </div>
@@ -4062,17 +4024,20 @@
             }
             if (badge) {
                 if (status.discovering) {
-                    badge.innerText = 'Scanning...';
-                    badge.style.backgroundColor = 'rgba(255, 215, 0, 0.18)';
-                    badge.style.color = 'var(--accent-color)';
+                    badge.innerText = 'Scanning';
+                    badge.className = 'status-badge warn';
+                    badge.style.backgroundColor = '';
+                    badge.style.color = '';
                 } else if (status.powered) {
-                    badge.innerText = 'Powered On';
-                    badge.style.backgroundColor = 'rgba(46, 213, 115, 0.15)';
-                    badge.style.color = 'var(--success-color)';
+                    badge.innerText = 'On';
+                    badge.className = 'status-badge success';
+                    badge.style.backgroundColor = '';
+                    badge.style.color = '';
                 } else {
-                    badge.innerText = 'Powered Off';
-                    badge.style.backgroundColor = 'rgba(255, 255, 255, 0.08)';
-                    badge.style.color = '#aaa';
+                    badge.innerText = 'Off';
+                    badge.className = 'status-badge muted';
+                    badge.style.backgroundColor = '';
+                    badge.style.color = '';
                 }
             }
 
@@ -4110,10 +4075,10 @@
 
             if (filtered.length === 0) {
                 container.innerHTML = `
-                    <div style="color: var(--text-muted); padding: 12px; border: 1px dashed #333; border-radius: 12px;">
+                    <div style="color: var(--text-muted); font-size: 0.85rem; padding: 10px 12px; border: 1px dashed var(--border-subtle); border-radius: 10px;">
                         ${window.ControllerManager.bluetooth.isScanning()
-                            ? 'Scanning nearby Bluetooth devices... Put your controller into pairing mode now.'
-                            : 'No paired or discovered Bluetooth devices shown. Click "Scan for Bluetooth Controllers" to discover nearby gamepads.'}
+                            ? 'Scanning nearby devices...'
+                            : 'No devices found.'}
                     </div>
                 `;
                 return;
@@ -4122,9 +4087,8 @@
             container.innerHTML = filtered.map(d => {
                 const statePill = d.connected
                     ? `<span class="pill-tag connected">Connected</span>`
-                    : (d.paired ? `<span class="pill-tag bt">Paired</span>` : `<span class="pill-tag">Available</span>`);
-                const ctrlPill = d.isController ? `<span class="pill-tag usb">Controller</span>` : '';
-                const battPill = d.battery !== null ? `<span class="pill-tag battery">&#128267; ${d.battery}%</span>` : '';
+                    : (d.paired ? `<span class="pill-tag">Paired</span>` : '');
+                const battPill = d.battery !== null ? `<span class="pill-tag battery">${d.battery}%</span>` : '';
 
                 let actionsHtml = '';
                 if (d.connected) {
@@ -4139,15 +4103,15 @@
                     `;
                 } else {
                     actionsHtml = `
-                        <button class="btn-mini primary" onclick="connectBtDevice('${escapeUiText(d.mac)}', '${escapeUiText(d.name)}', this)">Pair &amp; Connect</button>
+                        <button class="btn-mini primary" onclick="connectBtDevice('${escapeUiText(d.mac)}', '${escapeUiText(d.name)}', this)">Pair</button>
                     `;
                 }
 
                 return `
                     <div class="device-item">
                         <div class="device-meta">
-                            <div class="device-icon-box" style="${d.connected ? 'border-color: var(--success-color); color: var(--success-color); background: rgba(46,213,115,0.12);' : ''}">
-                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <div class="device-icon-box" style="${d.connected ? 'border-color: rgba(34,197,94,0.3); color: #4ade80; background: rgba(34,197,94,0.08);' : ''}">
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                                     <polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5"></polyline>
                                 </svg>
                             </div>
@@ -4155,13 +4119,12 @@
                                 <div class="device-title">
                                     <span>${escapeUiText(d.name)}</span>
                                     ${statePill}
-                                    ${ctrlPill}
                                     ${battPill}
                                 </div>
-                                <div class="device-sub">MAC ${escapeUiText(d.mac)}${d.icon ? ' • ' + escapeUiText(d.icon) : ''}</div>
+                                <div class="device-sub">${escapeUiText(d.mac)}</div>
                             </div>
                         </div>
-                        <div style="display: flex; gap: 8px; align-items: center;">
+                        <div style="display: flex; gap: 6px; align-items: center;">
                             ${actionsHtml}
                         </div>
                     </div>
@@ -4174,17 +4137,17 @@
             const btn = document.getElementById('bt-scan-btn');
             if (window.ControllerManager.bluetooth.isScanning()) {
                 window.ControllerManager.bluetooth.stopScan();
-                btn.innerText = 'Scan for Bluetooth Controllers';
+                btn.innerText = 'Scan';
                 refreshBluetoothAll();
                 return;
             }
-            btn.innerText = 'Stop Scanning...';
-            document.getElementById('bt-status-badge').innerText = 'Scanning...';
+            btn.innerText = 'Stop';
+            document.getElementById('bt-status-badge').innerText = 'Scanning';
             await window.ControllerManager.bluetooth.startScan(14000, (devs, stillScanning) => {
                 cachedBtDevices = devs;
                 renderBluetoothDeviceList(devs);
                 if (!stillScanning) {
-                    btn.innerText = 'Scan for Bluetooth Controllers';
+                    btn.innerText = 'Scan';
                     refreshBluetoothAll();
                 }
             });
@@ -4428,13 +4391,11 @@
                     const badge = document.getElementById('tester-remote-key-badge');
                     if (!badge) return;
                     const label = key && key !== 'Unidentified' ? key : (code || 'Key');
-                    badge.innerText = `Remote Key: ${label}`;
-                    badge.style.background = 'rgba(255, 215, 0, 0.22)';
-                    badge.style.color = 'var(--accent-color)';
+                    badge.innerText = `Key: ${label}`;
+                    badge.className = 'status-badge warn';
                     if (remoteKeyClearTimer) clearTimeout(remoteKeyClearTimer);
                     remoteKeyClearTimer = setTimeout(() => {
-                        badge.style.background = 'rgba(255, 255, 255, 0.08)';
-                        badge.style.color = '#aaa';
+                        badge.className = 'status-badge muted';
                     }, 1200);
                 });
 
@@ -4757,7 +4718,7 @@
             if (refBtn && forceRefresh) { refBtn.disabled = true; refBtn.innerText = 'Checking...'; }
             syncPluginsRepoInputs();
             const res = await pluginsManager.getPluginStatuses(forceRefresh);
-            if (refBtn) { refBtn.disabled = false; refBtn.innerText = 'Refresh Catalog'; }
+            if (refBtn) { refBtn.disabled = false; refBtn.innerText = 'Refresh'; }
             const list = res.plugins || [];
             const installedCount = list.filter(p => p.installed).length;
             const updatesCount = list.filter(p => p.updateAvailable).length;
@@ -4768,7 +4729,7 @@
                 } else if (updatesCount > 0) {
                     notifySettingToast('Plugin Updates Available', `${updatesCount} installed plugin${updatesCount === 1 ? '' : 's'} can be updated.`);
                 } else {
-                    notifySettingToast('Plugins Up to Date', `Checked ${list.length} plugin${list.length === 1 ? '' : 's'} — all installed plugins are on the latest version.`);
+                    notifySettingToast('Plugins Up to Date', `Checked ${list.length} plugin${list.length === 1 ? '' : 's'}.`);
                 }
             }
 
@@ -4778,20 +4739,18 @@
             }
             if (sub) {
                 if (!res.ok && res.message) {
-                    sub.innerText = `Registry offline (${res.message}) — showing cached/installed plugins`;
+                    sub.innerText = `Offline — showing cached plugins`;
                 } else {
                     sub.innerText = installedCount > 0
-                        ? `${installedCount} active plugin${installedCount === 1 ? '' : 's'} — downloaded on-demand into ~/.config/streaming-device/plugins/`
-                        : 'Plugins are downloaded on-demand only when installed';
+                        ? `${installedCount} active`
+                        : 'On-demand extensions';
                 }
             }
 
             if (list.length === 0) {
-                const cfg = pluginsManager.loadPluginsConfig();
                 container.innerHTML = `
-                    <div class="settings-card" style="color: var(--text-muted); line-height: 1.6;">
-                        No plugins found in <b>${escapeUiText(cfg.repoUrl)}</b> (${escapeUiText(cfg.branch)}).<br>
-                        Make sure <code>registry.json</code> is pushed to your plugins repository, then click <b>Refresh Catalog</b>.
+                    <div class="settings-card" style="color: var(--text-muted);">
+                        No plugins found. Check repository settings and click Refresh.
                     </div>
                 `;
                 return;
@@ -4800,78 +4759,69 @@
             container.innerHTML = list.map(p => {
                 const busy = pluginBusyState[p.id] || null;
                 const logs = pluginLogsCache[p.id] || [];
-                let statusText = p.installed ? (p.updateAvailable ? 'Update Available' : 'Installed ✓') : 'Not Installed';
-                let statusStyle = p.installed
-                    ? (p.updateAvailable
-                        ? 'background: rgba(255, 215, 0, 0.18); color: var(--accent-color);'
-                        : 'background: rgba(46, 213, 115, 0.15); color: var(--success-color);')
-                    : 'background: rgba(255, 255, 255, 0.08); color: #aaa;';
+                let badgeHtml = '';
                 if (busy === 'installing') {
-                    statusText = 'Installing...';
-                    statusStyle = 'background: rgba(255, 215, 0, 0.18); color: var(--accent-color);';
+                    badgeHtml = `<span class="status-badge warn">Installing</span>`;
                 } else if (busy === 'uninstalling') {
-                    statusText = 'Uninstalling...';
-                    statusStyle = 'background: rgba(255, 71, 87, 0.18); color: var(--danger-color);';
+                    badgeHtml = `<span class="status-badge error">Removing</span>`;
+                } else if (p.installed && p.updateAvailable) {
+                    badgeHtml = `<span class="status-badge warn">Update</span>`;
+                } else if (p.installed) {
+                    badgeHtml = `<span class="status-badge success">Installed</span>`;
                 }
 
                 const verLabel = p.installed
-                    ? (p.updateAvailable
-                        ? (p.installedVersion && p.latestVersion && p.installedVersion !== p.latestVersion
-                            ? `v${p.installedVersion} → v${p.latestVersion}`
-                            : `v${p.installedVersion || p.latestVersion || '1.0.0'} (new revision)`)
+                    ? (p.updateAvailable && p.installedVersion && p.latestVersion && p.installedVersion !== p.latestVersion
+                        ? `v${p.installedVersion} → v${p.latestVersion}`
                         : `v${p.installedVersion || p.version || '1.0.0'}`)
                     : `v${p.latestVersion || p.version || '1.0.0'}`;
 
-                const metaParts = [p.category, verLabel, p.author].filter(Boolean).join(' • ');
-                const tagsHtml = (p.tags || []).map(t => `<span class="pill-tag usb">${escapeUiText(t)}</span>`).join('');
-
                 let actionsHtml = '';
                 if (busy) {
-                    actionsHtml = `<button class="btn-mini" disabled>${busy === 'installing' ? 'Installing...' : 'Uninstalling...'}</button>`;
+                    actionsHtml = `<button class="btn-mini" disabled>${busy === 'installing' ? 'Installing...' : 'Removing...'}</button>`;
                 } else if (p.installed) {
                     const pageUrlAttr = p.pageUrl ? escapeUiText(p.pageUrl) : '';
                     actionsHtml = `
                         <button class="btn-mini primary" onclick="launchInstalledPlugin('${escapeUiText(p.id)}', '${escapeUiText(p.name)}', '${pageUrlAttr}')">${p.pageUrl ? 'Open' : 'Launch'}</button>
                         ${p.updateAvailable
                             ? `<button class="btn-mini primary" onclick="installPluginAction('${escapeUiText(p.id)}', '${escapeUiText(p.name)}')">Update</button>`
-                            : `<button class="btn-mini" onclick="installPluginAction('${escapeUiText(p.id)}', '${escapeUiText(p.name)}')">Reinstall</button>`}
-                        <button class="btn-mini danger" onclick="uninstallPluginAction('${escapeUiText(p.id)}', '${escapeUiText(p.name)}')">Uninstall</button>
+                            : ''}
+                        <button class="btn-mini danger" onclick="uninstallPluginAction('${escapeUiText(p.id)}', '${escapeUiText(p.name)}')">Remove</button>
                     `;
                 } else {
                     actionsHtml = `
-                        <button class="btn-mini primary" onclick="installPluginAction('${escapeUiText(p.id)}', '${escapeUiText(p.name)}')">Install Plugin</button>
+                        <button class="btn-mini primary" onclick="installPluginAction('${escapeUiText(p.id)}', '${escapeUiText(p.name)}')">Install</button>
                     `;
                 }
 
                 const iconInner = p.svgIcon === 'router'
-                    ? `<svg viewBox="0 0 24 24" style="width: 32px; height: 32px; stroke: #2ed573; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="M8.5 11.5a5 5 0 0 1 7 0"></path><path d="M10.5 14a2 2 0 0 1 3 0"></path><line x1="12" y1="16.5" x2="12.01" y2="16.5"></line></svg>`
+                    ? `<svg viewBox="0 0 24 24" style="width: 22px; height: 22px; stroke: #4ade80; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="M8.5 11.5a5 5 0 0 1 7 0"></path><path d="M10.5 14a2 2 0 0 1 3 0"></path><line x1="12" y1="16.5" x2="12.01" y2="16.5"></line></svg>`
                     : `<img src="${escapeUiText(p.logo)}" alt="${escapeUiText(p.name)}" style="width: 100%; height: 100%; object-fit: contain;">`;
 
                 const logDisplay = (busy || logs.length > 0) ? 'block' : 'none';
                 const logContent = escapeUiText(logs.slice(-18).join('\n'));
 
                 return `
-                    <div class="settings-card" id="plugin-card-${escapeUiText(p.id)}">
-                        <div class="setting-row" style="align-items: flex-start; gap: 18px;">
-                            <div style="display: flex; gap: 16px; align-items: flex-start; flex: 1;">
-                                <div style="width: 56px; height: 56px; border-radius: 14px; background: #1c1c22; border: 1px solid #2e2e36; display: flex; align-items: center; justify-content: center; flex-shrink: 0; padding: 10px; box-sizing: border-box;">
+                    <div class="settings-card" id="plugin-card-${escapeUiText(p.id)}" style="margin-bottom: 0;">
+                        <div class="setting-row" style="align-items: center; gap: 16px;">
+                            <div style="display: flex; gap: 14px; align-items: center; flex: 1;">
+                                <div style="width: 44px; height: 44px; border-radius: 11px; background: #111114; border: 1px solid var(--border-subtle); display: flex; align-items: center; justify-content: center; flex-shrink: 0; padding: 8px; box-sizing: border-box;">
                                     ${iconInner}
                                 </div>
-                                <div style="display: flex; flex-direction: column; gap: 6px;">
-                                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                                        <span class="setting-label" style="font-size: 1.2rem;">${escapeUiText(p.name)}</span>
-                                        <span class="status-badge" style="${statusStyle}">${escapeUiText(statusText)}</span>
-                                        ${tagsHtml}
+                                <div style="display: flex; flex-direction: column; gap: 3px;">
+                                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                                        <span class="setting-label">${escapeUiText(p.name)}</span>
+                                        <span style="font-size: 0.78rem; color: #71717a;">${escapeUiText(verLabel)}</span>
+                                        ${badgeHtml}
                                     </div>
-                                    <span class="setting-sub" style="color: #aaa;">${escapeUiText(metaParts)}</span>
-                                    <p style="margin: 4px 0 0 0; color: #ccc; font-size: 0.94rem; line-height: 1.5;">${escapeUiText(p.description)}</p>
+                                    <span class="setting-sub" style="margin-top: 0;">${escapeUiText(p.description)}</span>
                                 </div>
                             </div>
-                            <div style="display: flex; gap: 10px; align-items: center; flex-shrink: 0;">
+                            <div style="display: flex; gap: 8px; align-items: center; flex-shrink: 0;">
                                 ${actionsHtml}
                             </div>
                         </div>
-                        <pre id="plugin-log-${escapeUiText(p.id)}" style="display: ${logDisplay}; margin: 8px 0 0 0; padding: 12px 14px; background: #0b0b0e; border: 1px solid #282830; border-radius: 10px; color: #bbb; font-family: monospace; font-size: 0.82rem; max-height: 180px; overflow-y: auto; white-space: pre-wrap;">${logContent}</pre>
+                        <pre id="plugin-log-${escapeUiText(p.id)}" style="display: ${logDisplay}; margin: 6px 0 0 0; padding: 10px 12px; background: #000000; border: 1px solid var(--border-subtle); border-radius: 9px; color: #a1a1aa; font-family: monospace; font-size: 0.78rem; max-height: 160px; overflow-y: auto; white-space: pre-wrap;">${logContent}</pre>
                     </div>
                 `;
             }).join('');
@@ -4983,36 +4933,36 @@
 
     <!-- WI-FI PASSWORD & HIDDEN NETWORK MODAL -->
     <div id="wifi-connect-modal" onclick="if(event.target===this) closeWifiModal()">
-        <div class="remap-box" style="max-width: 480px;">
+        <div class="remap-box" style="max-width: 440px;">
             <div style="display: flex; justify-content: space-between; align-items: center;">
-                <h3 id="wifi-modal-title" style="margin: 0; color: var(--accent-color); font-size: 1.35rem;">Connect to Wi-Fi</h3>
+                <h3 id="wifi-modal-title" style="margin: 0; color: #ffffff; font-size: 1.15rem; font-weight: 600; letter-spacing: -0.02em;">Connect to Wi-Fi</h3>
                 <button class="btn-mini" onclick="closeWifiModal()">Cancel</button>
             </div>
-            <span id="wifi-modal-sec" style="color: var(--text-muted); font-size: 0.9rem;">Security: WPA2</span>
+            <span id="wifi-modal-sec" style="color: var(--text-muted); font-size: 0.82rem;">WPA2</span>
 
             <div id="wifi-hidden-ssid-group" class="api-field-group" style="display: none;">
-                <label class="setting-sub" for="wifi-hidden-ssid-input" style="color: #ccc; font-weight: 600;">Network Name (SSID)</label>
-                <input type="text" id="wifi-hidden-ssid-input" class="api-input" placeholder="Enter hidden network SSID" autocomplete="off">
+                <label class="setting-sub" for="wifi-hidden-ssid-input">SSID</label>
+                <input type="text" id="wifi-hidden-ssid-input" class="api-input" placeholder="Network SSID" autocomplete="off">
             </div>
 
             <div class="api-field-group">
-                <label class="setting-sub" for="wifi-password-input" style="color: #ccc; font-weight: 600;">Wi-Fi Password</label>
+                <label class="setting-sub" for="wifi-password-input">Password</label>
                 <div class="api-input-row">
-                    <input type="password" id="wifi-password-input" class="api-input" placeholder="Enter wireless password" autocomplete="off" onkeydown="if(event.key==='Enter') submitWifiModal()">
+                    <input type="password" id="wifi-password-input" class="api-input" placeholder="Password" autocomplete="off" onkeydown="if(event.key==='Enter') submitWifiModal()">
                     <button type="button" id="wifi-pass-toggle-btn" class="btn-mini" onclick="toggleSecretVisibility('wifi-password-input', this)">Show</button>
                 </div>
             </div>
 
-            <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; color: #ccc; font-size: 0.92rem;">
-                <input type="checkbox" id="wifi-autoconnect-check" checked style="width: 18px; height: 18px; accent-color: var(--accent-color);">
-                Connect automatically when in range
+            <label style="display: flex; align-items: center; gap: 9px; cursor: pointer; color: #a1a1aa; font-size: 0.86rem;">
+                <input type="checkbox" id="wifi-autoconnect-check" checked style="width: 16px; height: 16px; accent-color: #ffffff;">
+                Auto-connect
             </label>
 
-            <div id="wifi-modal-error" style="color: var(--danger-color); font-size: 0.88rem; min-height: 18px;"></div>
+            <div id="wifi-modal-error" style="color: #f87171; font-size: 0.82rem; min-height: 16px;"></div>
 
-            <div style="display: flex; justify-content: flex-end; gap: 12px; padding-top: 8px; border-top: 1px solid #2b2b32;">
+            <div style="display: flex; justify-content: flex-end; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border-subtle);">
                 <button class="btn-mini" onclick="closeWifiModal()">Cancel</button>
-                <button class="btn-mini primary" id="wifi-modal-submit" onclick="submitWifiModal()">Join Network</button>
+                <button class="btn-mini primary" id="wifi-modal-submit" onclick="submitWifiModal()">Join</button>
             </div>
         </div>
     </div>
@@ -5021,15 +4971,15 @@
     <div id="gp-remap-modal" onclick="if(event.target===this) closeRemapModal()">
         <div class="remap-box">
             <div style="display: flex; justify-content: space-between; align-items: center;">
-                <h3 style="margin: 0; color: var(--accent-color); font-size: 1.4rem;">Remap Controller Buttons</h3>
+                <h3 style="margin: 0; color: #ffffff; font-size: 1.15rem; font-weight: 600; letter-spacing: -0.02em;">Remap Buttons</h3>
                 <button class="btn-mini" onclick="closeRemapModal()">Close</button>
             </div>
-            <p style="margin: 0; color: var(--text-muted); font-size: 0.9rem;">
-                Select an action below, then press the desired physical button on your controller.
+            <p style="margin: 0; color: var(--text-muted); font-size: 0.84rem;">
+                Select an action, then press a button.
             </p>
             <div class="remap-list" id="gp-remap-rows"></div>
-            <div style="display: flex; justify-content: flex-end; gap: 12px; padding-top: 8px; border-top: 1px solid #2b2b32;">
-                <button class="btn-mini danger" onclick="resetRemapDefaults()">Reset Default Mapping</button>
+            <div style="display: flex; justify-content: flex-end; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border-subtle);">
+                <button class="btn-mini danger" onclick="resetRemapDefaults()">Reset</button>
                 <button class="btn-mini primary" onclick="closeRemapModal()">Done</button>
             </div>
         </div>
@@ -5038,11 +4988,11 @@
     <!-- CONFIRMATION MODAL FOR DISPLAY RESOLUTION CHANGES -->
     <div id="confirm-modal">
         <div class="confirm-box">
-            <h3 style="margin-top: 0; color: var(--accent-color); font-size: 1.5rem;">Keep Display Settings?</h3>
-            <p style="color: #ccc; line-height: 1.6; margin: 16px 0;">New resolution and refresh rate applied. Reverting back to previous settings in <b id="countdown-timer" style="color: #fff; font-size: 1.25rem;">15</b> seconds.</p>
-            <div style="display: flex; gap: 16px; justify-content: center; margin-top: 24px;">
-                <button class="btn btn-primary" onclick="keepDisplayChanges()">Keep Changes</button>
-                <button class="btn btn-danger" onclick="revertDisplayChanges()">Revert Now</button>
+            <h3 style="margin-top: 0; color: #ffffff; font-size: 1.2rem; font-weight: 600; letter-spacing: -0.02em;">Keep Display Settings?</h3>
+            <p style="color: #a1a1aa; font-size: 0.9rem; line-height: 1.55; margin: 12px 0;">Reverting in <b id="countdown-timer" style="color: #fff;">15</b>s.</p>
+            <div style="display: flex; gap: 10px; justify-content: center; margin-top: 20px;">
+                <button class="btn btn-primary" onclick="keepDisplayChanges()">Keep</button>
+                <button class="btn btn-danger" onclick="revertDisplayChanges()">Revert</button>
             </div>
         </div>
     </div>
