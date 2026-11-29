@@ -1,0 +1,6 @@
+# Local runtime & staging folders
+node_modules/
+package.json
+package-lock.json
+bass.mp3
+StreamingDevice-Plugins/

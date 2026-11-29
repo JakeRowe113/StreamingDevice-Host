@@ -2862,7 +2862,7 @@
             if (settings.remoteEnabled === false) return;
             playUiTone('confirm');
             if (!window.location.pathname.endsWith('index.html')) {
-                window.location.href = 'index.html';
+                window.location.href = window.__HOST_HOME_URL || 'index.html';
             }
         } else if (action === 'back') {
             if (settings.remoteEnabled === false) return;
