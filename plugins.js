@@ -518,6 +518,30 @@ function getLaunchSpec(pluginId) {
     return null;
 }
 
+function runInstalledPluginBootHooks() {
+    const records = listInstalledRecordsSync();
+    records.forEach(rec => {
+        const m = rec && rec.manifest;
+        if (!m || !m.lifecycleScript) return;
+        const pluginDir = getPluginDir(rec.id);
+        const hookPath = path.join(pluginDir, m.lifecycleScript);
+        if (!fs.existsSync(hookPath)) return;
+        try {
+            const hookMod = require(hookPath);
+            if (typeof hookMod.onBoot === 'function') {
+                Promise.resolve(hookMod.onBoot({
+                    pluginDir,
+                    appDir: __dirname,
+                    execCmd,
+                    runStreamingCmd
+                })).catch(err => console.warn(`Plugin ${rec.id} onBoot error:`, err.message));
+            }
+        } catch (e) {
+            console.warn(`Plugin ${rec.id} boot load skipped:`, e.message);
+        }
+    });
+}
+
 module.exports = {
     PLUGINS_DIR,
     DEFAULT_PLUGINS_REPO,
@@ -528,5 +552,6 @@ module.exports = {
     getPluginStatuses,
     installPlugin,
     uninstallPlugin,
-    getLaunchSpec
+    getLaunchSpec,
+    runInstalledPluginBootHooks
 };

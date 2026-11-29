@@ -357,6 +357,9 @@ app.whenReady().then(async () => {
   await applySavedDisplaySettings();
 
   createWindow();
+
+  // Run installed plugins' background onBoot hooks (e.g. Travel Router auto-start) without delaying UI
+  plugins.runInstalledPluginBootHooks();
 });
 
 // Quit when all windows are closed
