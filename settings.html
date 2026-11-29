@@ -1430,18 +1430,22 @@
             <div class="settings-card">
                 <div class="setting-row">
                     <div>
-                        <span class="setting-label">Plugin Manager</span>
-                        <span class="setting-sub" id="plugins-summary-sub">Install optional apps and system features onto your device</span>
+                        <span class="setting-label">Plugin Repository</span>
+                        <span class="setting-sub" id="plugins-summary-sub">Plugins are downloaded on-demand only when installed</span>
                     </div>
                     <div style="display: flex; align-items: center; gap: 12px;">
                         <span class="status-badge muted" id="plugins-installed-badge">0 Installed</span>
-                        <button class="btn-mini" onclick="refreshPluginsUi()">Refresh</button>
+                        <button class="btn-mini primary" onclick="refreshPluginsUi(true)">Refresh Catalog</button>
                     </div>
+                </div>
+                <div class="setting-row" style="gap: 12px; flex-wrap: wrap;">
+                    <input type="url" id="plugins-repo-url" class="api-input" style="flex: 2; min-width: 260px;" placeholder="https://github.com/JakeRowe113/StreamingDevice-Plugins" onchange="onPluginsRepoConfigChange()">
+                    <input type="text" id="plugins-repo-branch" class="api-input" style="max-width: 140px;" placeholder="main" onchange="onPluginsRepoConfigChange()">
                 </div>
             </div>
 
             <div id="plugins-catalog-list" style="display: flex; flex-direction: column; gap: 20px;">
-                <div class="settings-card" style="color: var(--text-muted);">Loading available plugins...</div>
+                <div class="settings-card" style="color: var(--text-muted);">Loading plugin catalog from GitHub...</div>
             </div>
         </div>
 
@@ -4296,17 +4300,39 @@
             }
         }
 
-        // 9. Plugins & Add-Ons Manager Integration
+        // 9. Plugins & Add-Ons Manager Integration (Remote GitHub Registry)
         let pluginBusyState = {}; // pluginId -> 'installing' | 'uninstalling' | null
         let pluginLogsCache = {}; // pluginId -> string[]
 
-        async function refreshPluginsUi() {
+        function syncPluginsRepoInputs() {
+            if (!pluginsManager) return;
+            const cfg = pluginsManager.loadPluginsConfig();
+            const urlEl = document.getElementById('plugins-repo-url');
+            const brEl = document.getElementById('plugins-repo-branch');
+            if (urlEl && !urlEl.value) urlEl.value = cfg.repoUrl;
+            if (brEl && !brEl.value) brEl.value = cfg.branch;
+        }
+
+        function onPluginsRepoConfigChange() {
+            if (!pluginsManager) return;
+            const urlEl = document.getElementById('plugins-repo-url');
+            const brEl = document.getElementById('plugins-repo-branch');
+            pluginsManager.savePluginsConfig({
+                repoUrl: (urlEl && urlEl.value.trim()) || pluginsManager.DEFAULT_PLUGINS_REPO,
+                branch: (brEl && brEl.value.trim()) || pluginsManager.DEFAULT_PLUGINS_BRANCH
+            });
+            refreshPluginsUi(true);
+        }
+
+        async function refreshPluginsUi(forceRefresh = true) {
             const container = document.getElementById('plugins-catalog-list');
             const badge = document.getElementById('plugins-installed-badge');
             const sub = document.getElementById('plugins-summary-sub');
             if (!container || !pluginsManager) return;
 
-            const list = await pluginsManager.getPluginStatuses();
+            syncPluginsRepoInputs();
+            const res = await pluginsManager.getPluginStatuses(forceRefresh);
+            const list = res.plugins || [];
             const installedCount = list.filter(p => p.installed).length;
 
             if (badge) {
@@ -4314,17 +4340,34 @@
                 badge.className = 'status-badge' + (installedCount > 0 ? '' : ' muted');
             }
             if (sub) {
-                sub.innerText = installedCount > 0
-                    ? `${installedCount} active plugin${installedCount === 1 ? '' : 's'} — installed app plugins appear automatically on your Home screen`
-                    : 'Install optional apps and system features onto your device';
+                if (!res.ok && res.message) {
+                    sub.innerText = `Registry offline (${res.message}) — showing cached/installed plugins`;
+                } else {
+                    sub.innerText = installedCount > 0
+                        ? `${installedCount} active plugin${installedCount === 1 ? '' : 's'} — downloaded on-demand into ~/.config/streaming-device/plugins/`
+                        : 'Plugins are downloaded on-demand only when installed';
+                }
+            }
+
+            if (list.length === 0) {
+                const cfg = pluginsManager.loadPluginsConfig();
+                container.innerHTML = `
+                    <div class="settings-card" style="color: var(--text-muted); line-height: 1.6;">
+                        No plugins found in <b>${escapeUiText(cfg.repoUrl)}</b> (${escapeUiText(cfg.branch)}).<br>
+                        Make sure <code>registry.json</code> is pushed to your plugins repository, then click <b>Refresh Catalog</b>.
+                    </div>
+                `;
+                return;
             }
 
             container.innerHTML = list.map(p => {
                 const busy = pluginBusyState[p.id] || null;
                 const logs = pluginLogsCache[p.id] || [];
-                let statusText = p.installed ? 'Installed ✓' : 'Not Installed';
+                let statusText = p.installed ? (p.updateAvailable ? 'Update Available' : 'Installed ✓') : 'Not Installed';
                 let statusStyle = p.installed
-                    ? 'background: rgba(46, 213, 115, 0.15); color: var(--success-color);'
+                    ? (p.updateAvailable
+                        ? 'background: rgba(255, 215, 0, 0.18); color: var(--accent-color);'
+                        : 'background: rgba(46, 213, 115, 0.15); color: var(--success-color);')
                     : 'background: rgba(255, 255, 255, 0.08); color: #aaa;';
                 if (busy === 'installing') {
                     statusText = 'Installing...';
@@ -4334,12 +4377,11 @@
                     statusStyle = 'background: rgba(255, 71, 87, 0.18); color: var(--danger-color);';
                 }
 
-                const metaParts = [
-                    p.category,
-                    p.installedVersion || p.version,
-                    p.installedSize ? `Size: ${p.installedSize}` : ''
-                ].filter(Boolean).join(' • ');
+                const verLabel = p.installed
+                    ? (p.updateAvailable ? `v${p.installedVersion} → v${p.latestVersion}` : `v${p.installedVersion || p.version || '1.0.0'}`)
+                    : `v${p.latestVersion || p.version || '1.0.0'}`;
 
+                const metaParts = [p.category, verLabel, p.author].filter(Boolean).join(' • ');
                 const tagsHtml = (p.tags || []).map(t => `<span class="pill-tag usb">${escapeUiText(t)}</span>`).join('');
 
                 let actionsHtml = '';
@@ -4348,7 +4390,8 @@
                 } else if (p.installed) {
                     const pageUrlAttr = p.pageUrl ? escapeUiText(p.pageUrl) : '';
                     actionsHtml = `
-                        <button class="btn-mini primary" onclick="launchInstalledPlugin('${escapeUiText(p.id)}', '${escapeUiText(p.name)}', '${pageUrlAttr}')">${p.pageUrl ? 'Configure / Open' : 'Launch'}</button>
+                        <button class="btn-mini primary" onclick="launchInstalledPlugin('${escapeUiText(p.id)}', '${escapeUiText(p.name)}', '${pageUrlAttr}')">${p.pageUrl ? 'Open' : 'Launch'}</button>
+                        ${p.updateAvailable ? `<button class="btn-mini" onclick="installPluginAction('${escapeUiText(p.id)}', '${escapeUiText(p.name)}')">Update</button>` : ''}
                         <button class="btn-mini danger" onclick="uninstallPluginAction('${escapeUiText(p.id)}', '${escapeUiText(p.name)}')">Uninstall</button>
                     `;
                 } else {
