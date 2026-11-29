@@ -51,15 +51,43 @@ function savePluginsConfig(partial) {
     return merged;
 }
 
-function getRawBaseUrl(cfgOverride = null) {
+function parseGithubRepo(cfgOverride = null) {
     const cfg = cfgOverride || loadPluginsConfig();
     const raw = (cfg.repoUrl || DEFAULT_PLUGINS_REPO).trim().replace(/\/+$/, '');
     const branch = (cfg.branch || DEFAULT_PLUGINS_BRANCH).trim();
     const m = raw.match(/github\.com[/:]([^/\s]+)\/([^/\s]+?)(?:\.git)?$/i);
     if (m) {
-        return `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${branch}`;
+        return {
+            owner: m[1],
+            repo: m[2],
+            branch,
+            httpsUrl: `https://github.com/${m[1]}/${m[2]}.git`,
+            rawBase: (ref) => `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${ref || branch}`
+        };
     }
-    return raw;
+    return {
+        owner: null,
+        repo: null,
+        branch,
+        httpsUrl: raw,
+        rawBase: () => raw
+    };
+}
+
+async function resolveLatestCommitSha(cfgOverride = null) {
+    const parsed = parseGithubRepo(cfgOverride);
+    if (!parsed.owner || !parsed.repo) return null;
+    const res = await execCmd('git', ['ls-remote', '--heads', parsed.httpsUrl, parsed.branch], 8000);
+    if (res.ok && res.stdout.trim()) {
+        const m = res.stdout.trim().match(/^([0-9a-f]{7,40})\s+/i);
+        if (m) return m[1];
+    }
+    return null;
+}
+
+function getRawBaseUrl(cfgOverride = null, refOverride = null) {
+    const parsed = parseGithubRepo(cfgOverride);
+    return parsed.rawBase(refOverride || parsed.branch);
 }
 
 function httpsGetText(url, timeoutMs = 12000, redirectsLeft = 4) {
@@ -247,32 +275,36 @@ function loadCachedRegistry() {
 }
 
 async function fetchRegistry(forceRefresh = true) {
-    const baseUrl = getRawBaseUrl();
-    const url = `${baseUrl}/registry.json?t=${Date.now()}`;
-
     if (forceRefresh) {
+        // Resolve live HEAD commit SHA via git ls-remote to completely bypass GitHub's 5-min raw CDN cache!
+        const latestSha = await resolveLatestCommitSha();
+        const baseUrl = getRawBaseUrl(null, latestSha);
+        const url = `${baseUrl}/registry.json?t=${Date.now()}`;
         const res = await httpsGetText(url, 10000);
         if (res.ok && res.text) {
             try {
                 const parsed = JSON.parse(res.text);
                 if (parsed && Array.isArray(parsed.plugins)) {
+                    parsed._commitSha = latestSha || '';
                     ensureDir(CONFIG_DIR);
                     fs.writeFileSync(REGISTRY_CACHE_FILE, JSON.stringify(parsed, null, 2), { mode: 0o600 });
-                    return { ok: true, fromCache: false, registry: parsed };
+                    return { ok: true, fromCache: false, commitSha: latestSha || '', registry: parsed };
                 }
             } catch (e) {
-                return { ok: false, fromCache: true, message: 'Invalid registry.json format in plugins repository.', registry: loadCachedRegistry() };
+                return { ok: false, fromCache: true, commitSha: '', message: 'Invalid registry.json format in plugins repository.', registry: loadCachedRegistry() };
             }
         }
         return {
             ok: false,
             fromCache: true,
+            commitSha: '',
             message: res.message || `Could not reach ${baseUrl}/registry.json`,
             registry: loadCachedRegistry()
         };
     }
 
-    return { ok: true, fromCache: true, registry: loadCachedRegistry() };
+    const cached = loadCachedRegistry();
+    return { ok: true, fromCache: true, commitSha: cached._commitSha || '', registry: cached };
 }
 
 async function getPluginStatuses(forceRefresh = true) {
@@ -300,7 +332,12 @@ async function getPluginStatuses(forceRefresh = true) {
         const installed = !!rec;
         const installedVersion = rec ? (rec.version || (rec.manifest && rec.manifest.version) || '') : '';
         const latestVersion = item.version || '';
-        const updateAvailable = installed && !!latestVersion && !!installedVersion && latestVersion !== installedVersion;
+        const installedSha = rec ? (rec.commitSha || '') : '';
+        const latestSha = regResult.commitSha || '';
+        const versionChanged = !!latestVersion && !!installedVersion && latestVersion !== installedVersion;
+        const shaChanged = !!latestSha && !!installedSha && latestSha !== installedSha;
+        const sameCommit = !!latestSha && !!installedSha && latestSha === installedSha;
+        const updateAvailable = installed && !sameCommit && (versionChanged || shaChanged);
 
         let pageUrl = '';
         if (installed && rec.manifest && rec.manifest.type === 'page' && rec.manifest.entryPage) {
@@ -343,9 +380,10 @@ async function ensureFlatpakAvailable(onLog) {
 
 async function installPlugin(pluginId, onLog = null) {
     const log = (msg) => { if (typeof onLog === 'function') onLog(msg); };
-    const baseUrl = getRawBaseUrl();
+    const latestSha = await resolveLatestCommitSha();
+    const baseUrl = getRawBaseUrl(null, latestSha);
 
-    log(`Fetching manifest for '${pluginId}' from ${baseUrl}...`);
+    log(`Fetching manifest for '${pluginId}' (${latestSha ? latestSha.slice(0, 7) : 'HEAD'})...`);
     const manifestUrl = `${baseUrl}/${pluginId}/plugin.json?t=${Date.now()}`;
     const mfRes = await httpsGetText(manifestUrl, 12000);
     if (!mfRes.ok) {
@@ -435,6 +473,7 @@ async function installPlugin(pluginId, onLog = null) {
         JSON.stringify({
             id: manifest.id || pluginId,
             version: manifest.version || '1.0.0',
+            commitSha: latestSha || '',
             installedAt: new Date().toISOString(),
             manifest
         }, null, 2),

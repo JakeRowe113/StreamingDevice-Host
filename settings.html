@@ -1435,7 +1435,7 @@
                     </div>
                     <div style="display: flex; align-items: center; gap: 12px;">
                         <span class="status-badge muted" id="plugins-installed-badge">0 Installed</span>
-                        <button class="btn-mini primary" onclick="refreshPluginsUi(true)">Refresh Catalog</button>
+                        <button class="btn-mini primary" id="btn-refresh-plugins" onclick="refreshPluginsUi(true, true)">Refresh Catalog</button>
                     </div>
                 </div>
                 <div class="setting-row" style="gap: 12px; flex-wrap: wrap;">
@@ -4324,16 +4324,30 @@
             refreshPluginsUi(true);
         }
 
-        async function refreshPluginsUi(forceRefresh = true) {
+        async function refreshPluginsUi(forceRefresh = true, userTriggered = false) {
             const container = document.getElementById('plugins-catalog-list');
             const badge = document.getElementById('plugins-installed-badge');
             const sub = document.getElementById('plugins-summary-sub');
+            const refBtn = document.getElementById('btn-refresh-plugins');
             if (!container || !pluginsManager) return;
 
+            if (refBtn && forceRefresh) { refBtn.disabled = true; refBtn.innerText = 'Checking...'; }
             syncPluginsRepoInputs();
             const res = await pluginsManager.getPluginStatuses(forceRefresh);
+            if (refBtn) { refBtn.disabled = false; refBtn.innerText = 'Refresh Catalog'; }
             const list = res.plugins || [];
             const installedCount = list.filter(p => p.installed).length;
+            const updatesCount = list.filter(p => p.updateAvailable).length;
+
+            if (userTriggered) {
+                if (!res.ok) {
+                    notifySettingToast('Catalog Check Failed', res.message || 'Could not reach plugins repository.');
+                } else if (updatesCount > 0) {
+                    notifySettingToast('Plugin Updates Available', `${updatesCount} installed plugin${updatesCount === 1 ? '' : 's'} can be updated.`);
+                } else {
+                    notifySettingToast('Plugins Up to Date', `Checked ${list.length} plugin${list.length === 1 ? '' : 's'} — all installed plugins are on the latest version.`);
+                }
+            }
 
             if (badge) {
                 badge.innerText = `${installedCount} Installed`;
@@ -4378,7 +4392,11 @@
                 }
 
                 const verLabel = p.installed
-                    ? (p.updateAvailable ? `v${p.installedVersion} → v${p.latestVersion}` : `v${p.installedVersion || p.version || '1.0.0'}`)
+                    ? (p.updateAvailable
+                        ? (p.installedVersion && p.latestVersion && p.installedVersion !== p.latestVersion
+                            ? `v${p.installedVersion} → v${p.latestVersion}`
+                            : `v${p.installedVersion || p.latestVersion || '1.0.0'} (new revision)`)
+                        : `v${p.installedVersion || p.version || '1.0.0'}`)
                     : `v${p.latestVersion || p.version || '1.0.0'}`;
 
                 const metaParts = [p.category, verLabel, p.author].filter(Boolean).join(' • ');
@@ -4391,7 +4409,9 @@
                     const pageUrlAttr = p.pageUrl ? escapeUiText(p.pageUrl) : '';
                     actionsHtml = `
                         <button class="btn-mini primary" onclick="launchInstalledPlugin('${escapeUiText(p.id)}', '${escapeUiText(p.name)}', '${pageUrlAttr}')">${p.pageUrl ? 'Open' : 'Launch'}</button>
-                        ${p.updateAvailable ? `<button class="btn-mini" onclick="installPluginAction('${escapeUiText(p.id)}', '${escapeUiText(p.name)}')">Update</button>` : ''}
+                        ${p.updateAvailable
+                            ? `<button class="btn-mini primary" onclick="installPluginAction('${escapeUiText(p.id)}', '${escapeUiText(p.name)}')">Update</button>`
+                            : `<button class="btn-mini" onclick="installPluginAction('${escapeUiText(p.id)}', '${escapeUiText(p.name)}')">Reinstall</button>`}
                         <button class="btn-mini danger" onclick="uninstallPluginAction('${escapeUiText(p.id)}', '${escapeUiText(p.name)}')">Uninstall</button>
                     `;
                 } else {
@@ -4452,7 +4472,7 @@
             if (pluginBusyState[pluginId]) return;
             pluginBusyState[pluginId] = 'installing';
             pluginLogsCache[pluginId] = [`Starting installation of ${pluginName}...`];
-            await refreshPluginsUi();
+            await refreshPluginsUi(false);
             notifySettingToast(`Installing ${pluginName}`, 'Downloading and configuring plugin...');
 
             const res = await pluginsManager.installPlugin(pluginId, (line) => {
@@ -4481,7 +4501,7 @@
 
             pluginBusyState[pluginId] = 'uninstalling';
             pluginLogsCache[pluginId] = [`Uninstalling ${pluginName}...`];
-            await refreshPluginsUi();
+            await refreshPluginsUi(false);
 
             const res = await pluginsManager.uninstallPlugin(pluginId, (line) => {
                 appendPluginLog(pluginId, line);
