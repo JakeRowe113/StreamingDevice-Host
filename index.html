@@ -277,31 +277,39 @@
 
         .banner-controls {
             position: absolute;
-            right: 64px;
-            bottom: 84px;
+            left: 50%;
+            transform: translateX(-50%);
+            bottom: 52px;
             z-index: 25;
             display: none;
             align-items: center;
-            gap: 10px;
-            padding: 6px 10px;
+            gap: 8px;
+            padding: 4px 8px;
             border-radius: 999px;
-            background: rgba(8, 8, 10, 0.65);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(14px);
-            -webkit-backdrop-filter: blur(14px);
+            background: rgba(0, 0, 0, 0.22);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            opacity: 0.6;
+            transition: opacity 0.2s ease, background-color 0.2s ease;
+        }
+
+        .banner-controls:hover,
+        .banner-controls:focus-within {
+            opacity: 1;
+            background: rgba(0, 0, 0, 0.48);
         }
 
         .banner-dots {
             display: flex;
             align-items: center;
-            gap: 6px;
+            gap: 5px;
         }
 
         .banner-dot {
-            width: 6px;
-            height: 6px;
+            width: 5px;
+            height: 5px;
             border-radius: 999px;
-            background: rgba(255, 255, 255, 0.3);
+            background: rgba(255, 255, 255, 0.28);
             border: none;
             padding: 0;
             cursor: pointer;
@@ -309,28 +317,28 @@
         }
 
         .banner-dot.active {
-            width: 22px;
-            background: #ffffff;
+            width: 16px;
+            background: rgba(255, 255, 255, 0.85);
         }
 
         .banner-step-btn {
             background: transparent;
             border: none;
-            color: #a1a1aa;
-            width: 24px;
-            height: 24px;
+            color: rgba(255, 255, 255, 0.45);
+            width: 20px;
+            height: 20px;
             border-radius: 50%;
             display: flex;
             align-items: center;
             justify-content: center;
             cursor: pointer;
-            font-size: 16px;
+            font-size: 14px;
             line-height: 1;
             transition: background-color 0.15s ease, color 0.15s ease;
         }
 
         .banner-step-btn:hover {
-            background: rgba(255, 255, 255, 0.14);
+            background: rgba(255, 255, 255, 0.12);
             color: #ffffff;
         }
 
@@ -452,7 +460,7 @@
         .banner-slide.espn-banner-slide {
             justify-content: center;
             align-items: center;
-            padding: 24px 72px 64px 72px;
+            padding: 24px 72px 96px 72px;
             text-align: center;
         }
 
@@ -484,6 +492,17 @@
             height: 18px;
             width: auto;
             object-fit: contain;
+        }
+
+        .espn-live-dot {
+            display: inline-block;
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: #ff334b;
+            box-shadow: 0 0 10px rgba(255, 51, 75, 0.85);
+            animation: pulse-dot 1.2s infinite;
+            flex-shrink: 0;
         }
 
         .espn-league-badge {
@@ -1445,7 +1464,7 @@
                 { id: 'plex_live', name: 'Plex Live TV', url: 'viewer.html?url=https://app.plex.tv/desktop/#!/live-tv', brand: '#E5A00D', logo: 'https://upload.wikimedia.org/wikipedia/commons/7/7b/Plex_logo_2022.svg' },
                 { id: 'roku_live', name: 'The Roku Channel', url: 'viewer.html?url=https://therokuchannel.roku.com/watch-live-tv', brand: '#662D91', logo: 'https://upload.wikimedia.org/wikipedia/commons/8/8c/Roku_logo.svg' },
                 { id: 'sling_live', name: 'Sling TV', url: 'viewer.html?url=https://watch.sling.com', brand: '#00A8E1', logo: 'https://upload.wikimedia.org/wikipedia/commons/5/53/Sling_TV_logo.svg' },
-                { id: 'fubo_live', name: 'Fubo', url: 'viewer.html?url=https://www.fubo.tv', brand: '#FF5C00', logo: 'https://upload.wikimedia.org/wikipedia/commons/1/14/Fubo_2023.svg' },
+                { id: 'fubo_live', name: 'Fubo', url: 'viewer.html?url=https://www.fubo.tv', brand: '#FF5C00', logo: 'https://upload.wikimedia.org/wikipedia/commons/c/cb/Fubo_2023.svg' },
                 { id: 'espn_live', name: 'ESPN', url: 'viewer.html?url=https://www.espn.com/watch/', brand: '#CC0000', logo: 'https://upload.wikimedia.org/wikipedia/commons/2/2f/ESPN_wordmark.svg' },
                 { id: 'fox_live', name: 'Fox One', url: 'viewer.html?url=https://www.fox.com/live/', brand: '#183A68', logo: 'https://upload.wikimedia.org/wikipedia/commons/7/77/Fox_One_2025.svg', invertDark: true },
                 { id: 'twitch_live', name: 'Twitch', url: 'viewer.html?url=https://www.twitch.tv', brand: '#9146FF', logo: 'https://upload.wikimedia.org/wikipedia/commons/2/26/Twitch_logo.svg' }
@@ -1512,6 +1531,12 @@
                     if (parsed.movies_tv && parsed.music && parsed.utilities) {
                         if (!Array.isArray(parsed.live)) {
                             parsed.live = JSON.parse(JSON.stringify(DEFAULT_APPS.live));
+                        } else {
+                            parsed.live.forEach(item => {
+                                if (item.id === 'fubo_live' && String(item.logo || '').includes('1/14/Fubo_2023.svg')) {
+                                    item.logo = 'https://upload.wikimedia.org/wikipedia/commons/c/cb/Fubo_2023.svg';
+                                }
+                            });
                         }
                         if (!Array.isArray(parsed.gaming)) {
                             parsed.gaming = JSON.parse(JSON.stringify(DEFAULT_APPS.gaming));
@@ -2136,8 +2161,9 @@
             let btnText = 'Watch Now';
             let clockText = ev.summary || '';
 
+            let liveDot = '';
             if (isLive) {
-                statusPill = `<span class="banner-tag" style="background-color: #ff334b; color: #fff;"><span class="live-pulse"></span>LIVE</span>`;
+                liveDot = `<span class="espn-live-dot" aria-label="Live" title="Live"></span>`;
                 btnText = 'Watch Live';
             } else if (isPre) {
                 statusPill = `<span class="banner-tag" style="background-color: #ffffff; color: #000;">TODAY</span>`;
@@ -2160,6 +2186,7 @@
                     <div class="espn-full-content">
                         <!-- Top Metadata Pill Bar -->
                         <div class="espn-top-bar">
+                            ${liveDot}
                             <img src="${espnLogo}" class="espn-brand-icon" alt="ESPN">
                             <span class="espn-league-badge">${leagueAbbr}</span>
                             ${statusPill}
@@ -2328,7 +2355,7 @@
             const dotsEl = document.getElementById('banner-dots');
             if (bannerSlidesList.length > 1 && controlsEl && dotsEl) {
                 dotsEl.innerHTML = bannerSlidesList.map((_, i) =>
-                    `<button class="banner-dot ${i === 0 ? 'active' : ''}" onclick="setBannerSlide(${i}); restartBannerTimer();" aria-label="Slide ${i + 1}"></button>`
+                    `<button class="banner-dot NoFocus ${i === 0 ? 'active' : ''}" tabindex="-1" onclick="setBannerSlide(${i}); restartBannerTimer();" aria-label="Slide ${i + 1}"></button>`
                 ).join('');
                 controlsEl.style.display = 'flex';
             }

@@ -1783,8 +1783,8 @@
             if (slide && !slide.classList.contains('active')) return false;
             // Inside non-edit mode on index.html, skip hidden delete/reorder buttons
             if (el.classList.contains('NoFocus')) return false;
-            // Skip mouse-only carousel scroll arrows (D-Pad/Remote Left/Right already auto-scrolls carousels)
-            if (el.classList.contains('nav-arrow')) return false;
+            // Skip mouse-only carousel scroll arrows & banner indicator dots
+            if (el.classList.contains('nav-arrow') || el.classList.contains('banner-dot')) return false;
             return true;
         });
     }

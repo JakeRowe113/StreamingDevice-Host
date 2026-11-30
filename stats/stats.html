@@ -64,6 +64,9 @@
         .sidebar-top {
             display: flex;
             flex-direction: column;
+            min-height: 0;
+            flex: 1;
+            overflow: hidden;
         }
 
         .home-container {
@@ -71,6 +74,7 @@
             display: flex;
             align-items: center;
             gap: 12px;
+            flex-shrink: 0;
         }
 
         .nav-btn {
@@ -112,7 +116,62 @@
             display: flex;
             flex-direction: column;
             gap: 4px;
-            padding: 0 12px;
+            padding: 0 12px 12px 12px;
+            overflow-y: auto;
+            scrollbar-width: none;
+        }
+        .tabs::-webkit-scrollbar {
+            display: none;
+        }
+
+        .tab-divider {
+            height: 1px;
+            background: var(--border-subtle);
+            margin: 8px 8px;
+            flex-shrink: 0;
+        }
+
+        .tab-section-label {
+            font-size: 0.68rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: #52525b;
+            padding: 10px 12px 4px 12px;
+            flex-shrink: 0;
+        }
+
+        .league-pill-mini {
+            display: inline-block;
+            font-size: 0.66rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            color: #a1a1aa;
+            background: rgba(255, 255, 255, 0.07);
+            padding: 2px 6px;
+            border-radius: 4px;
+            margin-right: 6px;
+        }
+
+        .leaderboard-title {
+            font-size: 0.96rem;
+            font-weight: 600;
+            color: #ffffff;
+            margin-bottom: 4px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .leaderboard-pos {
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: #71717a;
+            width: 18px;
+            text-align: center;
+            flex-shrink: 0;
+            font-variant-numeric: tabular-nums;
         }
 
         .tab-btn {
@@ -657,26 +716,13 @@
                 <img src="https://resources.jakerowe.me/logos/rowe/logo-white.png" alt="Rowe Logo" style="height: 24px; width: auto; object-fit: contain; opacity: 0.9;">
             </div>
             
-            <nav class="tabs">
-                <button class="tab-btn active" data-target="all-games" onclick="switchTab('all', 'all-games')">
+            <nav class="tabs" id="sidebar-tabs">
+                <button class="tab-btn active" data-league="all" onclick="switchTab('all')">
                     <svg class="tab-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
                     Today
                 </button>
-                <button class="tab-btn" data-target="football" onclick="switchTab('nfl', 'football')">
-                    <img src="https://upload.wikimedia.org/wikipedia/en/a/a2/National_Football_League_logo.svg" class="tab-logo" alt="NFL"> NFL
-                </button>
-                <button class="tab-btn" data-target="basketball" onclick="switchTab('nba', 'basketball')">
-                    <img src="https://upload.wikimedia.org/wikipedia/en/0/03/National_Basketball_Association_logo.svg" class="tab-logo" alt="NBA"> NBA
-                </button>
-                <button class="tab-btn" data-target="baseball" onclick="switchTab('mlb', 'baseball')">
-                    <img src="https://upload.wikimedia.org/wikipedia/commons/a/a6/Major_League_Baseball_logo.svg" class="tab-logo" alt="MLB"> MLB
-                </button>
-                <button class="tab-btn" data-target="hockey" onclick="switchTab('nhl', 'hockey')">
-                    <img src="https://upload.wikimedia.org/wikipedia/en/3/3a/05_NHL_Shield.svg" class="tab-logo" alt="NHL"> NHL
-                </button>
-                <button class="tab-btn" data-target="college-football" onclick="switchTab('college-football', 'college-football')">
-                    <img src="https://a.espncdn.com/combiner/i?img=/redesign/assets/img/icons/ESPN-icon-football-college.png" class="tab-logo" alt="NCAAF"> NCAAF
-                </button>
+                <div id="static-league-tabs"></div>
+                <div id="dynamic-tabs"></div>
             </nav>
         </div>
 
@@ -700,39 +746,11 @@
             <div class="games-list" id="all-list"><div class="empty-state">Loading games...</div></div>
         </div>
 
-        <div id="football" class="view">
+        <div id="league-view" class="view">
             <div class="view-header">
-                <h2>NFL</h2>
+                <h2 id="league-view-title">League</h2>
             </div>
-            <div class="games-list" id="nfl-list"><div class="empty-state">Loading games...</div></div>
-        </div>
-
-        <div id="basketball" class="view">
-            <div class="view-header">
-                <h2>NBA</h2>
-            </div>
-            <div class="games-list" id="nba-list"><div class="empty-state">Loading games...</div></div>
-        </div>
-
-        <div id="baseball" class="view">
-            <div class="view-header">
-                <h2>MLB</h2>
-            </div>
-            <div class="games-list" id="mlb-list"><div class="empty-state">Loading games...</div></div>
-        </div>
-
-        <div id="hockey" class="view">
-            <div class="view-header">
-                <h2>NHL</h2>
-            </div>
-            <div class="games-list" id="nhl-list"><div class="empty-state">Loading games...</div></div>
-        </div>
-
-        <div id="college-football" class="view">
-            <div class="view-header">
-                <h2>College Football</h2>
-            </div>
-            <div class="games-list" id="college-football-list"><div class="empty-state">Loading games...</div></div>
+            <div class="games-list" id="league-list"><div class="empty-state">Loading games...</div></div>
         </div>
     </main>
 
