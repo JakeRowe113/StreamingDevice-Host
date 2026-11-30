@@ -210,7 +210,7 @@ function createWindow () {
     mainWindow = null;
   });
 
-  mainWindow.loadFile(path.join(__dirname, 'index.html'));
+  mainWindow.loadFile(path.join(__dirname, 'profiles', 'profiles.html'), { query: { boot: '1' } });
 }
 
 function runXrandrBoot(args) {
@@ -299,6 +299,21 @@ app.whenReady().then(async () => {
     if (startupSoundPlayed) return false;
     startupSoundPlayed = true;
     return true;
+  });
+
+  ipcMain.handle('clear-profile-session', async (_event, partitionName) => {
+    const part = String(partitionName || '').trim();
+    if (!part || !part.startsWith('persist:profile_')) {
+      return { ok: false };
+    }
+    try {
+      const ses = session.fromPartition(part);
+      await ses.clearStorageData();
+      await ses.clearCache();
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
   });
 
   ipcMain.handle('clear-app-cache', async () => {

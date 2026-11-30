@@ -52,8 +52,14 @@
         'system_time_format',
         'clock_alarms_v1',
         'clock_timer_v1',
-        'clock_stopwatch_v1'
+        'clock_stopwatch_v1',
+        'streaming_profiles_v1',
+        'streaming_active_profile_v1'
     ]);
+
+    function isPersistentKey(key) {
+        return PERSISTENT_KEYS.has(key) || String(key).startsWith('streaming_pc_apps_v3_');
+    }
 
     function readDiskStore() {
         for (const candidate of [SETTINGS_FILE, BACKUP_FILE]) {
@@ -101,7 +107,7 @@
     let needsInitialWrite = false;
 
     for (const key of Object.keys(diskData)) {
-        if (PERSISTENT_KEYS.has(key) && diskData[key] !== null && diskData[key] !== undefined) {
+        if (isPersistentKey(key) && diskData[key] !== null && diskData[key] !== undefined) {
             try {
                 const cur = window.localStorage.getItem(key);
                 if (cur !== String(diskData[key])) {
@@ -128,7 +134,7 @@
     // 2. Intercept localStorage mutations so every save automatically persists to disk
     Storage.prototype.setItem = function (key, value) {
         nativeSetItem.call(this, key, value);
-        if (this === window.localStorage && PERSISTENT_KEYS.has(key)) {
+        if (this === window.localStorage && isPersistentKey(key)) {
             diskData = readDiskStore();
             diskData[key] = String(value);
             writeDiskStore(diskData);
@@ -137,7 +143,7 @@
 
     Storage.prototype.removeItem = function (key) {
         nativeRemoveItem.call(this, key);
-        if (this === window.localStorage && PERSISTENT_KEYS.has(key)) {
+        if (this === window.localStorage && isPersistentKey(key)) {
             diskData = readDiskStore();
             if (Object.prototype.hasOwnProperty.call(diskData, key)) {
                 delete diskData[key];

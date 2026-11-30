@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Who's Watching?</title>
+    <script>window.__HOST_HOME_URL = '../index.html'; window.__HOST_ROOT_PREFIX = '../';</script>
+    <script src="../storage.js"></script>
+    <script src="profiles-store.js"></script>
+    <script>
+        (function() {
+            const savedScale = localStorage.getItem('system_display_scale');
+            if (savedScale) {
+                const factor = parseFloat(savedScale) / 100;
+                try {
+                    const { webFrame } = require('electron');
+                    webFrame.setZoomFactor(factor);
+                } catch(e) {
+                    document.documentElement.style.zoom = factor;
+                }
+            }
+        })();
+    </script>
+    <style>
+        :root {
+            --bg-color: #000000;
+            --panel-bg: #0a0a0c;
+            --border-subtle: rgba(255, 255, 255, 0.09);
+            --text-color: #ffffff;
+            --text-muted: #8e8e93;
+            --danger-color: #ef4444;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 24px 64px;
+            box-sizing: border-box;
+        }
+
+        .logo {
+            height: 26px;
+            width: auto;
+            object-fit: contain;
+            opacity: 0.92;
+        }
+
+        main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px 48px 64px 48px;
+            gap: 44px;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 2.3rem;
+            font-weight: 600;
+            letter-spacing: -0.03em;
+            color: #ffffff;
+            text-align: center;
+        }
+
+        .profiles-grid {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 28px;
+            max-width: 960px;
+        }
+
+        .profile-card {
+            background: none;
+            border: none;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 14px;
+            cursor: pointer;
+            width: 152px;
+            color: inherit;
+            position: relative;
+            transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+
+        .profile-card:hover {
+            transform: translateY(-6px);
+        }
+
+        .profile-avatar {
+            width: 148px;
+            height: 148px;
+            border-radius: 26px;
+            background: linear-gradient(160deg, rgba(22, 22, 27, 0.95) 0%, rgba(10, 10, 12, 0.98) 100%);
+            border: 1.5px solid var(--border-subtle);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+            transition: border-color 0.2s ease, box-shadow 0.25s ease;
+        }
+
+        .profile-avatar::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle at 50% 110%, var(--avatar-color, #ffffff), transparent 72%);
+            opacity: 0.22;
+            transition: opacity 0.25s ease;
+        }
+
+        .profile-card:hover .profile-avatar {
+            border-color: rgba(255, 255, 255, 0.45);
+            box-shadow: 0 18px 36px rgba(0, 0, 0, 0.8);
+        }
+
+        .profile-card:hover .profile-avatar::before {
+            opacity: 0.38;
+        }
+
+        .profile-initial {
+            font-size: 3.4rem;
+            font-weight: 600;
+            color: #ffffff;
+            letter-spacing: -0.03em;
+            z-index: 2;
+        }
+
+        .profile-edit-overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.62);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 3;
+            color: #ffffff;
+        }
+
+        body.manage-mode .profile-card.existing .profile-edit-overlay {
+            display: flex;
+        }
+
+        body.manage-mode .profile-card.existing .profile-avatar {
+            border-style: dashed;
+            border-color: rgba(255, 255, 255, 0.35);
+        }
+
+        .profile-name {
+            font-size: 1rem;
+            font-weight: 500;
+            color: #a1a1aa;
+            max-width: 100%;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            transition: color 0.18s ease;
+        }
+
+        .profile-card:hover .profile-name {
+            color: #ffffff;
+        }
+
+        .add-avatar {
+            border: 1.5px dashed rgba(255, 255, 255, 0.22);
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .add-avatar::before { display: none; }
+
+        .profile-card:hover .add-avatar {
+            border-color: #ffffff;
+            background: rgba(255, 255, 255, 0.06);
+        }
+
+        .actions-bar {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: #d4d4d8;
+            padding: 10px 22px;
+            border-radius: 10px;
+            font-size: 0.9rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        }
+
+        .btn:hover {
+            background: rgba(255, 255, 255, 0.12);
+            border-color: rgba(255, 255, 255, 0.28);
+            color: #ffffff;
+        }
+
+        .btn.primary {
+            background: #ffffff;
+            border-color: #ffffff;
+            color: #000000;
+            font-weight: 600;
+        }
+
+        .btn.primary:hover { background: #e4e4e7; }
+
+        .btn.danger {
+            background: rgba(239, 68, 68, 0.1);
+            border-color: rgba(239, 68, 68, 0.24);
+            color: #f87171;
+        }
+
+        .btn.danger:hover {
+            background: rgba(239, 68, 68, 0.18);
+            color: #fca5a5;
+        }
+
+        /* Profile Editor Modal */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.84);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            z-index: 10000;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .modal-box {
+            background: #0a0a0c;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 16px;
+            width: 100%;
+            max-width: 420px;
+            padding: 24px 26px;
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+            box-shadow: 0 24px 64px rgba(0, 0, 0, 0.95);
+        }
+
+        .modal-title {
+            margin: 0;
+            font-size: 1.2rem;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            color: #ffffff;
+        }
+
+        .field-label {
+            display: block;
+            font-size: 0.82rem;
+            color: #8e8e93;
+            margin-bottom: 6px;
+        }
+
+        .text-input {
+            width: 100%;
+            box-sizing: border-box;
+            background: #000000;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: #ffffff;
+            padding: 11px 14px;
+            border-radius: 10px;
+            font-size: 0.98rem;
+            outline: none;
+        }
+
+        .text-input:focus {
+            border-color: rgba(255, 255, 255, 0.4);
+        }
+
+        .color-row {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .color-swatch {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            border: 2px solid transparent;
+            cursor: pointer;
+            transition: transform 0.15s ease, border-color 0.15s ease;
+        }
+
+        .color-swatch.selected,
+        .color-swatch:hover {
+            transform: scale(1.15);
+            border-color: #ffffff;
+        }
+
+        .modal-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin-top: 4px;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <img src="https://resources.jakerowe.me/logos/rowe/logo-white.png" alt="Rowe" class="logo">
+    </header>
+
+    <main>
+        <h1 id="page-title">Who's Watching?</h1>
+        <div class="profiles-grid" id="profiles-grid"></div>
+        <div class="actions-bar">
+            <button class="btn" id="manage-btn" onclick="toggleManageMode()">Manage Profiles</button>
+        </div>
+    </main>
+
+    <!-- ADD / EDIT PROFILE MODAL -->
+    <div id="profile-modal" class="modal-overlay" onclick="if(event.target===this) closeProfileModal()">
+        <div class="modal-box">
+            <h3 class="modal-title" id="modal-title">Add Profile</h3>
+            <div>
+                <label class="field-label" for="profile-name-input">Name</label>
+                <input type="text" id="profile-name-input" class="text-input" placeholder="e.g. Jake, Guest, Kids" maxlength="24" onkeydown="if(event.key==='Enter') saveProfileModal()">
+            </div>
+            <div>
+                <span class="field-label">Accent Color</span>
+                <div class="color-row" id="color-swatches"></div>
+            </div>
+            <div class="modal-footer">
+                <div>
+                    <button class="btn danger" id="delete-profile-btn" style="display: none;" onclick="confirmDeleteProfile()">Delete</button>
+                </div>
+                <div style="display: flex; gap: 8px;">
+                    <button class="btn" onclick="closeProfileModal()">Cancel</button>
+                    <button class="btn primary" onclick="saveProfileModal()">Save</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="profiles.js"></script>
+    <script src="../controller.js"></script>
+</body>
+</html>

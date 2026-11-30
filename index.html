@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Streaming Services & Apps</title>
     <script src="storage.js"></script>
+    <script src="profiles/profiles-store.js"></script>
     <script>
         (function() {
             const savedScale = localStorage.getItem('system_display_scale');
@@ -162,6 +163,35 @@
             background-color: rgba(239, 68, 68, 0.14);
             border-color: rgba(239, 68, 68, 0.4);
             color: #f87171;
+        }
+
+        .profile-nav-btn {
+            position: relative;
+            font-size: 0.88rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: #ffffff;
+            border-color: rgba(255, 255, 255, 0.22);
+            background: rgba(16, 16, 20, 0.85);
+            overflow: hidden;
+        }
+
+        .profile-nav-btn::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle at 50% 110%, var(--profile-accent, #ffffff), transparent 72%);
+            opacity: 0.28;
+            pointer-events: none;
+        }
+
+        .profile-nav-btn:hover {
+            border-color: var(--profile-accent, #ffffff);
+        }
+
+        .profile-nav-btn span {
+            position: relative;
+            z-index: 1;
         }
 
         .power-options {
@@ -1163,6 +1193,11 @@
                 <span id="header-date" class="header-date"></span>
             </a>
 
+            <!-- Profile Switcher -->
+            <a href="profiles/profiles.html" id="profile-btn" class="nav-btn profile-nav-btn" aria-label="Switch Profile" title="Switch Profile">
+                <span id="profile-initial">D</span>
+            </a>
+
             <!-- Customize Apps Icon Button -->
             <button id="customize-btn" class="nav-btn" aria-label="Customize Apps" title="Customize Apps" onclick="toggleEditMode()">
                 <svg viewBox="0 0 24 24">
@@ -1452,9 +1487,26 @@
         let isEditMode = false;
         let dragSource = null;
 
+        function getAppsKey() {
+            return window.ProfileStore ? window.ProfileStore.getAppsStorageKey() : 'streaming_pc_apps_v3';
+        }
+
+        function updateProfileButton() {
+            const btn = document.getElementById('profile-btn');
+            const initialEl = document.getElementById('profile-initial');
+            if (!btn || !initialEl || !window.ProfileStore) return;
+            const active = window.ProfileStore.getActiveProfile();
+            initialEl.textContent = window.ProfileStore.getInitial(active.name);
+            btn.style.setProperty('--profile-accent', active.color || '#ffffff');
+            btn.title = `${active.name} — Switch Profile`;
+            btn.setAttribute('aria-label', `${active.name} — Switch Profile`);
+        }
+
+        updateProfileButton();
+
         function loadApps() {
             try {
-                const saved = localStorage.getItem('streaming_pc_apps_v3');
+                const saved = localStorage.getItem(getAppsKey());
                 if (saved) {
                     const parsed = JSON.parse(saved);
                     if (parsed.movies_tv && parsed.music && parsed.utilities) {
@@ -1497,7 +1549,7 @@
         }
 
         function saveApps() {
-            localStorage.setItem('streaming_pc_apps_v3', JSON.stringify(appData));
+            localStorage.setItem(getAppsKey(), JSON.stringify(appData));
         }
 
         function toggleEditMode() {

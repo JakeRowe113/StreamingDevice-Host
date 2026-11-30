@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Viewer</title>
     <script src="storage.js"></script>
+    <script src="profiles/profiles-store.js"></script>
     <script>
         (function() {
             const savedScale = localStorage.getItem('system_display_scale');
@@ -261,6 +262,11 @@
         } else {
             const chromeVer = (typeof process !== 'undefined' && process.versions && process.versions.chrome) ? process.versions.chrome : '134.0.0.0';
             viewer.setAttribute('useragent', `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeVer} Safari/537.36`);
+        }
+
+        const activeProfile = window.ProfileStore ? window.ProfileStore.getActiveProfile() : null;
+        if (activeProfile && activeProfile.partition) {
+            viewer.setAttribute('partition', activeProfile.partition);
         }
 
         if (targetUrl) {

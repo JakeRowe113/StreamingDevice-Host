@@ -1,0 +1,156 @@
+/**
+ * profiles/profiles-store.js
+ * Manages user profiles, active profile selection, isolated webview partitions,
+ * and per-profile Home screen app layout keys.
+ */
+(function () {
+    'use strict';
+
+    if (window.ProfileStore) return;
+
+    const PROFILES_KEY = 'streaming_profiles_v1';
+    const ACTIVE_KEY = 'streaming_active_profile_v1';
+
+    const DEFAULT_COLORS = [
+        '#38BDF8', // Sky
+        '#A78BFA', // Violet
+        '#34D399', // Emerald
+        '#F87171', // Coral
+        '#FB923C', // Orange
+        '#F472B6', // Pink
+        '#FACC15', // Amber
+        '#FFFFFF'  // Monochrome White
+    ];
+
+    const DEFAULT_PROFILE = {
+        id: 'default',
+        name: 'Primary',
+        color: '#38BDF8',
+        partition: '' // Uses Electron's default session so existing logins are preserved
+    };
+
+    function getProfiles() {
+        try {
+            const raw = localStorage.getItem(PROFILES_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                    return parsed.map((p, idx) => ({
+                        id: String(p.id || (idx === 0 ? 'default' : `p_${idx}`)),
+                        name: String(p.name || 'Profile').trim() || 'Profile',
+                        color: String(p.color || DEFAULT_COLORS[idx % DEFAULT_COLORS.length]),
+                        partition: p.id === 'default' ? '' : String(p.partition || `persist:profile_${p.id}`)
+                    }));
+                }
+            }
+        } catch (e) {}
+        return [Object.assign({}, DEFAULT_PROFILE)];
+    }
+
+    function saveProfiles(list) {
+        const clean = Array.isArray(list) && list.length > 0 ? list : [Object.assign({}, DEFAULT_PROFILE)];
+        localStorage.setItem(PROFILES_KEY, JSON.stringify(clean));
+        return clean;
+    }
+
+    function getActiveProfileId() {
+        const saved = localStorage.getItem(ACTIVE_KEY);
+        const list = getProfiles();
+        if (saved && list.some(p => p.id === saved)) return saved;
+        return list[0].id;
+    }
+
+    function getActiveProfile() {
+        const list = getProfiles();
+        const activeId = getActiveProfileId();
+        return list.find(p => p.id === activeId) || list[0];
+    }
+
+    function setActiveProfile(id) {
+        const list = getProfiles();
+        const found = list.find(p => p.id === id) || list[0];
+        localStorage.setItem(ACTIVE_KEY, found.id);
+        return found;
+    }
+
+    function addProfile(name, color) {
+        const trimmed = String(name || '').trim();
+        if (!trimmed) return null;
+        const list = getProfiles();
+        const id = `p_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+        const profile = {
+            id,
+            name: trimmed.slice(0, 24),
+            color: color || DEFAULT_COLORS[list.length % DEFAULT_COLORS.length],
+            partition: `persist:profile_${id}`
+        };
+        list.push(profile);
+        saveProfiles(list);
+        return profile;
+    }
+
+    function updateProfile(id, updates) {
+        const list = getProfiles();
+        const item = list.find(p => p.id === id);
+        if (!item) return null;
+        if (updates && typeof updates.name === 'string' && updates.name.trim()) {
+            item.name = updates.name.trim().slice(0, 24);
+        }
+        if (updates && typeof updates.color === 'string' && updates.color.trim()) {
+            item.color = updates.color.trim();
+        }
+        saveProfiles(list);
+        return item;
+    }
+
+    async function deleteProfile(id) {
+        const list = getProfiles();
+        if (list.length <= 1) return false;
+        const target = list.find(p => p.id === id);
+        if (!target) return false;
+
+        const remaining = list.filter(p => p.id !== id);
+        saveProfiles(remaining);
+
+        // Remove per-profile Home screen layout
+        if (target.id !== 'default') {
+            localStorage.removeItem(getAppsStorageKey(target.id));
+        }
+
+        // Clear isolated Electron cookies/logins for deleted profile
+        if (target.partition) {
+            try {
+                const { ipcRenderer } = require('electron');
+                await ipcRenderer.invoke('clear-profile-session', target.partition);
+            } catch (e) {}
+        }
+
+        if (getActiveProfileId() === id) {
+            setActiveProfile(remaining[0].id);
+        }
+        return true;
+    }
+
+    function getAppsStorageKey(profileId) {
+        const pid = profileId || getActiveProfileId();
+        return pid === 'default' ? 'streaming_pc_apps_v3' : `streaming_pc_apps_v3_${pid}`;
+    }
+
+    function getInitial(name) {
+        const clean = String(name || 'P').trim();
+        return clean ? clean.charAt(0).toUpperCase() : 'P';
+    }
+
+    window.ProfileStore = {
+        COLORS: DEFAULT_COLORS,
+        getProfiles,
+        getActiveProfileId,
+        getActiveProfile,
+        setActiveProfile,
+        addProfile,
+        updateProfile,
+        deleteProfile,
+        getAppsStorageKey,
+        getInitial
+    };
+})();
