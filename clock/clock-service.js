@@ -23,6 +23,86 @@
     let audioCtx = null;
     let activePaplayProc = null;
     let alertOverlayEl = null;
+    let lastScheduledWakeEpoch = null;
+
+    // --- Hardware RTC Wake Scheduling (wakes Linux from Sleep before next alarm/timer) ---
+    function getNextAlarmEpochMs(hhmm) {
+        const [targetH, targetM] = String(hhmm || '').split(':').map(n => parseInt(n, 10));
+        if (isNaN(targetH) || isNaN(targetM)) return null;
+        const tz = (localStorage.getItem('system_timezone') || '').trim();
+        const nowMs = Date.now();
+
+        // Get current wall-clock hour/minute/second in active timezone
+        let curH, curM, curS;
+        try {
+            const fmt = new Intl.DateTimeFormat('en-CA', {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hourCycle: 'h23',
+                ...(tz ? { timeZone: tz } : {})
+            });
+            const parts = {};
+            fmt.formatToParts(new Date(nowMs)).forEach(p => { parts[p.type] = p.value; });
+            curH = parseInt(parts.hour === '24' ? '0' : parts.hour, 10);
+            curM = parseInt(parts.minute, 10);
+            curS = parseInt(parts.second, 10);
+        } catch (e) {
+            const d = new Date(nowMs);
+            curH = d.getHours();
+            curM = d.getMinutes();
+            curS = d.getSeconds();
+        }
+
+        const nowSecOfDay = curH * 3600 + curM * 60 + curS;
+        let targetSecOfDay = targetH * 3600 + targetM * 60;
+        let deltaSec = targetSecOfDay - nowSecOfDay;
+        if (deltaSec <= 0) deltaSec += 86400; // Schedule for tomorrow
+        return nowMs + (deltaSec * 1000);
+    }
+
+    function computeNextWakeEpochSec() {
+        const nowMs = Date.now();
+        let earliestMs = Infinity;
+
+        // 1. Check active running timer
+        const t = getTimer();
+        if (t.running && t.endTimeMs > nowMs) {
+            earliestMs = Math.min(earliestMs, t.endTimeMs);
+        }
+
+        // 2. Check all enabled alarms
+        const alarms = getAlarms();
+        for (const alm of alarms) {
+            if (!alm.enabled) continue;
+            const nextMs = getNextAlarmEpochMs(alm.time);
+            if (nextMs && nextMs > nowMs) {
+                earliestMs = Math.min(earliestMs, nextMs);
+            }
+        }
+
+        if (!isFinite(earliestMs)) return 0;
+
+        // Wake 12 seconds early so the PC & audio stack finish resuming before the alarm fires
+        const leadMs = 12000;
+        const wakeMs = Math.max(nowMs + 5000, earliestMs - leadMs);
+        return Math.floor(wakeMs / 1000);
+    }
+
+    async function syncRtcWake(force = false) {
+        const wakeEpoch = computeNextWakeEpochSec();
+        if (!force && wakeEpoch === lastScheduledWakeEpoch) return;
+        lastScheduledWakeEpoch = wakeEpoch;
+        try {
+            const { ipcRenderer } = require('electron');
+            await ipcRenderer.invoke('run-power-helper', {
+                action: 'set-rtc-wake',
+                value: String(wakeEpoch)
+            });
+        } catch (e) {
+            // Non-Electron or permission unavailable — ignore silently
+        }
+    }
 
     function safeRead(key, fallback) {
         try {
@@ -40,6 +120,9 @@
             localStorage.setItem(key, JSON.stringify(val));
         } catch (e) {}
         emitUpdate();
+        if (key === KEYS.alarms || key === KEYS.timer) {
+            syncRtcWake(false);
+        }
     }
 
     function emitUpdate() {
@@ -528,7 +611,10 @@
     }
 
     setInterval(tickBackground, 1000);
-    setTimeout(tickBackground, 400);
+    setTimeout(() => {
+        tickBackground();
+        syncRtcWake(false);
+    }, 400);
 
     window.ClockService = {
         getAlarms,
@@ -545,6 +631,7 @@
         lapStopwatch,
         resetStopwatch,
         formatHHMMForDisplay,
+        syncRtcWake,
         testSound: playChimeOnce,
         stopRing,
         isRinging: () => !!activeRingInfo

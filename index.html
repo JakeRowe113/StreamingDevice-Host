@@ -1803,6 +1803,9 @@
                 if (action === 'sleep') {
                     const pref = localStorage.getItem('system_power_action') || 'suspend';
                     const isHib = pref === 'hibernate';
+                    if (window.ClockService && typeof window.ClockService.syncRtcWake === 'function') {
+                        await window.ClockService.syncRtcWake(true);
+                    }
                     if (localStorage.getItem('system_usb_wake_enabled') === 'true') {
                         try {
                             const { ipcRenderer } = require('electron');

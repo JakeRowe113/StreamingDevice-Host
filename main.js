@@ -317,7 +317,8 @@ app.whenReady().then(async () => {
     const value = String(payload.value || '').trim();
     const valid =
       (action === 'apply-power-key' && ['suspend', 'hibernate', 'poweroff'].includes(value)) ||
-      (action === 'set-usb-wake' && ['enabled', 'disabled'].includes(value));
+      (action === 'set-usb-wake' && ['enabled', 'disabled'].includes(value)) ||
+      (action === 'set-rtc-wake' && /^\d+$/.test(value));
     if (!valid) {
       return { ok: false, stdout: '', stderr: 'Invalid power helper request.' };
     }

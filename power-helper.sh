@@ -5,6 +5,7 @@
 # Subcommands:
 #   apply-power-key <suspend|hibernate|poweroff>
 #   set-usb-wake <enabled|disabled>
+#   set-rtc-wake <unix-epoch-seconds|0>
 # ==============================================================================
 
 set -euo pipefail
@@ -90,6 +91,36 @@ EOF
     echo "USB wakeup ${state} (${count} USB device endpoints updated)."
 }
 
+set_rtc_wake() {
+    local epoch="${1:-0}"
+    if [[ ! "${epoch}" =~ ^[0-9]+$ ]]; then
+        echo "Invalid RTC wake epoch: ${epoch}" >&2
+        exit 1
+    fi
+
+    local wake_file="/sys/class/rtc/rtc0/wakealarm"
+    if [[ ! -w "${wake_file}" ]]; then
+        echo "Hardware RTC wakealarm unavailable (${wake_file} not writable)." >&2
+        exit 1
+    fi
+
+    # Always clear previous wake alarm before programming a new one
+    echo 0 > "${wake_file}"
+
+    if [[ "${epoch}" -gt 0 ]]; then
+        local now
+        now="$(date +%s)"
+        if [[ "${epoch}" -le "${now}" ]]; then
+            echo "RTC wake epoch ${epoch} is not in the future (now=${now}); cleared wakealarm."
+            return 0
+        fi
+        echo "${epoch}" > "${wake_file}"
+        echo "Scheduled hardware RTC wakealarm at epoch ${epoch}."
+    else
+        echo "Cleared hardware RTC wakealarm."
+    fi
+}
+
 case "${ACTION}" in
     apply-power-key)
         apply_power_key "${2:-poweroff}"
@@ -97,8 +128,11 @@ case "${ACTION}" in
     set-usb-wake)
         set_usb_wake "${2:-enabled}"
         ;;
+    set-rtc-wake)
+        set_rtc_wake "${2:-0}"
+        ;;
     *)
-        echo "Usage: $0 {apply-power-key <suspend|hibernate|poweroff>|set-usb-wake <enabled|disabled>}" >&2
+        echo "Usage: $0 {apply-power-key <suspend|hibernate|poweroff>|set-usb-wake <enabled|disabled>|set-rtc-wake <epoch|0>}" >&2
         exit 1
         ;;
 esac

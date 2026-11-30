@@ -2231,6 +2231,9 @@
             const confirmText = isHibernate ? 'Hibernate' : 'Sleep';
 
             if (!(await showThemedConfirm({ title, message: msg, confirmText, danger: false }))) return;
+            if (window.ClockService && typeof window.ClockService.syncRtcWake === 'function') {
+                await window.ClockService.syncRtcWake(true);
+            }
             notifySettingToast(isHibernate ? 'Hibernating...' : 'Entering Sleep...', `Sending systemctl ${mode}...`);
 
             let res = await runFileAsync('systemctl', [mode], 6000);
