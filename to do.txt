@@ -1,6 +1,5 @@
-When no network is detected, there is a slide saying no network, its the only one that shows up.
+When no network is detected, there is a banner saying no network, its the only one that shows up.
 
-Long Term:
-- Add all of the sports that ESPN supports in stats.html
-- Remote control options
-- Retheme app. Instead of gold and black, make it black and white.
+Fix the YouTube app controls via controller (back button, keyboard, etc)
+
+settings option to customize the banners that display on home screen, including choosing which sports appear
