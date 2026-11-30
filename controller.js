@@ -1419,6 +1419,20 @@
     }
 
     const isViewerPage = () => !!document.getElementById('viewer-frame');
+    const isTvWebview = () => {
+        if (!isViewerPage()) return false;
+        try {
+            const params = new URLSearchParams(window.location.search);
+            if (params.get('ua') === 'tv') return true;
+            const target = (params.get('url') || '').toLowerCase();
+            if (target.includes('youtube.com/tv')) return true;
+            const viewer = document.getElementById('viewer-frame');
+            const cur = viewer && typeof viewer.getURL === 'function' ? (viewer.getURL() || '').toLowerCase() : '';
+            return cur.includes('youtube.com/tv');
+        } catch (e) {
+            return false;
+        }
+    };
 
     function updateHudVisibility() {
         if (!hudEl) return;
@@ -1429,8 +1443,15 @@
         const g = getActiveGlyphs();
         const page = window.location.pathname;
         let extra = '';
-        if (isViewerPage()) {
+        if (isTvWebview()) {
             extra = `
+                <span class="gp-hud-item"><span class="gp-key-pill">${g.actionX}</span> Play/Pause</span>
+                <span class="gp-hud-item"><span class="gp-key-pill">${g.actionY}</span> Keyboard</span>
+                <span class="gp-hud-item"><span class="gp-key-pill">${g.start}</span> Menu</span>
+            `;
+        } else if (isViewerPage()) {
+            extra = `
+                <span class="gp-hud-item"><span class="gp-key-pill">${g.actionY}</span> Keyboard</span>
                 <span class="gp-hud-item"><span class="gp-key-pill">R-Stick</span> Cursor</span>
                 <span class="gp-hud-item"><span class="gp-key-pill">${g.start}</span> Flyout Menu</span>
             `;
@@ -1663,7 +1684,9 @@
                 } else {
                     activeOskInput.value += k;
                 }
-                activeOskInput.dispatchEvent(new Event('input', { bubbles: true }));
+                if (!activeOskInput.__webviewTarget && typeof activeOskInput.dispatchEvent === 'function') {
+                    activeOskInput.dispatchEvent(new Event('input', { bubbles: true }));
+                }
                 const mirror = oskOverlayEl.querySelector('#gp-osk-mirror');
                 if (mirror) {
                     const v = activeOskInput.type === 'password' ? '•'.repeat(activeOskInput.value.length) : activeOskInput.value;
@@ -1678,6 +1701,16 @@
         oskOverlayEl.style.display = 'none';
         const target = activeOskInput;
         activeOskInput = null;
+        if (target && target.__webviewTarget) {
+            const viewer = document.getElementById('viewer-frame');
+            if (viewer) {
+                try { viewer.focus(); } catch (e) {}
+            }
+            if (commit && target.value) {
+                sendWebviewText(target.value);
+            }
+            return true;
+        }
         if (target && commit) {
             target.dispatchEvent(new Event('change', { bubbles: true }));
             target.dispatchEvent(new Event('blur', { bubbles: true }));
@@ -2101,15 +2134,42 @@
         return false;
     }
 
-    function sendWebviewKey(keyCode) {
+    function sendWebviewKey(keyCode, charText = null) {
         const viewer = document.getElementById('viewer-frame');
         if (!viewer || typeof viewer.sendInputEvent !== 'function') return false;
         try {
             viewer.focus();
             viewer.sendInputEvent({ type: 'keyDown', keyCode });
+            const ch = charText !== null ? charText : (keyCode === 'Return' ? '\r' : (keyCode === 'Space' ? ' ' : null));
+            if (ch !== null) {
+                viewer.sendInputEvent({ type: 'char', keyCode: ch });
+            }
             setTimeout(() => {
                 try { viewer.sendInputEvent({ type: 'keyUp', keyCode }); } catch (e) {}
             }, 35);
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function sendWebviewText(text) {
+        const viewer = document.getElementById('viewer-frame');
+        if (!viewer || typeof viewer.sendInputEvent !== 'function' || !text) return false;
+        try {
+            viewer.focus();
+            const chars = Array.from(String(text));
+            chars.forEach((ch, idx) => {
+                setTimeout(() => {
+                    try {
+                        const modifiers = (ch >= 'A' && ch <= 'Z') ? ['shift'] : [];
+                        const keyCode = ch === ' ' ? 'Space' : ch;
+                        viewer.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
+                        viewer.sendInputEvent({ type: 'char', keyCode: ch, modifiers });
+                        viewer.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
+                    } catch (e) {}
+                }, idx * 24);
+            });
             return true;
         } catch (e) {
             return false;
@@ -2190,6 +2250,14 @@
     }
 
     function handleConfirm() {
+        const inTvViewer = isTvWebview() && getActiveScopeRoot() === document.body;
+        if (inTvViewer) {
+            if (cursorVisible) hideVirtualCursor();
+            sendWebviewKey('Return');
+            playUiTone('confirm');
+            return;
+        }
+
         if (cursorVisible) {
             if (clickAtVirtualCursor()) return;
         }
@@ -2267,6 +2335,12 @@
                 flyout.classList.remove('active');
                 return;
             }
+            if (isTvWebview()) {
+                // TV Leanback SPAs (e.g. YouTube TV) handle Back via Escape — never call viewer.goBack()
+                if (cursorVisible) hideVirtualCursor();
+                sendWebviewKey('Escape');
+                return;
+            }
             const viewer = document.getElementById('viewer-frame');
             try {
                 if (viewer && typeof viewer.canGoBack === 'function' && viewer.canGoBack()) {
@@ -2329,6 +2403,10 @@
             }
         }
 
+        if (isTvWebview()) {
+            sendWebviewKey(direction < 0 ? 'MediaTrackPrevious' : 'MediaTrackNext');
+            return;
+        }
         if (isViewerPage()) {
             scrollPageOrWebview(direction * 320);
         }
@@ -2354,6 +2432,17 @@
     }
 
     function handleActionY() {
+        if (isViewerPage() && getActiveScopeRoot() === document.body) {
+            if (cursorVisible) hideVirtualCursor();
+            openOsk({
+                __webviewTarget: true,
+                type: 'text',
+                value: '',
+                placeholder: 'Type text to send to app (Done submits)...'
+            });
+            playUiTone('confirm');
+            return;
+        }
         const fsView = document.getElementById('fs-view');
         if (fsView && fsView.classList.contains('active') && typeof window.openStatsModal === 'function') {
             window.openStatsModal();
@@ -2609,6 +2698,7 @@
 
     function dispatchDirection(dir) {
         if (isViewerPage() && getActiveScopeRoot() === document.body) {
+            if (isTvWebview() && cursorVisible) hideVirtualCursor();
             const keyMap = { up: 'Up', down: 'Down', left: 'Left', right: 'Right' };
             sendWebviewKey(keyMap[dir]);
             return;

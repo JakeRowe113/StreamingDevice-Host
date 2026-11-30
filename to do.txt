@@ -2,4 +2,4 @@ When no network is detected, there is a banner saying no network, its the only o
 
 Fix the YouTube app controls via controller (back button, keyboard, etc)
 
-settings option to customize the banners that display on home screen, including choosing which sports appear
+option to customize the banners that display on home screen, including choosing which sports appear. It can exist in the edit menu on the home screen
