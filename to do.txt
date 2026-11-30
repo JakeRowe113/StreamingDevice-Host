@@ -1,9 +1,5 @@
 When no network is detected, there is a slide saying no network, its the only one that shows up.
 
-Redo the default apps. Feel free to add more sections
-
-Clock/timer app
-
 Long Term:
 - Add all of the sports that ESPN supports in stats.html
 - Remote control options

@@ -158,6 +158,68 @@
             stroke: #000000;
         }
 
+        .nav-btn.power-btn:hover {
+            background-color: rgba(239, 68, 68, 0.14);
+            border-color: rgba(239, 68, 68, 0.4);
+            color: #f87171;
+        }
+
+        .power-options {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .power-option-btn {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 13px 16px;
+            border-radius: 11px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            color: #f4f4f5;
+            font-size: 0.96rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .power-option-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+            border-color: rgba(255, 255, 255, 0.24);
+            color: #ffffff;
+        }
+
+        .power-option-btn.primary {
+            background: #ffffff;
+            border-color: #ffffff;
+            color: #000000;
+            font-weight: 600;
+        }
+
+        .power-option-btn.primary:hover {
+            background: #e4e4e7;
+        }
+
+        .power-option-btn.danger {
+            background: rgba(239, 68, 68, 0.1);
+            border-color: rgba(239, 68, 68, 0.24);
+            color: #f87171;
+        }
+
+        .power-option-btn.danger:hover {
+            background: rgba(239, 68, 68, 0.18);
+            color: #fca5a5;
+        }
+
+        .power-option-sub {
+            font-size: 0.78rem;
+            opacity: 0.65;
+            font-weight: 400;
+        }
+
         .nav-btn svg {
             width: 18px;
             height: 18px;
@@ -1116,6 +1178,14 @@
                     <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
                 </svg>
             </a>
+
+            <!-- Power Button -->
+            <button id="power-btn" class="nav-btn power-btn" aria-label="Power" title="Power" onclick="openPowerModal()">
+                <svg viewBox="0 0 24 24">
+                    <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
+                    <line x1="12" y1="2" x2="12" y2="12"></line>
+                </svg>
+            </button>
         </div>
     </header>
 
@@ -1132,6 +1202,32 @@
 
     <!-- MAIN APP GRID CONTAINER -->
     <div class="content-wrapper" id="content-root"></div>
+
+    <!-- POWER MODAL -->
+    <div id="power-modal" class="modal-overlay" onclick="if(event.target===this) closePowerModal()">
+        <div class="modal-container" style="max-width: 380px;">
+            <div class="modal-header">
+                <h3 class="modal-title">Power</h3>
+                <button class="close-modal-btn" onclick="closePowerModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="power-options">
+                    <button class="power-option-btn primary" onclick="executeHomePower('sleep')">
+                        <span id="power-sleep-label">Sleep</span>
+                        <span class="power-option-sub">Wake with remote</span>
+                    </button>
+                    <button class="power-option-btn" onclick="executeHomePower('reboot')">
+                        <span>Reboot</span>
+                        <span class="power-option-sub">Restart device</span>
+                    </button>
+                    <button class="power-option-btn danger" onclick="executeHomePower('shutdown')">
+                        <span>Shut Down</span>
+                        <span class="power-option-sub">Power off</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- ADD APP MODAL -->
     <div id="add-app-modal" class="modal-overlay" onclick="if(event.target===this) closeAddModal()">
@@ -1669,6 +1765,75 @@
             document.querySelectorAll('.app-wrapper').forEach(el => el.classList.remove('drag-over', 'is-dragging'));
             dragSource = null;
         }
+
+        function openPowerModal() {
+            const modal = document.getElementById('power-modal');
+            const sleepLabel = document.getElementById('power-sleep-label');
+            const pref = localStorage.getItem('system_power_action') || 'suspend';
+            if (sleepLabel) sleepLabel.innerText = pref === 'hibernate' ? 'Hibernate' : 'Sleep';
+            if (modal) {
+                modal.style.display = 'flex';
+                const firstBtn = modal.querySelector('.power-option-btn');
+                if (firstBtn && window.ControllerManager && document.body.classList.contains('gp-nav-active')) {
+                    window.ControllerManager.setFocus(firstBtn);
+                }
+            }
+        }
+
+        function closePowerModal() {
+            const modal = document.getElementById('power-modal');
+            if (modal) modal.style.display = 'none';
+        }
+
+        async function executeHomePower(action) {
+            closePowerModal();
+            const showToast = (t, m) => {
+                if (window.ControllerManager && typeof window.ControllerManager.showToast === 'function') {
+                    window.ControllerManager.showToast(t, m);
+                }
+            };
+            try {
+                const { execFile } = require('child_process');
+                const runCmd = (bin, args) => new Promise(resolve => {
+                    execFile(bin, args, { timeout: 5000 }, (err, _out, stderr) => {
+                        resolve({ ok: !err, stderr: (stderr || '').toString() });
+                    });
+                });
+
+                if (action === 'sleep') {
+                    const pref = localStorage.getItem('system_power_action') || 'suspend';
+                    const isHib = pref === 'hibernate';
+                    if (localStorage.getItem('system_usb_wake_enabled') === 'true') {
+                        try {
+                            const { ipcRenderer } = require('electron');
+                            await ipcRenderer.invoke('run-power-helper', { action: 'set-usb-wake', value: 'enabled' });
+                        } catch (e) {}
+                    }
+                    showToast(isHib ? 'Hibernating' : 'Sleeping', 'Putting device to sleep...');
+                    let res = await runCmd('systemctl', [isHib ? 'hibernate' : 'suspend']);
+                    if (!res.ok) res = await runCmd('sudo', ['-n', 'systemctl', isHib ? 'hibernate' : 'suspend']);
+                    if (!res.ok) showToast('Power Action Failed', res.stderr.trim() || 'Permission required.');
+                } else if (action === 'reboot') {
+                    showToast('Rebooting', 'Restarting device...');
+                    let res = await runCmd('systemctl', ['reboot']);
+                    if (!res.ok) res = await runCmd('sudo', ['-n', 'systemctl', 'reboot']);
+                    if (!res.ok) res = await runCmd('shutdown', ['-r', 'now']);
+                    if (!res.ok) showToast('Reboot Failed', res.stderr.trim() || 'Permission required.');
+                } else if (action === 'shutdown') {
+                    showToast('Shutting Down', 'Powering off device...');
+                    let res = await runCmd('systemctl', ['poweroff']);
+                    if (!res.ok) res = await runCmd('sudo', ['-n', 'systemctl', 'poweroff']);
+                    if (!res.ok) res = await runCmd('shutdown', ['-h', 'now']);
+                    if (!res.ok) showToast('Shutdown Failed', res.stderr.trim() || 'Permission required.');
+                }
+            } catch (e) {
+                showToast('Power Unavailable', 'Requires Electron kiosk environment.');
+            }
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closePowerModal();
+        });
 
         // Add App Modal Logic
         function openAddModal(catKey = 'movies_tv') {
