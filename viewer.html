@@ -191,7 +191,7 @@
 </head>
 <body>
 
-    <webview id="viewer-frame" allowpopups></webview>
+    <webview id="viewer-frame" allowpopups plugins></webview>
 
     <div id="hover-trigger"></div>
 
@@ -258,6 +258,9 @@
 
         if (isTv) {
             viewer.setAttribute('useragent', 'Mozilla/5.0 (SMART-TV; Linux; Tizen 5.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/5.0 NativeTV/5.0 Safari/538.1');
+        } else {
+            const chromeVer = (typeof process !== 'undefined' && process.versions && process.versions.chrome) ? process.versions.chrome : '134.0.0.0';
+            viewer.setAttribute('useragent', `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeVer} Safari/537.36`);
         }
 
         if (targetUrl) {

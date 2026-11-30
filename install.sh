@@ -398,8 +398,33 @@ fi
 chmod 0700 "${CONFIG_DIR}"
 chown -R "${KIOSK_USER}:${KIOSK_USER}" "/home/${KIOSK_USER}/.config"
 
-log_step "Installing Electron runtime in ${APP_DIR} (this may take a minute)"
+log_step "Installing Widevine DRM-enabled Electron runtime in ${APP_DIR} (this may take a minute)"
 sudo -u "${KIOSK_USER}" bash -lc "cd '${APP_DIR}' && npm install --omit=dev electron"
+
+# Overlay CastLabs Widevine-enabled Electron build so DRM streaming services (Disney+, Netflix, Hulu, Max, etc.) play natively
+ARCH_NAME="$(dpkg --print-architecture 2>/dev/null || uname -m)"
+case "${ARCH_NAME}" in
+    amd64|x86_64) EV_ARCH="x64" ;;
+    arm64|aarch64) EV_ARCH="arm64" ;;
+    *) EV_ARCH="x64" ;;
+esac
+CASTLABS_URL="$(curl -fsSL https://api.github.com/repos/castlabs/electron-releases/releases/latest 2>/dev/null \
+    | jq -r --arg arch "linux-${EV_ARCH}.zip" '.assets[] | select(.name | endswith($arch) and (startswith("electron-v"))) | .browser_download_url' \
+    | head -n 1 || true)"
+if [[ -n "${CASTLABS_URL}" ]]; then
+    log_ok "Downloading Widevine-enabled Electron (${EV_ARCH})..."
+    TMP_EV_ZIP="/tmp/electron-widevine.zip"
+    if curl -fsSL "${CASTLABS_URL}" -o "${TMP_EV_ZIP}"; then
+        rm -rf "${APP_DIR}/node_modules/electron/dist"
+        mkdir -p "${APP_DIR}/node_modules/electron/dist"
+        unzip -qo "${TMP_EV_ZIP}" -d "${APP_DIR}/node_modules/electron/dist"
+        rm -f "${TMP_EV_ZIP}"
+        chown -R "${KIOSK_USER}:${KIOSK_USER}" "${APP_DIR}/node_modules/electron/dist"
+        log_ok "Installed CastLabs Widevine-enabled Electron"
+    else
+        log_warn "Widevine Electron download failed; keeping standard Electron"
+    fi
+fi
 
 # Fix Electron SUID sandbox permissions & Ubuntu 24.04+ AppArmor userns profile
 CHROME_SANDBOX="${APP_DIR}/node_modules/electron/dist/chrome-sandbox"

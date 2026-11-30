@@ -49,7 +49,10 @@
         'system_power_action',
         'system_usb_wake_enabled',
         'system_timezone',
-        'system_time_format'
+        'system_time_format',
+        'clock_alarms_v1',
+        'clock_timer_v1',
+        'clock_stopwatch_v1'
     ]);
 
     function readDiskStore() {

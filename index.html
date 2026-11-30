@@ -44,7 +44,7 @@
             -webkit-user-select: none;
         }
 
-        /* Fixed Header */
+        /* Fixed Minimal Glass Header */
         header {
             position: fixed;
             top: 0;
@@ -53,61 +53,94 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 24px 72px;
+            padding: 18px 64px;
             box-sizing: border-box;
             width: 100%;
-            background: linear-gradient(to bottom, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.5) 70%, transparent 100%);
+            background: linear-gradient(to bottom, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.45) 65%, transparent 100%);
+            transition: background 0.25s ease;
+        }
+
+        header.scrolled {
+            background: rgba(0, 0, 0, 0.82);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
         }
 
         .header-left {
             display: flex;
             align-items: center;
-            gap: 16px;
+            gap: 24px;
         }
 
         .logo {
-            height: 32px;
+            height: 28px;
             width: auto;
             object-fit: contain;
+            opacity: 0.95;
         }
 
         .header-right {
             display: flex;
             align-items: center;
-            gap: 18px;
+            gap: 10px;
+        }
+
+        .time-pill {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 16px;
+            border-radius: 999px;
+            background: rgba(12, 12, 15, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            text-decoration: none;
+            transition: border-color 0.16s ease, background-color 0.16s ease;
+            margin-right: 4px;
+        }
+
+        .time-pill:hover {
+            background: rgba(255, 255, 255, 0.1);
+            border-color: rgba(255, 255, 255, 0.25);
         }
 
         .clock {
-            font-size: 1.25rem;
+            font-size: 0.98rem;
             font-weight: 600;
             color: #ffffff;
-            letter-spacing: 0.5px;
-            text-shadow: 0 2px 6px rgba(0,0,0,0.9);
-            margin-right: 6px;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: -0.01em;
+        }
+
+        .header-date {
+            font-size: 0.82rem;
+            color: #8e8e93;
+            font-weight: 500;
         }
 
         .nav-btn {
-            background-color: rgba(10, 10, 12, 0.65);
+            background-color: rgba(12, 12, 15, 0.65);
             border-radius: 50%;
-            width: 48px;
-            height: 48px;
+            width: 40px;
+            height: 40px;
             display: flex;
             align-items: center;
             justify-content: center;
             text-decoration: none;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
-            transition: transform 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
+            transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
             cursor: pointer;
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            color: #e4e4e7;
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            color: #d4d4d8;
         }
 
         .nav-btn:hover {
             transform: scale(1.06);
             background-color: rgba(255, 255, 255, 0.12);
-            border-color: rgba(255, 255, 255, 0.35);
+            border-color: rgba(255, 255, 255, 0.3);
             color: #ffffff;
         }
 
@@ -118,7 +151,7 @@
         .nav-btn.active {
             background-color: #ffffff;
             border-color: #ffffff;
-            box-shadow: 0 4px 18px rgba(255, 255, 255, 0.25);
+            box-shadow: 0 4px 18px rgba(255, 255, 255, 0.22);
         }
 
         .nav-btn.active svg {
@@ -126,26 +159,87 @@
         }
 
         .nav-btn svg {
-            width: 20px;
-            height: 20px;
+            width: 18px;
+            height: 18px;
             stroke: currentColor;
             fill: none;
             stroke-width: 1.65;
             stroke-linecap: round;
             stroke-linejoin: round;
-            transition: stroke 0.18s ease;
+            transition: stroke 0.16s ease;
         }
 
-        /* Dynamic Banner Section */
+        /* Cinematic Full-Bleed Hero Stage */
         .banner-container {
             position: relative;
             width: 100%;
-            height: 60vh;
+            height: 64vh;
             min-height: 480px;
-            background-color: #111;
+            max-height: 680px;
+            background-color: #050507;
+            overflow: hidden;
             display: flex;
             align-items: center;
             justify-content: center;
+        }
+
+        .banner-controls {
+            position: absolute;
+            right: 64px;
+            bottom: 84px;
+            z-index: 25;
+            display: none;
+            align-items: center;
+            gap: 10px;
+            padding: 6px 10px;
+            border-radius: 999px;
+            background: rgba(8, 8, 10, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+        }
+
+        .banner-dots {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .banner-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.3);
+            border: none;
+            padding: 0;
+            cursor: pointer;
+            transition: width 0.25s ease, background-color 0.25s ease;
+        }
+
+        .banner-dot.active {
+            width: 22px;
+            background: #ffffff;
+        }
+
+        .banner-step-btn {
+            background: transparent;
+            border: none;
+            color: #a1a1aa;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 16px;
+            line-height: 1;
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+
+        .banner-step-btn:hover {
+            background: rgba(255, 255, 255, 0.14);
+            color: #ffffff;
         }
 
         .banner-slide {
@@ -511,16 +605,19 @@
         }
         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
 
-        /* App Categories & Horizontal Scrolling */
+        /* App Categories & Consistent Two-Shape Tile System */
         .content-wrapper {
             position: relative;
-            z-index: 20; 
-            margin-top: -60px; 
-            padding-bottom: 80px;
+            z-index: 20;
+            margin-top: -42px;
+            padding-bottom: 84px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
         }
 
         .category-section {
-            padding: 16px 0; 
+            padding: 8px 0;
             box-sizing: border-box;
             display: flex;
             flex-direction: column;
@@ -530,52 +627,49 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 0 72px;
-            z-index: 25; 
+            padding: 0 64px;
+            z-index: 25;
         }
 
         .header-title-box {
             display: flex;
             align-items: center;
-            gap: 16px;
+            gap: 12px;
         }
 
         .category-title {
-            font-size: 26px;
-            font-weight: 700;
-            color: var(--text-color);
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: #f4f4f5;
             margin: 0;
-            letter-spacing: 0.5px;
-            text-shadow: 0 2px 8px rgba(0,0,0,0.5);
+            letter-spacing: -0.02em;
         }
 
         .nav-controls {
             display: flex;
-            gap: 12px;
+            gap: 8px;
         }
 
         .nav-arrow {
-            width: 44px;
-            height: 44px;
+            width: 34px;
+            height: 34px;
             border-radius: 50%;
-            background: rgba(255, 255, 255, 0.05);
-            border: 1px solid rgba(255, 255, 255, 0.15);
-            color: white;
-            font-size: 24px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            color: #a1a1aa;
+            font-size: 19px;
             display: flex;
             align-items: center;
             justify-content: center;
             cursor: pointer;
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
-            transition: all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+            transition: all 0.16s ease;
         }
 
         .nav-arrow:hover {
-            background: rgba(255, 255, 255, 0.14);
-            border-color: rgba(255, 255, 255, 0.45);
+            background: rgba(255, 255, 255, 0.12);
+            border-color: rgba(255, 255, 255, 0.3);
             color: #ffffff;
-            transform: scale(1.08);
+            transform: scale(1.06);
         }
 
         .nav-arrow:active {
@@ -589,44 +683,45 @@
 
         .carousel-row {
             display: flex;
-            gap: 28px;
+            gap: 18px;
             overflow-x: auto;
-            padding: 60px 72px 80px 72px; 
-            margin-top: -30px; 
+            padding: 22px 64px 30px 64px;
             scroll-behavior: smooth;
             -webkit-overflow-scrolling: touch;
             scroll-snap-type: x mandatory;
-            scroll-padding: 0 72px;
-            scrollbar-width: none; 
-            -ms-overflow-style: none; 
+            scroll-padding: 0 64px;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
         }
 
         .carousel-row::-webkit-scrollbar {
             display: none;
         }
 
-        /* Glassmorphism & Brand Glow Cards */
+        /* Two Consistent Card Shapes: Rectangle (.shelf-wide) & Square (.shelf-square) */
         .app-wrapper {
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 16px;
+            gap: 10px;
             text-decoration: none;
-            flex: 0 0 auto; 
-            width: 140px;
+            flex: 0 0 auto;
+            width: 184px;
             scroll-snap-align: start;
             cursor: pointer;
             position: relative;
             transition: transform 0.2s ease, opacity 0.2s ease;
         }
 
+        .shelf-square .app-wrapper { width: 136px; }
+
         .app-wrapper.is-dragging {
             opacity: 0.35;
-            transform: scale(0.92);
+            transform: scale(0.94);
         }
 
         .app-wrapper.drag-over {
-            transform: scale(1.08);
+            transform: scale(1.05);
         }
         .app-wrapper.drag-over .card {
             border-color: #ffffff;
@@ -634,73 +729,98 @@
         }
 
         .card {
-            width: 140px;
-            height: 140px;
-            border-radius: 50%; 
-            background: rgba(255, 255, 255, 0.03);
+            width: 184px;
+            height: 112px;
+            border-radius: 20px;
+            background: linear-gradient(160deg, rgba(22, 22, 27, 0.92) 0%, rgba(10, 10, 12, 0.96) 100%);
             border: 1px solid rgba(255, 255, 255, 0.08);
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
             display: flex;
             align-items: center;
             justify-content: center;
             position: relative;
-            transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.4s ease, background 0.4s ease, box-shadow 0.4s ease;
+            overflow: hidden;
+            transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.25s ease, box-shadow 0.28s ease;
+        }
+
+        .shelf-square .card {
+            width: 136px;
+            height: 136px;
+            border-radius: 24px;
+        }
+
+        .card::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle at 50% 110%, var(--brand, #ffffff), transparent 72%);
+            opacity: 0.1;
+            transition: opacity 0.28s ease;
+            pointer-events: none;
         }
 
         .card .glow {
             position: absolute;
-            width: 100%;
-            height: 100%;
+            width: 80%;
+            height: 80%;
             border-radius: 50%;
-            background: var(--brand, var(--accent-color));
-            filter: blur(30px); 
+            background: var(--brand, #ffffff);
+            filter: blur(28px);
             opacity: 0;
-            transition: opacity 0.4s ease;
-            z-index: -1;
+            transition: opacity 0.3s ease;
+            z-index: 0;
             pointer-events: none;
         }
 
         .card-logo {
-            width: 75px;
-            height: 75px;
+            width: 108px;
+            height: 54px;
             object-fit: contain;
-            transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+            transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
             z-index: 2;
+        }
+
+        .shelf-square .card-logo {
+            width: 52px;
+            height: 52px;
         }
         
         .card-label {
-            font-size: 15px;
-            font-weight: 600;
-            color: var(--text-muted);
+            font-size: 0.86rem;
+            font-weight: 500;
+            color: #8e8e93;
             text-align: center;
             text-overflow: ellipsis;
             white-space: nowrap;
             overflow: hidden;
             width: 100%;
-            transition: color 0.3s ease;
+            transition: color 0.2s ease;
+            letter-spacing: -0.01em;
         }
 
         .app-wrapper:hover .card {
-            transform: translateY(-16px) scale(1.05); 
-            border-color: rgba(255, 255, 255, 0.3);
-            background: rgba(255, 255, 255, 0.08);
+            transform: translateY(-6px) scale(1.035);
+            border-color: rgba(255, 255, 255, 0.32);
+            box-shadow: 0 16px 34px rgba(0, 0, 0, 0.78);
+        }
+
+        .app-wrapper:hover .card::before {
+            opacity: 0.26;
         }
 
         .app-wrapper:hover .card .glow {
-            opacity: 0.55; 
+            opacity: 0.34;
         }
 
         .app-wrapper:hover .card-logo {
-            transform: scale(1.15);
+            transform: scale(1.07);
         }
 
         .app-wrapper:active .card {
-            transform: scale(0.95);
+            transform: scale(0.96);
         }
 
         .app-wrapper:hover .card-label {
-            color: var(--text-color);
+            color: #ffffff;
         }
 
         /* Edit Mode Badges and Controls */
@@ -970,15 +1090,18 @@
 </head>
 <body>
 
-    <header>
+    <header id="main-header">
         <div class="header-left">
             <img src="https://resources.jakerowe.me/logos/rowe/logo-white.png" alt="Rowe Logo" class="logo">
         </div>
         
         <div class="header-right">
-            <div id="clock" class="clock"></div>
+            <a href="clock/clock.html" class="time-pill" title="Clock &amp; Timers">
+                <span id="clock" class="clock"></span>
+                <span id="header-date" class="header-date"></span>
+            </a>
 
-            <!-- Customize Apps Icon Button (No Text) -->
+            <!-- Customize Apps Icon Button -->
             <button id="customize-btn" class="nav-btn" aria-label="Customize Apps" title="Customize Apps" onclick="toggleEditMode()">
                 <svg viewBox="0 0 24 24">
                     <path d="M12 20h9"></path>
@@ -1000,6 +1123,11 @@
     <div id="banner-root" class="banner-container">
         <div class="loader" id="banner-loader"></div>
         <div class="banner-fade"></div>
+        <div class="banner-controls" id="banner-controls">
+            <button class="banner-step-btn" onclick="stepBanner(-1)" aria-label="Previous slide">&#8249;</button>
+            <div class="banner-dots" id="banner-dots"></div>
+            <button class="banner-step-btn" onclick="stepBanner(1)" aria-label="Next slide">&#8250;</button>
+        </div>
     </div>
 
     <!-- MAIN APP GRID CONTAINER -->
@@ -1018,7 +1146,9 @@
                     <label class="form-label">Category</label>
                     <select id="new-app-category" class="form-select">
                         <option value="movies_tv">Movies and TV</option>
+                        <option value="live">Live</option>
                         <option value="music">Music</option>
+                        <option value="gaming">Gaming</option>
                     </select>
                 </div>
 
@@ -1114,21 +1244,23 @@
         // Clock Logic (respects Settings -> Date & Time format & timezone)
         function updateClock() {
             const el = document.getElementById('clock');
+            const dateEl = document.getElementById('header-date');
             if (!el) return;
             const now = new Date();
             const fmt = localStorage.getItem('system_time_format') || '12h';
             const tz = (localStorage.getItem('system_timezone') || '').trim();
             const hour12 = fmt.startsWith('12h');
             const showSec = fmt.endsWith('-sec');
+            let timeStr = '';
             try {
                 const opts = {
                     hour: hour12 ? 'numeric' : '2-digit',
                     minute: '2-digit',
-                    hour12
+                    hourCycle: hour12 ? 'h12' : 'h23'
                 };
                 if (showSec) opts.second = '2-digit';
                 if (tz) opts.timeZone = tz;
-                el.innerText = new Intl.DateTimeFormat('en-US', opts).format(now);
+                timeStr = new Intl.DateTimeFormat('en-US', opts).format(now);
             } catch (e) {
                 let hours = now.getHours();
                 const minutes = String(now.getMinutes()).padStart(2, '0');
@@ -1136,18 +1268,30 @@
                 if (hour12) {
                     const ampm = hours >= 12 ? 'PM' : 'AM';
                     hours = hours % 12 || 12;
-                    el.innerText = showSec ? `${hours}:${minutes}:${seconds} ${ampm}` : `${hours}:${minutes} ${ampm}`;
+                    timeStr = showSec ? `${hours}:${minutes}:${seconds} ${ampm}` : `${hours}:${minutes} ${ampm}`;
                 } else {
                     const hh = String(hours).padStart(2, '0');
-                    el.innerText = showSec ? `${hh}:${minutes}:${seconds}` : `${hh}:${minutes}`;
+                    timeStr = showSec ? `${hh}:${minutes}:${seconds}` : `${hh}:${minutes}`;
                 }
             }
+            el.innerText = timeStr;
+
+            try {
+                const dateOpts = { weekday: 'short', month: 'short', day: 'numeric' };
+                if (tz) dateOpts.timeZone = tz;
+                if (dateEl) dateEl.innerText = new Intl.DateTimeFormat('en-US', dateOpts).format(now);
+            } catch (e) {}
         }
         setInterval(updateClock, 1000);
         updateClock();
 
+        window.addEventListener('scroll', () => {
+            const hdr = document.getElementById('main-header');
+            if (hdr) hdr.classList.toggle('scrolled', window.scrollY > 40);
+        }, { passive: true });
+
         // ==========================================
-        // APP MANAGEMENT & SECTIONS: MOVIES & TV, MUSIC, UTILITIES
+        // APP MANAGEMENT & SECTIONS
         // ==========================================
         const DEFAULT_APPS = {
             movies_tv: [
@@ -1161,30 +1305,51 @@
                 { id: 'appletv', name: 'Apple TV+', url: 'viewer.html?url=https://tv.apple.com', brand: '#FFFFFF', logo: 'https://upload.wikimedia.org/wikipedia/commons/2/28/Apple_TV_Plus_Logo.svg', invertDark: true },
                 { id: 'peacock', name: 'Peacock', url: 'viewer.html?url=https://www.peacocktv.com', brand: '#FFFFFF', logo: 'https://upload.wikimedia.org/wikipedia/commons/f/fb/NBCUniversal_Peacock_Logo_%282020%E2%80%932026%29.svg' },
                 { id: 'paramountplus', name: 'Paramount+', url: 'viewer.html?url=https://www.paramountplus.com', brand: '#0064FF', logo: 'https://upload.wikimedia.org/wikipedia/commons/a/a5/Paramount_Plus.svg' },
-                { id: 'crunchyroll', name: 'Crunchyroll', url: 'viewer.html?url=https://www.crunchyroll.com', brand: '#F47521', logo: 'https://upload.wikimedia.org/wikipedia/commons/f/f6/Crunchyroll_Logo.svg' },
-                { id: 'plutotv', name: 'Pluto TV', url: 'viewer.html?url=https://pluto.tv', brand: '#F5D211', logo: 'https://upload.wikimedia.org/wikipedia/commons/c/c3/Pluto_TV_logo_2024.svg', invertDark: true },
-                { id: 'espn', name: 'ESPN', url: 'viewer.html?url=https://www.espn.com', brand: '#CC0000', logo: 'https://upload.wikimedia.org/wikipedia/commons/2/2f/ESPN_wordmark.svg' },
-                { id: 'foxone', name: 'Fox One', url: 'viewer.html?url=https://www.fox.com/', brand: '#183A68', logo: 'https://upload.wikimedia.org/wikipedia/commons/7/77/Fox_One_2025.svg', invertDark: true }
+                { id: 'crunchyroll', name: 'Crunchyroll', url: 'viewer.html?url=https://www.crunchyroll.com', brand: '#F47521', logo: 'https://upload.wikimedia.org/wikipedia/commons/f/f6/Crunchyroll_Logo.svg' }
+            ],
+            live: [
+                { id: 'youtubetv', name: 'YouTube TV', url: 'viewer.html?url=https://tv.youtube.com', brand: '#FF0000', logo: 'https://upload.wikimedia.org/wikipedia/commons/f/f7/YouTube_TV_logo.svg' },
+                { id: 'plutotv_live', name: 'Pluto TV', url: 'viewer.html?url=https://pluto.tv', brand: '#F5D211', logo: 'https://upload.wikimedia.org/wikipedia/commons/c/c3/Pluto_TV_logo_2024.svg', invertDark: true },
+                { id: 'tubi_live', name: 'Tubi', url: 'viewer.html?url=https://tubitv.com/live', brand: '#FA382F', logo: 'https://upload.wikimedia.org/wikipedia/commons/d/db/Tubi_logo.svg' },
+                { id: 'plex_live', name: 'Plex Live TV', url: 'viewer.html?url=https://app.plex.tv/desktop/#!/live-tv', brand: '#E5A00D', logo: 'https://upload.wikimedia.org/wikipedia/commons/7/7b/Plex_logo_2022.svg' },
+                { id: 'roku_live', name: 'The Roku Channel', url: 'viewer.html?url=https://therokuchannel.roku.com/watch-live-tv', brand: '#662D91', logo: 'https://upload.wikimedia.org/wikipedia/commons/8/8c/Roku_logo.svg' },
+                { id: 'sling_live', name: 'Sling TV', url: 'viewer.html?url=https://watch.sling.com', brand: '#00A8E1', logo: 'https://upload.wikimedia.org/wikipedia/commons/5/53/Sling_TV_logo.svg' },
+                { id: 'fubo_live', name: 'Fubo', url: 'viewer.html?url=https://www.fubo.tv', brand: '#FF5C00', logo: 'https://upload.wikimedia.org/wikipedia/commons/1/14/Fubo_2023.svg' },
+                { id: 'espn_live', name: 'ESPN', url: 'viewer.html?url=https://www.espn.com/watch/', brand: '#CC0000', logo: 'https://upload.wikimedia.org/wikipedia/commons/2/2f/ESPN_wordmark.svg' },
+                { id: 'fox_live', name: 'Fox One', url: 'viewer.html?url=https://www.fox.com/live/', brand: '#183A68', logo: 'https://upload.wikimedia.org/wikipedia/commons/7/77/Fox_One_2025.svg', invertDark: true },
+                { id: 'twitch_live', name: 'Twitch', url: 'viewer.html?url=https://www.twitch.tv', brand: '#9146FF', logo: 'https://upload.wikimedia.org/wikipedia/commons/2/26/Twitch_logo.svg' }
             ],
             music: [
                 { id: 'spotify', name: 'Spotify', url: 'viewer.html?url=https://open.spotify.com', brand: '#1DB954', logo: 'https://upload.wikimedia.org/wikipedia/commons/1/19/Spotify_logo_without_text.svg' },
-                { id: 'ytmusic', name: 'YouTube Music', url: 'viewer.html?url=https://music.youtube.com', brand: '#FF0000', logo: 'https://upload.wikimedia.org/wikipedia/commons/6/6a/Youtube_Music_icon.svg' }
+                { id: 'ytmusic', name: 'YouTube Music', url: 'viewer.html?url=https://music.youtube.com', brand: '#FF0000', logo: 'https://upload.wikimedia.org/wikipedia/commons/6/6a/Youtube_Music_icon.svg' },
+                { id: 'applemusic', name: 'Apple Music', url: 'viewer.html?url=https://music.apple.com', brand: '#FA243C', logo: 'https://upload.wikimedia.org/wikipedia/commons/5/5f/Apple_Music_icon.svg' },
+                { id: 'tidal', name: 'Tidal', url: 'viewer.html?url=https://listen.tidal.com', brand: '#FFFFFF', logo: 'https://upload.wikimedia.org/wikipedia/commons/1/18/Tidal_%28service%29_logo.svg', invertDark: true },
+                { id: 'soundcloud', name: 'SoundCloud', url: 'viewer.html?url=https://soundcloud.com', brand: '#FF5500', logo: 'https://upload.wikimedia.org/wikipedia/commons/a/a2/Antu_soundcloud.svg' },
+                { id: 'radiogarden', name: 'Radio Garden', url: 'viewer.html?url=https://radio.garden', brand: '#22C55E', svgIcon: 'radio' }
+            ],
+            gaming: [
+                { id: 'xcloud', name: 'Xbox Cloud', url: 'viewer.html?url=https://www.xbox.com/play', brand: '#107C10', logo: 'https://upload.wikimedia.org/wikipedia/commons/f/f9/Xbox_one_logo.svg', invertDark: true },
+                { id: 'geforcenow', name: 'GeForce NOW', url: 'viewer.html?url=https://play.geforcenow.com', brand: '#76B900', logo: 'https://upload.wikimedia.org/wikipedia/commons/2/21/Nvidia_logo.svg', invertDark: true },
+                { id: 'luna', name: 'Amazon Luna', url: 'viewer.html?url=https://luna.amazon.com', brand: '#9146FF', svgIcon: 'gamepad' },
+                { id: 'jackbox', name: 'Jackbox', url: 'viewer.html?url=https://jackbox.tv', brand: '#38BDF8', svgIcon: 'party' }
             ],
             utilities: [
-                { id: 'chrome', name: 'Web Browser', url: 'viewer.html?url=https://www.google.com', brand: '#4285F4', svgIcon: 'browser' },
-                { id: 'stats', name: 'Live Sports Stats', url: 'stats.html', brand: '#38BDF8', svgIcon: 'stats' },
-                { id: 'lists', name: 'Lists', url: 'lists.html', brand: '#34D399', svgIcon: 'lists' },
-                { id: 'clock', name: 'Clock', url: 'clock.html', brand: '#A78BFA', svgIcon: 'clock' },
-                { id: 'fast', name: 'Internet Speed Test', url: 'viewer.html?url=https://fast.com', brand: '#00e5ff', svgIcon: 'speed' },
-                { id: 'weather', name: 'Weather Radar', url: 'viewer.html?url=https://weather.com', brand: '#0284C7', svgIcon: 'weather' },
-                { id: 'settings', name: 'Device Settings', url: 'settings.html', brand: '#FFFFFF', svgIcon: 'settings' }
+                { id: 'chrome', name: 'Web Browser', url: 'viewer.html?url=https://www.google.com', brand: '#38BDF8', svgIcon: 'browser' },
+                { id: 'stats', name: 'Live Sports', url: 'stats/stats.html', brand: '#EF4444', svgIcon: 'stats' },
+                { id: 'lists', name: 'Lists', url: 'lists/lists.html', brand: '#34D399', svgIcon: 'lists' },
+                { id: 'clock', name: 'Clock', url: 'clock/clock.html', brand: '#A78BFA', svgIcon: 'clock' },
+                { id: 'fast', name: 'Speed Test', url: 'viewer.html?url=https://fast.com', brand: '#06B6D4', svgIcon: 'speed' },
+                { id: 'weather', name: 'Weather', url: 'viewer.html?url=https://weather.com', brand: '#60A5FA', svgIcon: 'weather' },
+                { id: 'settings', name: 'Settings', url: 'settings.html', brand: '#FFFFFF', svgIcon: 'settings' }
             ]
         };
 
         const CATEGORIES = [
-            { key: 'movies_tv', title: 'Movies and TV', editable: true },
-            { key: 'music', title: 'Music', editable: true },
-            { key: 'utilities', title: 'Utilities', editable: false }
+            { key: 'movies_tv', title: 'Movies & TV', editable: true, style: 'shelf-wide' },
+            { key: 'live', title: 'Live TV', editable: true, style: 'shelf-wide' },
+            { key: 'music', title: 'Music & Audio', editable: true, style: 'shelf-square' },
+            { key: 'gaming', title: 'Cloud Gaming', editable: true, style: 'shelf-wide' },
+            { key: 'utilities', title: 'Utilities', editable: false, style: 'shelf-square' }
         ];
 
         let appData = loadApps();
@@ -1197,14 +1362,26 @@
                 if (saved) {
                     const parsed = JSON.parse(saved);
                     if (parsed.movies_tv && parsed.music && parsed.utilities) {
+                        if (!Array.isArray(parsed.live)) {
+                            parsed.live = JSON.parse(JSON.stringify(DEFAULT_APPS.live));
+                        }
+                        if (!Array.isArray(parsed.gaming)) {
+                            parsed.gaming = JSON.parse(JSON.stringify(DEFAULT_APPS.gaming));
+                        }
+                        if (parsed.music.length === 2 && parsed.music.every(m => m.id === 'spotify' || m.id === 'ytmusic')) {
+                            parsed.music = JSON.parse(JSON.stringify(DEFAULT_APPS.music));
+                        }
                         parsed.utilities.forEach(u => {
                             if (u.id === 'chrome') {
                                 u.name = 'Web Browser';
                                 u.svgIcon = 'browser';
                                 delete u.logo;
                             }
+                            if (u.id === 'clock' && u.url === 'clock.html') u.url = 'clock/clock.html';
+                            if (u.id === 'lists' && u.url === 'lists.html') u.url = 'lists/lists.html';
+                            if (u.id === 'stats' && u.url === 'stats.html') u.url = 'stats/stats.html';
                             if (u.id === 'settings' && String(u.brand).toUpperCase() === '#FFD700') u.brand = '#FFFFFF';
-                            if (u.id === 'stats' && String(u.brand).toUpperCase() === '#FFD700') u.brand = '#38BDF8';
+                            if (u.id === 'stats' && String(u.brand).toUpperCase() === '#FFD700') u.brand = '#EF4444';
                         });
                         DEFAULT_APPS.utilities.forEach(defUtil => {
                             if (!parsed.utilities.some(u => u.id === defUtil.id)) {
@@ -1238,6 +1415,15 @@
         function getAppIconHtml(app) {
             if (app.svgIcon === 'browser') {
                 return `<svg class="card-logo" viewBox="0 0 24 24" style="stroke: #fff; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>`;
+            }
+            if (app.svgIcon === 'radio') {
+                return `<svg class="card-logo" viewBox="0 0 24 24" style="stroke: #22c55e; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;"><circle cx="12" cy="12" r="2"></circle><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"></path></svg>`;
+            }
+            if (app.svgIcon === 'gamepad') {
+                return `<svg class="card-logo" viewBox="0 0 24 24" style="stroke: #a78bfa; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;"><rect x="2" y="6" width="20" height="12" rx="5"></rect><path d="M6 12h4M8 10v4"></path><line x1="15" y1="11" x2="15.01" y2="11"></line><line x1="18" y1="13" x2="18.01" y2="13"></line></svg>`;
+            }
+            if (app.svgIcon === 'party') {
+                return `<svg class="card-logo" viewBox="0 0 24 24" style="stroke: #38bdf8; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;"><path d="M5.8 11.3 2 22l10.7-3.79"></path><path d="M4 3h.01M22 8h.01M15 2h.01M22 20h.01"></path><path d="m22 2-2.24.75a2.9 2.9 0 0 0-1.96 3.12v0c.1.86-.57 1.63-1.45 1.63h-.38c-.86 0-1.6.6-1.76 1.44L14 10"></path><path d="m11 13 3.74-3.74"></path><path d="M5.8 11.3 12.7 18.2"></path></svg>`;
             }
             if (app.svgIcon === 'stats') {
                 return `<svg class="card-logo" viewBox="0 0 24 24" style="stroke: #fff; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>`;
@@ -1303,13 +1489,15 @@
 
             const pluginApps = getInstalledPluginApps();
             const dynamicCategories = [
-                { key: 'movies_tv', title: 'Movies and TV', editable: true, items: appData.movies_tv || [] },
-                { key: 'music', title: 'Music', editable: true, items: appData.music || [] }
+                { key: 'movies_tv', title: 'Movies & TV', editable: true, style: 'shelf-wide', items: appData.movies_tv || [] },
+                { key: 'live', title: 'Live TV', editable: true, style: 'shelf-wide', items: appData.live || [] },
+                { key: 'music', title: 'Music & Audio', editable: true, style: 'shelf-square', items: appData.music || [] },
+                { key: 'gaming', title: 'Cloud Gaming', editable: true, style: 'shelf-wide', items: appData.gaming || [] }
             ];
             if (pluginApps.length > 0) {
-                dynamicCategories.push({ key: 'plugins', title: 'Plugins', editable: false, items: pluginApps });
+                dynamicCategories.push({ key: 'plugins', title: 'Plugins', editable: false, style: 'shelf-square', items: pluginApps });
             }
-            dynamicCategories.push({ key: 'utilities', title: 'Utilities', editable: false, items: appData.utilities || [] });
+            dynamicCategories.push({ key: 'utilities', title: 'Utilities', editable: false, style: 'shelf-square', items: appData.utilities || [] });
 
             dynamicCategories.forEach(cat => {
                 const apps = cat.items || [];
@@ -1357,12 +1545,12 @@
                         <div class="card add-card">
                             <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                         </div>
-                        <span class="card-label" style="color: var(--accent-color);">+ Add App</span>
+                        <span class="card-label" style="color: var(--accent-color);">Add App</span>
                     </div>
                 ` : '';
 
                 html += `
-                    <div class="category-section" id="section-${cat.key}">
+                    <div class="category-section ${cat.style}" id="section-${cat.key}">
                         <div class="section-header-wrapper">
                             <div class="header-title-box">
                                 <h2 class="category-title">${cat.title}</h2>
@@ -1742,7 +1930,7 @@
             const broadcastPill = ev.broadcast ? `<span class="broadcast-pill">${ev.broadcast}</span>` : '';
             const espnLogo = `https://upload.wikimedia.org/wikipedia/commons/2/2f/ESPN_wordmark.svg`;
             const watchUrl = `viewer.html?url=${encodeURIComponent(ev.link || 'https://www.espn.com')}`;
-            const statsUrl = `stats.html`;
+            const statsUrl = `stats/stats.html`;
 
             // Background is vividly the competing team colors
             const bgStyle = `background: linear-gradient(to right, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.25) 50%, rgba(0,0,0,0.85) 100%), linear-gradient(135deg, #${awayColor} 0%, #${awayColor} 50%, #${homeColor} 50%, #${homeColor} 100%);`;
@@ -1867,8 +2055,31 @@
             }
         }
 
+        let bannerSlidesList = [];
+        let activeBannerIndex = 0;
+        let bannerAutoTimer = null;
+
+        function setBannerSlide(idx) {
+            if (!bannerSlidesList.length) return;
+            activeBannerIndex = ((idx % bannerSlidesList.length) + bannerSlidesList.length) % bannerSlidesList.length;
+            bannerSlidesList.forEach((s, i) => s.classList.toggle('active', i === activeBannerIndex));
+            const dots = document.querySelectorAll('#banner-dots .banner-dot');
+            dots.forEach((d, i) => d.classList.toggle('active', i === activeBannerIndex));
+        }
+
+        function stepBanner(delta) {
+            setBannerSlide(activeBannerIndex + delta);
+            restartBannerTimer();
+        }
+
+        function restartBannerTimer() {
+            if (bannerAutoTimer) clearInterval(bannerAutoTimer);
+            if (bannerSlidesList.length > 1) {
+                bannerAutoTimer = setInterval(() => setBannerSlide(activeBannerIndex + 1), 8000);
+            }
+        }
+
         async function initBanners() {
-            // Check for system updates first; if an update is available, show ONLY the update slide
             const updateHtml = await fetchSystemUpdateSlide();
 
             let allSlides = [];
@@ -1892,18 +2103,18 @@
 
             bannerRoot.insertAdjacentHTML('afterbegin', allSlides.join(''));
 
-            let slides = document.querySelectorAll('.banner-slide');
-            let currentSlide = 0;
-            if (slides.length > 0) {
-                slides[currentSlide].classList.add('active');
-
-                if (slides.length > 1) {
-                    setInterval(() => {
-                        slides[currentSlide].classList.remove('active');
-                        currentSlide = (currentSlide + 1) % slides.length;
-                        slides[currentSlide].classList.add('active');
-                    }, 8000);
-                }
+            bannerSlidesList = Array.from(document.querySelectorAll('.banner-slide'));
+            const controlsEl = document.getElementById('banner-controls');
+            const dotsEl = document.getElementById('banner-dots');
+            if (bannerSlidesList.length > 1 && controlsEl && dotsEl) {
+                dotsEl.innerHTML = bannerSlidesList.map((_, i) =>
+                    `<button class="banner-dot ${i === 0 ? 'active' : ''}" onclick="setBannerSlide(${i}); restartBannerTimer();" aria-label="Slide ${i + 1}"></button>`
+                ).join('');
+                controlsEl.style.display = 'flex';
+            }
+            if (bannerSlidesList.length > 0) {
+                setBannerSlide(0);
+                restartBannerTimer();
             }
         }
 

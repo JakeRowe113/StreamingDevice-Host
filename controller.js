@@ -2281,7 +2281,7 @@
 
         const pathName = window.location.pathname;
         if (!pathName.endsWith('index.html') && pathName !== '/' && pathName !== '') {
-            window.location.href = 'index.html';
+            window.location.href = window.__HOST_HOME_URL || (pathName.includes('/clock/') ? '../index.html' : 'index.html');
         }
     }
 
@@ -2382,12 +2382,13 @@
         }
         if (isGuide) {
             if (!window.location.pathname.endsWith('index.html')) {
-                window.location.href = 'index.html';
+                window.location.href = window.__HOST_HOME_URL || (window.location.pathname.includes('/clock/') ? '../index.html' : 'index.html');
             }
             return;
         }
         if (!window.location.pathname.endsWith('settings.html')) {
-            window.location.href = 'settings.html#controllers';
+            const prefix = window.__HOST_ROOT_PREFIX || ((window.location.pathname.includes('/clock/') || window.location.pathname.includes('/lists/')) ? '../' : '');
+            window.location.href = `${prefix}settings.html#controllers`;
         }
     }
 
@@ -2584,7 +2585,7 @@
 
         // Select + Start chord acts as universal Home shortcut for controllers without a Guide button
         if (curActions.select && curActions.start && (!prevActions.select || !prevActions.start)) {
-            window.location.href = 'index.html';
+            window.location.href = window.__HOST_HOME_URL || (window.location.pathname.includes('/clock/') ? '../index.html' : 'index.html');
         } else if (curActions.start && !prevActions.start) {
             handleStartOrGuide(false);
         }
@@ -2597,7 +2598,7 @@
             } else if (!guideHoldTriggered && timestamp - guideHoldStart > 800) {
                 guideHoldTriggered = true;
                 triggerRumble(90, 0.6, 0.6);
-                window.location.href = 'index.html';
+                window.location.href = window.__HOST_HOME_URL || (window.location.pathname.includes('/clock/') ? '../index.html' : 'index.html');
             }
         } else if (prevActions.guide && !guideHoldTriggered) {
             handleStartOrGuide(true);
@@ -3198,4 +3199,17 @@
         },
         showToast
     };
+
+    // Ensure background Clock / Alarm / Timer service runs across every page & streaming app
+    if (!window.ClockService && typeof document !== 'undefined') {
+        const injectClockService = () => {
+            if (window.ClockService || document.querySelector('script[src*="clock-service.js"]')) return;
+            const s = document.createElement('script');
+            const prefix = window.__HOST_ROOT_PREFIX || ((window.location.pathname.includes('/clock/') || window.location.pathname.includes('/lists/')) ? '../' : '');
+            s.src = window.location.pathname.includes('/clock/') ? 'clock-service.js' : `${prefix}clock/clock-service.js`;
+            document.head.appendChild(s);
+        };
+        if (document.head) injectClockService();
+        else window.addEventListener('DOMContentLoaded', injectClockService, { once: true });
+    }
 })();

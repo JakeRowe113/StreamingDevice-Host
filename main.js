@@ -2,13 +2,54 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
-const { app, BrowserWindow, session, ipcMain } = require('electron');
+const { app, BrowserWindow, session, ipcMain, components } = require('electron');
 const updater = require('./updater');
 const plugins = require('./plugins');
 
-// Enable full gamepad, HID, and media playback support for Linux/LightDM kiosk
-app.commandLine.appendSwitch('enable-features', 'GamepadButtonAxisEvents');
+// Enable full gamepad, HID, HEVC, and media playback support for Linux/LightDM kiosk
+app.commandLine.appendSwitch('enable-features', 'GamepadButtonAxisEvents,PlatformHEVCDecoderSupport');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
+// Strip "Electron" & app name from default User-Agent so Disney+, Hulu, Netflix, Max, etc. don't reject the player
+const CHROME_VER = (process.versions && process.versions.chrome) ? process.versions.chrome : '134.0.0.0';
+const CHROME_MAJOR = CHROME_VER.split('.')[0] || '134';
+const CLEAN_CHROME_UA = `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME_VER} Safari/537.36`;
+app.userAgentFallback = CLEAN_CHROME_UA;
+
+// Fallback: if not running CastLabs Widevine Electron, auto-load system Widevine CDM (from Chrome/Chromium) if installed
+if (!components && process.platform === 'linux') {
+  const archDir = process.arch === 'arm64' ? 'linux_arm64' : 'linux_x64';
+  const cdmCandidates = [
+    path.join(os.homedir(), '.config', 'streaming-device', 'widevine', '_platform_specific', archDir, 'libwidevinecdm.so'),
+    path.join(os.homedir(), '.config', 'streaming-device', 'widevine', 'libwidevinecdm.so'),
+    `/opt/google/chrome/WidevineCdm/_platform_specific/${archDir}/libwidevinecdm.so`,
+    `/opt/google/chrome-beta/WidevineCdm/_platform_specific/${archDir}/libwidevinecdm.so`,
+    `/opt/brave.com/brave/WidevineCdm/_platform_specific/${archDir}/libwidevinecdm.so`,
+    `/usr/lib/chromium/WidevineCdm/_platform_specific/${archDir}/libwidevinecdm.so`,
+    `/usr/lib/chromium-browser/WidevineCdm/_platform_specific/${archDir}/libwidevinecdm.so`,
+    `/usr/lib64/chromium-browser/WidevineCdm/_platform_specific/${archDir}/libwidevinecdm.so`
+  ];
+  const foundCdm = cdmCandidates.find(p => {
+    try { return fs.existsSync(p); } catch (e) { return false; }
+  });
+  if (foundCdm) {
+    let cdmVersion = '4.10.2830.0';
+    try {
+      const manifestCandidates = [
+        path.join(path.dirname(foundCdm), '..', '..', 'manifest.json'),
+        path.join(path.dirname(foundCdm), 'manifest.json')
+      ];
+      for (const mf of manifestCandidates) {
+        if (fs.existsSync(mf)) {
+          const parsed = JSON.parse(fs.readFileSync(mf, 'utf8'));
+          if (parsed && parsed.version) { cdmVersion = String(parsed.version); break; }
+        }
+      }
+    } catch (e) {}
+    app.commandLine.appendSwitch('widevine-cdm-path', foundCdm);
+    app.commandLine.appendSwitch('widevine-cdm-version', cdmVersion);
+  }
+}
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 if (!gotSingleInstanceLock) {
@@ -22,8 +63,11 @@ if (!gotSingleInstanceLock) {
   });
 }
 
+const configuredSessions = new WeakSet();
+
 function configurePermissions(ses) {
-  if (!ses) return;
+  if (!ses || configuredSessions.has(ses)) return;
+  configuredSessions.add(ses);
   const allowedPermissions = new Set([
     'hid',
     'usb',
@@ -31,9 +75,26 @@ function configurePermissions(ses) {
     'bluetooth',
     'BluetoothScanning',
     'media',
+    'mediaKeySystem',
     'pointerLock',
     'fullscreen'
   ]);
+
+  ses.setUserAgent(CLEAN_CHROME_UA);
+
+  // Ensure Sec-CH-UA & User-Agent headers never expose "Electron" to DRM streaming services (Disney+, Hulu, Netflix, etc.)
+  ses.webRequest.onBeforeSendHeaders((details, callback) => {
+    const headers = details.requestHeaders || {};
+    const ua = headers['User-Agent'] || headers['user-agent'] || '';
+    if (!ua.includes('SMART-TV') && (ua.includes('Electron') || ua.includes('streaming-device-host'))) {
+      headers['User-Agent'] = CLEAN_CHROME_UA;
+    }
+    const secChUa = headers['Sec-CH-UA'] || headers['sec-ch-ua'];
+    if (secChUa && /electron/i.test(secChUa)) {
+      headers['Sec-CH-UA'] = `"Chromium";v="${CHROME_MAJOR}", "Google Chrome";v="${CHROME_MAJOR}", "Not-A.Brand";v="99"`;
+    }
+    callback({ requestHeaders: headers });
+  });
 
   ses.setPermissionCheckHandler((webContents, permission) => {
     if (allowedPermissions.has(permission)) return true;
@@ -62,7 +123,8 @@ function createWindow () {
     webPreferences: {
       nodeIntegration: true,
       contextIsolation: false,
-      webviewTag: true
+      webviewTag: true,
+      plugins: true
     }
   });
 
@@ -137,6 +199,10 @@ function createWindow () {
 
   mainWindow.webContents.on('did-attach-webview', (_event, wc) => {
     configurePermissions(wc.session);
+    const curUa = typeof wc.getUserAgent === 'function' ? wc.getUserAgent() : '';
+    if (!curUa.includes('SMART-TV')) {
+      wc.setUserAgent(CLEAN_CHROME_UA);
+    }
     attachRemoteKeyIntercept(wc, true);
   });
 
@@ -435,6 +501,21 @@ app.whenReady().then(async () => {
     }
   } catch (e) {
     console.warn('Boot auto-update skipped:', e.message);
+  }
+
+  // Initialize CastLabs Widevine CDM (DRM) if running Widevine-enabled Electron (safe 10s timeout for offline boot)
+  if (components && typeof components.whenReady === 'function') {
+    try {
+      await Promise.race([
+        components.whenReady(),
+        new Promise(resolve => setTimeout(resolve, 10000))
+      ]);
+      if (typeof components.status === 'function') {
+        console.log('Widevine components status:', components.status());
+      }
+    } catch (e) {
+      console.warn('Widevine components init warning:', e.message);
+    }
   }
 
   // Re-apply saved display resolution, refresh rate, and orientation on every LightDM/system boot
