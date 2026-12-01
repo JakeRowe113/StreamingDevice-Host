@@ -2640,6 +2640,70 @@
         let bannerSlidesList = [];
         let activeBannerIndex = 0;
         let bannerAutoTimer = null;
+        let offlineRetryTimer = null;
+
+        function hasActiveNetworkInterface() {
+            try {
+                const os = require('os');
+                const ifaces = os.networkInterfaces();
+                for (const name of Object.keys(ifaces)) {
+                    if (/^(lo|docker|br-|veth|virbr)/i.test(name)) continue;
+                    for (const addr of (ifaces[name] || [])) {
+                        if (addr.internal) continue;
+                        if (addr.family === 'IPv4' || addr.family === 4) {
+                            const ip = addr.address || '';
+                            // Ignore link-local 169.254.x.x and local Travel Router AP gateway 10.42.0.1
+                            if (ip && !ip.startsWith('169.254.') && ip !== '10.42.0.1') {
+                                return true;
+                            }
+                        }
+                    }
+                }
+                return false;
+            } catch (e) {
+                return navigator.onLine !== false;
+            }
+        }
+
+        function isDeviceOnline() {
+            if (navigator.onLine === false) return false;
+            return hasActiveNetworkInterface();
+        }
+
+        function buildNoNetworkSlide() {
+            return `
+                <div class="banner-slide" style="background: radial-gradient(circle at 78% 35%, rgba(255, 71, 87, 0.22) 0%, rgba(15, 15, 22, 0.96) 55%, #07070a 100%);">
+                    <div class="banner-content">
+                        <div class="banner-tag-group">
+                            <span class="banner-tag" style="background-color: #ff4757; color: #fff;">NO NETWORK</span>
+                        </div>
+                        <h2 class="banner-title" style="display: flex; align-items: center; gap: 16px;">
+                            <svg viewBox="0 0 24 24" style="width: 44px; height: 44px; stroke: #ff6b81; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0;">
+                                <line x1="1" y1="1" x2="23" y2="23"></line>
+                                <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"></path>
+                                <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"></path>
+                                <path d="M10.71 5.05A16 16 0 0 1 22.58 9"></path>
+                                <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"></path>
+                                <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+                                <line x1="12" y1="20" x2="12.01" y2="20"></line>
+                            </svg>
+                            No Network Connected
+                        </h2>
+                        <p class="banner-desc">This device is currently offline. Connect to Wi-Fi or plug in Ethernet to stream apps, check for updates, and load live content.</p>
+                        <div class="banner-btn-group">
+                            <a href="settings.html#network" class="banner-btn">
+                                <svg viewBox="0 0 24 24" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><path d="M5 12.55a11 11 0 0 1 14.08 0"></path><path d="M1.42 9a16 16 0 0 1 21.16 0"></path><path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path><line x1="12" y1="20" x2="12.01" y2="20"></line></svg>
+                                Network Settings
+                            </a>
+                            <button type="button" class="banner-btn secondary-btn" onclick="initBanners()">
+                                <svg viewBox="0 0 24 24" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+                                Retry
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
 
         function setBannerSlide(idx) {
             if (!bannerSlidesList.length) return;
@@ -2666,23 +2730,35 @@
                 clearInterval(bannerAutoTimer);
                 bannerAutoTimer = null;
             }
-            // Clear any previously rendered slides when refreshing live from Edit Mode
+            if (offlineRetryTimer) {
+                clearInterval(offlineRetryTimer);
+                offlineRetryTimer = null;
+            }
+            // Clear any previously rendered slides when refreshing live
             bannerRoot.querySelectorAll('.banner-slide').forEach(el => el.remove());
 
-            const bannerCfg = loadBannerSettings();
-            const updateHtml = await fetchSystemUpdateSlide();
-
             let allSlides = [];
-            if (updateHtml.length > 0) {
-                allSlides = updateHtml;
+            if (!isDeviceOnline()) {
+                // Offline: show ONLY the No Network banner and auto-refresh once network returns
+                allSlides = [buildNoNetworkSlide()];
+                offlineRetryTimer = setInterval(() => {
+                    if (isDeviceOnline()) initBanners();
+                }, 8000);
             } else {
-                const [theaterHtml, trendingHtml, jellyfinHtml, espnHtml] = await Promise.all([
-                    bannerCfg.sources.theaters ? fetchInTheaters() : Promise.resolve([]),
-                    bannerCfg.sources.trending ? fetchTrending() : Promise.resolve([]),
-                    bannerCfg.sources.jellyfin ? fetchJellyfin() : Promise.resolve([]),
-                    bannerCfg.sources.espn ? fetchESPN(bannerCfg) : Promise.resolve([])
-                ]);
-                allSlides = [...espnHtml, ...theaterHtml, ...trendingHtml, ...jellyfinHtml];
+                const bannerCfg = loadBannerSettings();
+                const updateHtml = await fetchSystemUpdateSlide();
+
+                if (updateHtml.length > 0) {
+                    allSlides = updateHtml;
+                } else {
+                    const [theaterHtml, trendingHtml, jellyfinHtml, espnHtml] = await Promise.all([
+                        bannerCfg.sources.theaters ? fetchInTheaters() : Promise.resolve([]),
+                        bannerCfg.sources.trending ? fetchTrending() : Promise.resolve([]),
+                        bannerCfg.sources.jellyfin ? fetchJellyfin() : Promise.resolve([]),
+                        bannerCfg.sources.espn ? fetchESPN(bannerCfg) : Promise.resolve([])
+                    ]);
+                    allSlides = [...espnHtml, ...theaterHtml, ...trendingHtml, ...jellyfinHtml];
+                }
             }
 
             if (loader && loader.parentNode) loader.remove();
@@ -2712,6 +2788,9 @@
                 restartBannerTimer();
             }
         }
+
+        window.addEventListener('online', () => initBanners());
+        window.addEventListener('offline', () => initBanners());
 
         async function playStartupSoundOnce() {
             if (localStorage.getItem('system_startup_sound') === 'false') return;

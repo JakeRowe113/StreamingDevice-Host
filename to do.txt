@@ -1,5 +1,1 @@
 When no network is detected, there is a banner saying no network, its the only one that shows up.
-
-option to customize the banners that display on home screen, including choosing which sports appear. It can exist in the edit menu on the home screen
-
-update the volume display when using the volume controls on controller. (make it a volume bar instead of individual flyouts) include text similar to "If it is still too quiet, turn up the soundbar/tv volume"
