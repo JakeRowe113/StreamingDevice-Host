@@ -6,9 +6,13 @@ const { app, BrowserWindow, session, ipcMain, components } = require('electron')
 const updater = require('./updater');
 const plugins = require('./plugins');
 
-// Enable full gamepad, HID, HEVC, and media playback support for Linux/LightDM kiosk
-app.commandLine.appendSwitch('enable-features', 'GamepadButtonAxisEvents,PlatformHEVCDecoderSupport');
+// Enable full gamepad, HID, and media playback support for Linux/LightDM kiosk
+// Note: Do NOT enable PlatformHEVCDecoderSupport on Linux where VA-API may fail —
+// otherwise Disney+/Prime Video serve HEVC streams that fail with "Video Unavailable".
+app.commandLine.appendSwitch('enable-features', 'GamepadButtonAxisEvents');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// Allow CastLabs Widevine CDM on Linux without EVS/VMP binary signing
+app.commandLine.appendSwitch('no-verify-widevine-cdm');
 
 // Strip "Electron" & app name from default User-Agent so Disney+, Hulu, Netflix, Max, etc. don't reject the player
 const CHROME_VER = (process.versions && process.versions.chrome) ? process.versions.chrome : '134.0.0.0';
@@ -519,13 +523,18 @@ app.whenReady().then(async () => {
     console.warn('Boot auto-update skipped:', e.message);
   }
 
-  // Initialize CastLabs Widevine CDM (DRM) if running Widevine-enabled Electron (safe 10s timeout for offline boot)
-  if (components && typeof components.whenReady === 'function') {
+  // Initialize CastLabs Widevine CDM (DRM) if running Widevine-enabled Electron (safe 15s timeout for offline boot)
+  if (components) {
     try {
-      await Promise.race([
-        components.whenReady(),
-        new Promise(resolve => setTimeout(resolve, 10000))
-      ]);
+      const initFn = typeof components.start === 'function'
+        ? () => components.start()
+        : (typeof components.whenReady === 'function' ? () => components.whenReady() : null);
+      if (initFn) {
+        await Promise.race([
+          initFn(),
+          new Promise(resolve => setTimeout(resolve, 15000))
+        ]);
+      }
       if (typeof components.status === 'function') {
         console.log('Widevine components status:', components.status());
       }
