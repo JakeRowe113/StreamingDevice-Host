@@ -6,6 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Device Settings</title>
     <script src="storage.js"></script>
+    <script src="profiles/profiles-store.js"></script>
+    <script src="twitch.js"></script>
     <script>
         (function() {
             const savedScale = localStorage.getItem('system_display_scale');
@@ -1604,6 +1606,43 @@
                         <input type="password" id="api-rowe-key" class="api-input" placeholder="x-api-key" autocomplete="off">
                         <button type="button" class="btn-mini" onclick="toggleSecretVisibility('api-rowe-key', this)">Show</button>
                     </div>
+                </div>
+            </div>
+
+            <div class="settings-card">
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Twitch Live (Followed Channels)</span>
+                        <span class="setting-sub" id="twitch-profile-sub">Shows live creators you follow on the Home screen banner (linked per profile).</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span class="status-badge muted" id="twitch-status-badge">Not Linked</span>
+                        <button class="btn-mini" id="btn-twitch-test" onclick="testTwitchConnection()" style="display: none;">Test</button>
+                    </div>
+                </div>
+
+                <div class="api-field-group">
+                    <label class="setting-sub" for="api-twitch-client-id">Twitch Client ID (create a free "Public" app at dev.twitch.tv/console/apps)</label>
+                    <div class="api-input-row">
+                        <input type="text" id="api-twitch-client-id" class="api-input" placeholder="e.g. gp762nuuoqcoxypju8c569th9wz7q5" autocomplete="off" onchange="onTwitchClientIdChange()">
+                    </div>
+                </div>
+
+                <div id="twitch-device-box" style="display: none; margin-top: 8px; padding: 16px; border-radius: 12px; background: rgba(145, 70, 255, 0.1); border: 1px solid rgba(145, 70, 255, 0.35);">
+                    <div style="display: flex; align-items: center; gap: 18px; flex-wrap: wrap;">
+                        <img id="twitch-qr-img" src="" alt="Twitch Activation QR" style="width: 128px; height: 128px; border-radius: 10px; background: #fff; padding: 6px; box-sizing: border-box;">
+                        <div style="display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 200px;">
+                            <span class="setting-sub" style="color: #d4d4d8;">Scan the QR code or visit <b id="twitch-verify-url" style="color: #fff;">https://www.twitch.tv/activate</b> and enter:</span>
+                            <div id="twitch-user-code" style="font-size: 1.9rem; font-weight: 800; letter-spacing: 0.18em; color: #c084fc; font-family: monospace;">--------</div>
+                            <span class="setting-sub" id="twitch-poll-status" style="color: #a1a1aa;">Waiting for approval on your phone...</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display: flex; gap: 10px; flex-wrap: wrap; padding-top: 6px;">
+                    <button class="btn-mini primary" id="btn-twitch-link" onclick="startTwitchLinkFlow()">Link Twitch Account</button>
+                    <button class="btn-mini" id="btn-twitch-cancel" onclick="cancelTwitchLinkFlow()" style="display: none;">Cancel</button>
+                    <button class="btn-mini danger" id="btn-twitch-unlink" onclick="unlinkTwitchAccount()" style="display: none;">Unlink</button>
                 </div>
             </div>
 
@@ -4528,6 +4567,136 @@
             document.getElementById('api-rowe-key').value = localStorage.getItem('roweApiKey') || '';
 
             updateApiConfiguredBadges();
+            initTwitchSettingsUi();
+        }
+
+        let twitchPollTimer = null;
+
+        function initTwitchSettingsUi() {
+            if (!window.TwitchHelper) return;
+            const input = document.getElementById('api-twitch-client-id');
+            const badge = document.getElementById('twitch-status-badge');
+            const sub = document.getElementById('twitch-profile-sub');
+            const linkBtn = document.getElementById('btn-twitch-link');
+            const unlinkBtn = document.getElementById('btn-twitch-unlink');
+            const testBtn = document.getElementById('btn-twitch-test');
+
+            if (input) input.value = window.TwitchHelper.getClientId();
+
+            const activeProf = window.ProfileStore ? window.ProfileStore.getActiveProfile() : null;
+            const profName = activeProf ? activeProf.name : 'Default';
+            const auth = window.TwitchHelper.getAuth();
+
+            if (auth) {
+                if (badge) setApiBadge('twitch-status-badge', `Linked: @${auth.login} ✓`, null);
+                if (sub) sub.innerText = `Linked to Twitch account ${auth.displayName} (@${auth.login}) for profile "${profName}".`;
+                if (linkBtn) linkBtn.innerText = 'Re-link Twitch Account';
+                if (unlinkBtn) unlinkBtn.style.display = '';
+                if (testBtn) testBtn.style.display = '';
+            } else {
+                if (badge) setApiBadge('twitch-status-badge', 'Not Linked', 'muted');
+                if (sub) sub.innerText = `Shows live creators you follow on the Home screen banner (linking for profile "${profName}").`;
+                if (linkBtn) linkBtn.innerText = 'Link Twitch Account';
+                if (unlinkBtn) unlinkBtn.style.display = 'none';
+                if (testBtn) testBtn.style.display = 'none';
+            }
+        }
+
+        function onTwitchClientIdChange() {
+            if (!window.TwitchHelper) return;
+            const input = document.getElementById('api-twitch-client-id');
+            if (input) window.TwitchHelper.saveClientId(input.value.trim());
+        }
+
+        function cancelTwitchLinkFlow() {
+            if (twitchPollTimer) {
+                clearInterval(twitchPollTimer);
+                twitchPollTimer = null;
+            }
+            const box = document.getElementById('twitch-device-box');
+            const cancelBtn = document.getElementById('btn-twitch-cancel');
+            const linkBtn = document.getElementById('btn-twitch-link');
+            if (box) box.style.display = 'none';
+            if (cancelBtn) cancelBtn.style.display = 'none';
+            if (linkBtn) linkBtn.disabled = false;
+        }
+
+        async function startTwitchLinkFlow() {
+            if (!window.TwitchHelper) return;
+            cancelTwitchLinkFlow();
+
+            const input = document.getElementById('api-twitch-client-id');
+            const clientId = input ? input.value.trim() : '';
+            if (!clientId) {
+                notifySettingToast('Twitch Client ID Required', 'Paste your Twitch Client ID from dev.twitch.tv/console/apps first.');
+                return;
+            }
+
+            const linkBtn = document.getElementById('btn-twitch-link');
+            const cancelBtn = document.getElementById('btn-twitch-cancel');
+            const box = document.getElementById('twitch-device-box');
+            const codeEl = document.getElementById('twitch-user-code');
+            const urlEl = document.getElementById('twitch-verify-url');
+            const qrEl = document.getElementById('twitch-qr-img');
+            const statusEl = document.getElementById('twitch-poll-status');
+
+            if (linkBtn) linkBtn.disabled = true;
+            setApiBadge('twitch-status-badge', 'Requesting Code...', 'warn');
+
+            const res = await window.TwitchHelper.startDeviceAuth(clientId);
+            if (!res.ok) {
+                if (linkBtn) linkBtn.disabled = false;
+                setApiBadge('twitch-status-badge', 'Link Failed', 'error');
+                notifySettingToast('Twitch Link Failed', res.message);
+                return;
+            }
+
+            if (codeEl) codeEl.textContent = res.userCode;
+            if (urlEl) urlEl.textContent = res.verificationUri;
+            if (qrEl) {
+                const qrTarget = `${res.verificationUri}?public=true&device-code=${encodeURIComponent(res.userCode)}`;
+                qrEl.src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(qrTarget)}`;
+            }
+            if (statusEl) statusEl.textContent = 'Waiting for approval on your phone...';
+            if (box) box.style.display = 'block';
+            if (cancelBtn) cancelBtn.style.display = '';
+            setApiBadge('twitch-status-badge', 'Waiting for Login...', 'warn');
+
+            const intervalMs = Math.max(5000, (res.interval || 5) * 1000);
+            twitchPollTimer = setInterval(async () => {
+                const poll = await window.TwitchHelper.pollDeviceToken(clientId, res.deviceCode);
+                if (poll.status === 'authorized') {
+                    cancelTwitchLinkFlow();
+                    initTwitchSettingsUi();
+                    notifySettingToast('Twitch Linked!', `Connected as @${poll.auth.login}. Live followed streams will appear on your Home banner.`);
+                } else if (poll.status === 'expired' || poll.status === 'error') {
+                    cancelTwitchLinkFlow();
+                    setApiBadge('twitch-status-badge', 'Link Failed', 'error');
+                    notifySettingToast('Twitch Link Ended', poll.message || 'Please try again.');
+                }
+            }, intervalMs);
+        }
+
+        async function testTwitchConnection() {
+            if (!window.TwitchHelper) return;
+            setApiBadge('twitch-status-badge', 'Checking Live...', 'warn');
+            const streams = await window.TwitchHelper.fetchFollowedLiveStreams(6);
+            initTwitchSettingsUi();
+            notifySettingToast(
+                'Twitch Connected ✓',
+                streams.length > 0
+                    ? `${streams.length} followed creator${streams.length === 1 ? '' : 's'} currently live (e.g. ${streams[0].userName}).`
+                    : 'Account verified — none of your followed creators are live right now.'
+            );
+        }
+
+        async function unlinkTwitchAccount() {
+            if (!window.TwitchHelper) return;
+            if (!(await showThemedConfirm({ title: 'Unlink Twitch', message: 'Disconnect Twitch from this profile?', confirmText: 'Unlink', danger: true }))) return;
+            cancelTwitchLinkFlow();
+            window.TwitchHelper.clearAuth();
+            initTwitchSettingsUi();
+            notifySettingToast('Twitch Unlinked', 'Removed Twitch account from this profile.');
         }
 
         function saveApiConfigSettings(silent = false) {

@@ -116,6 +116,12 @@
             patterns: [/\bnfl\s*\+/i, /\bnfl\s*network\b/i, /\bnfln\b/i]
         },
         {
+            id: 'b1g_plus',
+            name: 'B1G+',
+            url: 'https://www.bigtenplus.com',
+            patterns: [/\bb1g\s*\+/i, /\bbig\s*ten\s*\+/i, /\bbig\s*ten\s*plus\b/i]
+        },
+        {
             id: 'f1_tv',
             name: 'F1 TV',
             url: 'https://f1tv.formula1.com',
@@ -157,7 +163,7 @@
             id: 'fox_sports',
             name: 'FOX One',
             url: 'https://www.fox.com',
-            patterns: [/\bfox\s*sports\b/i, /\bfs1\b/i, /\bfs2\b/i, /\bbtn\b/i, /\bbig\s*ten\s*network\b/i, /\bfox\b/i]
+            patterns: [/\bfox\s*sports\b/i, /\bfs1\b/i, /\bfs2\b/i, /\bbtn\b/i, /\bb1g\b/i, /\bbig\s*ten\s*network\b/i, /\bfox\b/i]
         },
         {
             id: 'nbc_sports',

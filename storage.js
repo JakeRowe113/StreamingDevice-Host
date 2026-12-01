@@ -55,14 +55,17 @@
         'clock_stopwatch_v1',
         'streaming_profiles_v1',
         'streaming_active_profile_v1',
-        'streaming_banner_settings_v1'
+        'streaming_banner_settings_v1',
+        'twitch_client_id',
+        'twitch_auth_v1'
     ]);
 
     function isPersistentKey(key) {
         const k = String(key);
         return PERSISTENT_KEYS.has(key) ||
             k.startsWith('streaming_pc_apps_v3_') ||
-            k.startsWith('streaming_banner_settings_v1_');
+            k.startsWith('streaming_banner_settings_v1_') ||
+            k.startsWith('twitch_auth_v1_');
     }
 
     function readDiskStore() {

@@ -7,6 +7,7 @@
     <script src="storage.js"></script>
     <script src="profiles/profiles-store.js"></script>
     <script src="stats/broadcast-services.js"></script>
+    <script src="twitch.js"></script>
     <script>
         (function() {
             const savedScale = localStorage.getItem('system_display_scale');
@@ -2400,6 +2401,7 @@
         }
         const BANNER_SOURCES_META = [
             { key: 'espn', label: 'ESPN Live Sports' },
+            { key: 'twitch', label: 'Twitch Live' },
             { key: 'theaters', label: 'In Theaters (TMDB)' },
             { key: 'trending', label: 'Trending Now (TMDB)' },
             { key: 'jellyfin', label: 'From Your Library' }
@@ -2707,6 +2709,45 @@
             }
         }
 
+        function buildTwitchLiveSlide(stream) {
+            const watchUrl = `viewer.html?url=${encodeURIComponent(stream.streamUrl)}`;
+            const viewers = window.TwitchHelper ? window.TwitchHelper.formatViewers(stream.viewerCount) : '';
+            const safeTitle = String(stream.title || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            const safeName = String(stream.userName || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            const safeGame = String(stream.gameName || 'Live').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            return `
+                <div class="banner-slide" style="background-image: linear-gradient(to right, rgba(8,6,14,0.94) 0%, rgba(18,10,34,0.58) 52%, rgba(0,0,0,0.22) 100%), url('${stream.thumbnailUrl}');">
+                    <div class="banner-content">
+                        <div class="banner-tag-group">
+                            <span class="espn-live-dot" aria-label="Live" title="Live"></span>
+                            <span class="banner-tag" style="background-color: #9146FF; color: #fff;">TWITCH LIVE</span>
+                            <span class="broadcast-pill">${safeGame}</span>
+                            ${viewers ? `<span class="broadcast-pill">${viewers}</span>` : ''}
+                        </div>
+                        <h2 class="banner-title">${safeName}</h2>
+                        <p class="banner-desc">${safeTitle}</p>
+                        <div class="banner-btn-group">
+                            <a href="${watchUrl}" class="banner-btn" style="background: #9146FF; color: #ffffff;">
+                                <svg viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>
+                                Watch Live
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        async function fetchTwitchLive() {
+            try {
+                if (!window.TwitchHelper) return [];
+                const streams = await window.TwitchHelper.fetchFollowedLiveStreams(4);
+                return streams.map(buildTwitchLiveSlide);
+            } catch (err) {
+                console.warn('Twitch live fetch failed:', err.message);
+                return [];
+            }
+        }
+
         async function fetchSystemUpdateSlide() {
             try {
                 const path = require('path');
@@ -2843,14 +2884,25 @@
                 if (updateHtml.length > 0) {
                     allSlides = updateHtml;
                 } else {
-                    const [theaterHtml, trendingHtml, jellyfinHtml, espnHtml] = await Promise.all([
+                    const [theaterHtml, trendingHtml, jellyfinHtml, espnHtml, twitchHtml] = await Promise.all([
                         bannerCfg.sources.theaters ? fetchInTheaters() : Promise.resolve([]),
                         bannerCfg.sources.trending ? fetchTrending() : Promise.resolve([]),
                         bannerCfg.sources.jellyfin ? fetchJellyfin() : Promise.resolve([]),
-                        bannerCfg.sources.espn ? fetchESPN(bannerCfg) : Promise.resolve([])
+                        bannerCfg.sources.espn ? fetchESPN(bannerCfg) : Promise.resolve([]),
+                        bannerCfg.sources.twitch ? fetchTwitchLive() : Promise.resolve([])
                     ]);
 
-                    // Interleave media sources (Theaters, Trending, Jellyfin), then alternate Sports & Media
+                    // Interleave live sources (ESPN Sports + Twitch Live) and media sources (Theaters, Trending, Jellyfin)
+                    const liveBuckets = [espnHtml, twitchHtml].filter(b => b.length > 0);
+                    const liveSlides = [];
+                    let lIdx = 0;
+                    while (liveBuckets.some(b => lIdx < b.length)) {
+                        liveBuckets.forEach(b => {
+                            if (lIdx < b.length) liveSlides.push(b[lIdx]);
+                        });
+                        lIdx++;
+                    }
+
                     const mediaBuckets = [theaterHtml, trendingHtml, jellyfinHtml].filter(b => b.length > 0);
                     const mediaSlides = [];
                     let mIdx = 0;
@@ -2861,9 +2913,9 @@
                         mIdx++;
                     }
 
-                    const maxLen = Math.max(espnHtml.length, mediaSlides.length);
+                    const maxLen = Math.max(liveSlides.length, mediaSlides.length);
                     for (let i = 0; i < maxLen; i++) {
-                        if (i < espnHtml.length) allSlides.push(espnHtml[i]);
+                        if (i < liveSlides.length) allSlides.push(liveSlides[i]);
                         if (i < mediaSlides.length) allSlides.push(mediaSlides[i]);
                     }
                 }

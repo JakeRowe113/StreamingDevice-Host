@@ -112,10 +112,11 @@
         const remaining = list.filter(p => p.id !== id);
         saveProfiles(remaining);
 
-        // Remove per-profile Home screen layout & banner preferences
+        // Remove per-profile Home screen layout, banner preferences, & Twitch link
         if (target.id !== 'default') {
             localStorage.removeItem(getAppsStorageKey(target.id));
             localStorage.removeItem(getBannerSettingsKey(target.id));
+            localStorage.removeItem(getTwitchAuthKey(target.id));
         }
 
         // Clear isolated Electron cookies/logins for deleted profile
@@ -142,6 +143,11 @@
         return pid === 'default' ? 'streaming_banner_settings_v1' : `streaming_banner_settings_v1_${pid}`;
     }
 
+    function getTwitchAuthKey(profileId) {
+        const pid = profileId || getActiveProfileId();
+        return pid === 'default' ? 'twitch_auth_v1' : `twitch_auth_v1_${pid}`;
+    }
+
     function getInitial(name) {
         const clean = String(name || 'P').trim();
         return clean ? clean.charAt(0).toUpperCase() : 'P';
@@ -158,6 +164,7 @@
         deleteProfile,
         getAppsStorageKey,
         getBannerSettingsKey,
+        getTwitchAuthKey,
         getInitial
     };
 })();
