@@ -146,6 +146,12 @@
             patterns: [/\bnesn\b/i]
         },
         {
+            id: 'mnmt',
+            name: 'Monumental Sports',
+            url: 'https://www.monumentalsportsnetwork.com',
+            patterns: [/\bmnmt\s*2?\b/i, /\bmonumental(\s*sports)?\b/i]
+        },
+        {
             id: 'yes_network',
             name: 'Gotham Sports',
             url: 'https://www.gothamsports.com',
