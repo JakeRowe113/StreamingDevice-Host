@@ -401,29 +401,30 @@ chown -R "${KIOSK_USER}:${KIOSK_USER}" "/home/${KIOSK_USER}/.config"
 log_step "Installing Widevine DRM-enabled Electron runtime in ${APP_DIR} (this may take a minute)"
 sudo -u "${KIOSK_USER}" bash -lc "cd '${APP_DIR}' && npm install --omit=dev electron"
 
-# Overlay CastLabs Widevine-enabled Electron build so DRM streaming services (Disney+, Netflix, Hulu, Max, etc.) play natively
+# Overlay CastLabs Widevine-enabled Electron (+wvcus) so DRM streaming services (Disney+, Netflix, Hulu, Max, etc.) play natively
 ARCH_NAME="$(dpkg --print-architecture 2>/dev/null || uname -m)"
 case "${ARCH_NAME}" in
     amd64|x86_64) EV_ARCH="x64" ;;
     arm64|aarch64) EV_ARCH="arm64" ;;
     *) EV_ARCH="x64" ;;
 esac
-CASTLABS_URL="$(curl -fsSL https://api.github.com/repos/castlabs/electron-releases/releases/latest 2>/dev/null \
-    | jq -r --arg arch "linux-${EV_ARCH}.zip" '.assets[] | select(.name | endswith($arch) and (startswith("electron-v"))) | .browser_download_url' \
-    | head -n 1 || true)"
+CASTLABS_URL="$(curl -fsSL -H "User-Agent: StreamingDevice-Host" "https://api.github.com/repos/castlabs/electron-releases/releases?per_page=20" 2>/dev/null \
+    | jq -r --arg arch "linux-${EV_ARCH}.zip" '[.[] | select(.draft == false and .prerelease == false and (.tag_name | contains("+wvcus"))) | .assets[] | select(.name | startswith("electron-v") and endswith($arch)) | .browser_download_url] | first // empty' || true)"
 if [[ -n "${CASTLABS_URL}" ]]; then
-    log_ok "Downloading Widevine-enabled Electron (${EV_ARCH})..."
+    log_ok "Downloading Widevine-enabled Electron (${EV_ARCH}): ${CASTLABS_URL##*/}"
     TMP_EV_ZIP="/tmp/electron-widevine.zip"
-    if curl -fsSL "${CASTLABS_URL}" -o "${TMP_EV_ZIP}"; then
+    if curl -fsSL -H "User-Agent: StreamingDevice-Host" "${CASTLABS_URL}" -o "${TMP_EV_ZIP}"; then
         rm -rf "${APP_DIR}/node_modules/electron/dist"
         mkdir -p "${APP_DIR}/node_modules/electron/dist"
         unzip -qo "${TMP_EV_ZIP}" -d "${APP_DIR}/node_modules/electron/dist"
         rm -f "${TMP_EV_ZIP}"
         chown -R "${KIOSK_USER}:${KIOSK_USER}" "${APP_DIR}/node_modules/electron/dist"
-        log_ok "Installed CastLabs Widevine-enabled Electron"
+        log_ok "Installed CastLabs Widevine-enabled Electron ($(cat "${APP_DIR}/node_modules/electron/dist/version" 2>/dev/null || echo 'wvcus'))"
     else
         log_warn "Widevine Electron download failed; keeping standard Electron"
     fi
+else
+    log_warn "Could not resolve CastLabs +wvcus release URL from GitHub API; keeping standard Electron"
 fi
 
 # Fix Electron SUID sandbox permissions & Ubuntu 24.04+ AppArmor userns profile
