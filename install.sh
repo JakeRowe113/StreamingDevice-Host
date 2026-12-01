@@ -348,6 +348,19 @@ if command -v flatpak >/dev/null 2>&1; then
     sudo -u "${KIOSK_USER}" flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo >/dev/null 2>&1 || true
 fi
 
+# Install Google Chrome (amd64) for strict Widevine VMP streaming services (e.g. Disney+)
+if [[ "$(dpkg --print-architecture 2>/dev/null || uname -m)" == "amd64" ]] && ! command -v google-chrome-stable >/dev/null 2>&1; then
+    log_step "Installing Google Chrome (Widevine VMP fallback for Disney+)"
+    TMP_CHROME_DEB="/tmp/google-chrome-stable_current_amd64.deb"
+    if curl -fsSL "https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb" -o "${TMP_CHROME_DEB}"; then
+        apt-get install -y -qq "${TMP_CHROME_DEB}" || apt-get install -f -y -qq
+        rm -f "${TMP_CHROME_DEB}"
+        log_ok "Installed Google Chrome for strict DRM playback"
+    else
+        log_warn "Could not download Google Chrome; Disney+ will fall back to Electron webview"
+    fi
+fi
+
 log_ok "Configured NetworkManager, Bluetooth, Flatpak, udev input rules, and Polkit permissions"
 
 # ==============================================================================

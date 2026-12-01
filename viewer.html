@@ -91,7 +91,7 @@
 
         .flyout-wrapper:hover,
         .flyout-wrapper.active {
-            height: 286px;
+            height: 332px;
         }
 
         .flyout-wrapper.dragging {
@@ -248,6 +248,17 @@
                     <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
                 </svg>
             </button>
+
+            <!-- Open in Native Google Chrome (DRM fallback) -->
+            <button onclick="event.stopPropagation(); openInChromeKiosk()" class="nav-btn" title="Open in Google Chrome (DRM Mode)">
+                <svg viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <circle cx="12" cy="12" r="4"></circle>
+                    <line x1="21.17" y1="8" x2="12" y2="8"></line>
+                    <line x1="3.95" y1="6.06" x2="8.54" y2="14"></line>
+                    <line x1="10.88" y1="21.94" x2="15.46" y2="14"></line>
+                </svg>
+            </button>
         </div>
     </div>
 
@@ -269,9 +280,39 @@
             viewer.setAttribute('partition', activeProfile.partition);
         }
 
-        if (targetUrl) {
-            viewer.src = targetUrl;
+        const preferChromeKiosk = (urlParams.get('mode') === 'chrome') || /disneyplus\.com/i.test(targetUrl || '');
+        let chromeFallbackActive = false;
+
+        async function openInChromeKiosk(urlOverride) {
+            const urlToOpen = urlOverride || (typeof viewer.getURL === 'function' && viewer.getURL()) || targetUrl;
+            if (!urlToOpen) return false;
+            try {
+                const { ipcRenderer } = require('electron');
+                const profId = activeProfile && activeProfile.id ? activeProfile.id : 'default';
+                const res = await ipcRenderer.invoke('launch-chrome-kiosk', { url: urlToOpen, profileId: profId });
+                if (res && res.ok) {
+                    chromeFallbackActive = true;
+                    // Return to Home once Chrome exits and Electron restores
+                    ipcRenderer.once('native-plugin-state', (_e, st) => {
+                        if (st && !st.active) {
+                            window.location.href = 'index.html';
+                        }
+                    });
+                    return true;
+                }
+            } catch (e) {}
+            return false;
         }
+
+        (async () => {
+            if (targetUrl && preferChromeKiosk) {
+                const launched = await openInChromeKiosk(targetUrl);
+                if (launched) return;
+            }
+            if (targetUrl) {
+                viewer.src = targetUrl;
+            }
+        })();
 
         const backBtn = document.getElementById('viewer-back-btn');
         const forwardBtn = document.getElementById('viewer-forward-btn');

@@ -323,6 +323,11 @@ app.whenReady().then(async () => {
       const ses = session.fromPartition(part);
       await ses.clearStorageData();
       await ses.clearCache();
+      const profId = part.replace(/^persist:/, '').replace(/[^a-z0-9_-]/gi, '');
+      const chromeDir = path.join(os.homedir(), '.config', 'streaming-device', 'chrome-profiles', profId);
+      if (profId && fs.existsSync(chromeDir)) {
+        fs.rmSync(chromeDir, { recursive: true, force: true });
+      }
       return { ok: true };
     } catch (e) {
       return { ok: false, error: e.message };
@@ -423,6 +428,93 @@ app.whenReady().then(async () => {
         resolve({ ok: code === 0, stdout: stdoutBuf, stderr: stderrBuf });
       });
     });
+  });
+
+  function findGoogleChromeBinary() {
+    const candidates = [
+      '/usr/bin/google-chrome-stable',
+      '/usr/bin/google-chrome',
+      '/usr/local/bin/google-chrome'
+    ];
+    return candidates.find(p => {
+      try { return fs.existsSync(p); } catch (e) { return false; }
+    }) || null;
+  }
+
+  ipcMain.handle('launch-chrome-kiosk', async (_event, payload = {}) => {
+    const targetUrl = String(payload.url || '').trim();
+    const profileId = String(payload.profileId || 'default').replace(/[^a-z0-9_-]/gi, '') || 'default';
+    if (!/^https?:\/\//i.test(targetUrl)) {
+      return { ok: false, message: 'Invalid URL for Chrome Kiosk.' };
+    }
+    const chromeBin = findGoogleChromeBinary();
+    if (!chromeBin) {
+      return { ok: false, missingChrome: true, message: 'Google Chrome is not installed on this device.' };
+    }
+    if (activePluginProc) {
+      try { activePluginProc.kill('SIGTERM'); } catch (e) {}
+      activePluginProc = null;
+      activePluginSpec = null;
+    }
+
+    try {
+      const chromeProfileDir = path.join(os.homedir(), '.config', 'streaming-device', 'chrome-profiles', profileId);
+      if (!fs.existsSync(chromeProfileDir)) {
+        fs.mkdirSync(chromeProfileDir, { recursive: true, mode: 0o700 });
+      }
+
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('native-plugin-state', { active: true, pluginId: 'chrome-kiosk' });
+        mainWindow.setAlwaysOnTop(false);
+        mainWindow.setKiosk(false);
+        mainWindow.hide();
+      }
+
+      const chromeArgs = [
+        `--user-data-dir=${chromeProfileDir}`,
+        '--kiosk',
+        `--app=${targetUrl}`,
+        '--start-fullscreen',
+        '--no-first-run',
+        '--no-default-browser-check',
+        '--disable-infobars',
+        '--disable-session-crashed-bubble',
+        '--disable-features=TranslateUI',
+        '--autoplay-policy=no-user-gesture-required',
+        '--enable-features=GamepadButtonAxisEvents'
+      ];
+
+      const logDir = path.join(os.homedir(), '.config', 'streaming-device');
+      let logFd = 'ignore';
+      try {
+        if (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true, mode: 0o700 });
+        logFd = fs.openSync(path.join(logDir, 'chrome-kiosk.log'), 'w');
+      } catch (e) {}
+
+      const child = spawn(chromeBin, chromeArgs, {
+        env: buildNativeSessionEnv(),
+        stdio: ['ignore', logFd, logFd]
+      });
+      if (typeof logFd === 'number') {
+        child.on('close', () => { try { fs.closeSync(logFd); } catch (e) {} });
+        child.on('error', () => { try { fs.closeSync(logFd); } catch (e) {} });
+      }
+
+      activePluginProc = child;
+      activePluginSpec = { id: 'chrome-kiosk', chromeProfileDir };
+
+      child.on('error', () => {
+        restoreKioskAfterPlugin();
+      });
+      child.on('close', () => {
+        restoreKioskAfterPlugin();
+      });
+
+      return { ok: true };
+    } catch (err) {
+      restoreKioskAfterPlugin();
+      return { ok: false, message: err.message || 'Failed to launch Google Chrome.' };
+    }
   });
 
   ipcMain.handle('launch-plugin', async (_event, pluginId) => {
