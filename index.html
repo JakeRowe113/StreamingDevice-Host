@@ -2412,11 +2412,11 @@
             { key: 'bundesliga', label: 'Bundesliga', sport: 'soccer', league: 'ger.1' },
             { key: 'seriea', label: 'Serie A', sport: 'soccer', league: 'ita.1' },
             { key: 'ligamx', label: 'Liga MX', sport: 'soccer', league: 'mex.1' },
-            { key: 'ufc', label: 'UFC', sport: 'mma', league: 'ufc' },
-            { key: 'f1', label: 'F1', sport: 'racing', league: 'f1' },
-            { key: 'pga', label: 'PGA Tour', sport: 'golf', league: 'pga' },
-            { key: 'atp', label: 'ATP Tennis', sport: 'tennis', league: 'atp' },
-            { key: 'wta', label: 'WTA Tennis', sport: 'tennis', league: 'wta' }
+            { key: 'ufc', label: 'UFC', sport: 'mma', league: 'ufc', noDateParam: true },
+            { key: 'f1', label: 'F1', sport: 'racing', league: 'f1', noDateParam: true },
+            { key: 'pga', label: 'PGA Tour', sport: 'golf', league: 'pga', noDateParam: true },
+            { key: 'atp', label: 'ATP Tennis', sport: 'tennis', league: 'atp', noDateParam: true },
+            { key: 'wta', label: 'WTA Tennis', sport: 'tennis', league: 'wta', noDateParam: true }
         ];
 
         function getDefaultBannerSettings() {
@@ -2639,24 +2639,6 @@
             };
         }
 
-        async function fetchEspnLeagueFallback(enabledLeagues) {
-            const d = new Date();
-            const todayStr = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
-            const targets = enabledLeagues.slice(0, 8);
-            const results = await Promise.all(targets.map(async (lg) => {
-                try {
-                    const url = `https://site.api.espn.com/apis/site/v2/sports/${lg.sport}/${lg.league}/scoreboard?dates=${todayStr}`;
-                    const r = await fetch(url);
-                    if (!r.ok) return [];
-                    const json = await r.json();
-                    return (json.events || []).map(ev => normalizeSiteEventForBanner(ev, lg)).filter(Boolean);
-                } catch (e) {
-                    return [];
-                }
-            }));
-            return results.flat();
-        }
-
         async function fetchESPN(bannerCfg = null) {
             try {
                 const cfg = bannerCfg || loadBannerSettings();
@@ -2664,71 +2646,42 @@
                 const enabledSports = cfg.sports || {};
                 const enabledLeagues = ESPN_LEAGUES_META.filter(lg => !!enabledSports[lg.key]);
                 if (enabledLeagues.length === 0) return [];
-                const allLeaguesEnabled = enabledLeagues.length === ESPN_LEAGUES_META.length;
 
-                let allEvents = [];
-                try {
-                    const res = await fetch('https://site.api.espn.com/apis/v2/scoreboard/header');
-                    if (res.ok) {
-                        const data = await res.json();
-                        (data.sports || []).forEach(s => {
-                            (s.leagues || []).forEach(l => {
-                                const sportKey = classifyEspnSport(s, l);
-                                const allowed = sportKey === 'other' ? allLeaguesEnabled : !!enabledSports[sportKey];
-                                if (!allowed) return;
-                                const abbr = l.abbreviation || l.shortName || l.name || 'SPORTS';
-                                (l.events || []).forEach(ev => {
-                                    allEvents.push({
-                                        ...ev,
-                                        leagueKey: sportKey,
-                                        leagueAbbr: abbr,
-                                        broadcast: ev.broadcast || (ev.broadcasts && ev.broadcasts[0] && ev.broadcasts[0].name) || ''
-                                    });
-                                });
-                            });
-                        });
+                const d = new Date();
+                const todayStr = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+
+                // Query every enabled league's exact ESPN scoreboard endpoint in parallel (matching stats.js)
+                const perLeagueBest = await Promise.all(enabledLeagues.map(async (lg) => {
+                    try {
+                        const base = `https://site.api.espn.com/apis/site/v2/sports/${lg.sport}/${lg.league}/scoreboard`;
+                        const url = lg.noDateParam ? base : `${base}?dates=${todayStr}`;
+                        const r = await fetch(url);
+                        if (!r.ok) return null;
+                        const json = await r.json();
+                        const events = (json.events || [])
+                            .map(ev => normalizeSiteEventForBanner(ev, lg))
+                            .filter(Boolean);
+                        if (events.length === 0) return null;
+
+                        // Pick the best game for this league: Live first, then Upcoming, then Final
+                        const live = events.find(e => e.status === 'in');
+                        if (live) return live;
+                        const pre = events.find(e => e.status === 'pre');
+                        if (pre) return pre;
+                        return events[0];
+                    } catch (e) {
+                        return null;
                     }
-                } catch (e) {}
+                }));
 
-                // If ESPN's global header didn't include games for the user's selected leagues, query their individual scoreboards (matching stats.js)
-                if (allEvents.length === 0) {
-                    allEvents = await fetchEspnLeagueFallback(enabledLeagues);
-                }
+                const selected = perLeagueBest.filter(Boolean);
+                if (selected.length === 0) return [];
 
-                if (allEvents.length === 0) return [];
+                // Order slides: Live games first, then Upcoming, then Final
+                const rank = { in: 0, pre: 1, post: 2 };
+                selected.sort((a, b) => (rank[a.status] ?? 3) - (rank[b.status] ?? 3));
 
-                // Prioritize LIVE games first, picking diverse leagues when multiple are active
-                const liveGames = allEvents.filter(e => e.status === 'in');
-                const upcomingGames = allEvents.filter(e => e.status === 'pre');
-                const finishedGames = allEvents.filter(e => e.status === 'post');
-
-                const pickDiverse = (pool, maxCount) => {
-                    const picked = [];
-                    const seenLeagues = new Set();
-                    for (const g of pool) {
-                        if (picked.length >= maxCount) break;
-                        if (!seenLeagues.has(g.leagueAbbr)) {
-                            seenLeagues.add(g.leagueAbbr);
-                            picked.push(g);
-                        }
-                    }
-                    for (const g of pool) {
-                        if (picked.length >= maxCount) break;
-                        if (!picked.includes(g)) picked.push(g);
-                    }
-                    return picked;
-                };
-
-                const slides = [];
-                if (liveGames.length > 0) {
-                    pickDiverse(liveGames, 3).forEach(g => slides.push(buildEspnScoreboardSlide(g, g.leagueAbbr)));
-                } else if (upcomingGames.length > 0) {
-                    pickDiverse(upcomingGames, 2).forEach(g => slides.push(buildEspnScoreboardSlide(g, g.leagueAbbr)));
-                } else if (finishedGames.length > 0) {
-                    pickDiverse(finishedGames, 2).forEach(g => slides.push(buildEspnScoreboardSlide(g, g.leagueAbbr)));
-                }
-
-                return slides;
+                return selected.map(g => buildEspnScoreboardSlide(g, g.leagueAbbr));
             } catch (err) {
                 console.warn('ESPN fetch failed:', err.message);
                 return []; 
