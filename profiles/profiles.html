@@ -323,6 +323,49 @@
             gap: 10px;
             margin-top: 4px;
         }
+
+        /* Active Reservation Indicator on Login Screen */
+        .reserved-banner {
+            display: none;
+            align-items: center;
+            gap: 12px;
+            padding: 11px 20px;
+            margin-bottom: 18px;
+            border-radius: 999px;
+            background: rgba(245, 158, 11, 0.14);
+            border: 1px solid rgba(245, 158, 11, 0.48);
+            color: #fde68a;
+            font-size: 0.94rem;
+            font-weight: 600;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+        .reserved-banner.visible {
+            display: inline-flex;
+        }
+        .reserved-dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: #f59e0b;
+            box-shadow: 0 0 10px #f59e0b;
+            flex-shrink: 0;
+        }
+        .profile-card.reserved-owner .profile-avatar {
+            border: 2px solid #f59e0b;
+            box-shadow: 0 0 28px rgba(245, 158, 11, 0.35);
+        }
+        .profile-reserved-pill {
+            margin-top: -4px;
+            padding: 2px 9px;
+            border-radius: 999px;
+            background: rgba(245, 158, 11, 0.22);
+            border: 1px solid rgba(245, 158, 11, 0.5);
+            color: #fbbf24;
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+        }
     </style>
 </head>
 <body>
@@ -332,6 +375,10 @@
     </header>
 
     <main>
+        <div id="reserved-banner" class="reserved-banner">
+            <span class="reserved-dot"></span>
+            <span id="reserved-banner-text"></span>
+        </div>
         <h1 id="page-title">Who's Watching?</h1>
         <div class="profiles-grid" id="profiles-grid"></div>
         <div class="actions-bar">

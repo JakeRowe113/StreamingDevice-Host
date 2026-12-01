@@ -2,12 +2,62 @@ let isManageMode = false;
 let editingProfileId = null;
 let selectedColor = window.ProfileStore.COLORS[0];
 
+function formatResTime(timeStr) {
+    if (!timeStr) return '';
+    const [hhStr, mmStr] = String(timeStr).split(':');
+    const hh = parseInt(hhStr, 10);
+    const mm = parseInt(mmStr, 10);
+    if (isNaN(hh) || isNaN(mm)) return timeStr;
+    const fmt = localStorage.getItem('system_time_format') || '12h';
+    const pad = (n) => String(n).padStart(2, '0');
+    if (fmt.startsWith('24h')) return `${pad(hh)}:${pad(mm)}`;
+    const ampm = hh >= 12 ? 'PM' : 'AM';
+    return `${hh % 12 || 12}:${pad(mm)} ${ampm}`;
+}
+
+function getActiveReservationNow() {
+    try {
+        const raw = localStorage.getItem('device_reservations_v1');
+        const list = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(list)) return null;
+        const nowMs = Date.now();
+        return list.find(r => {
+            if (!r || !r.date || !r.startTime || !r.endTime) return false;
+            const s = new Date(`${r.date}T${r.startTime}:00`).getTime();
+            const e = new Date(`${r.date}T${r.endTime}:00`).getTime();
+            return !isNaN(s) && !isNaN(e) && nowMs >= s && nowMs < e;
+        }) || null;
+    } catch (e) {
+        return null;
+    }
+}
+
+function updateReservationIndicator(activeRes) {
+    const banner = document.getElementById('reserved-banner');
+    const textEl = document.getElementById('reserved-banner-text');
+    if (!banner || !textEl) return;
+    if (activeRes) {
+        const owner = activeRes.owner || 'a user';
+        const titlePart = activeRes.title ? ` — ${activeRes.title}` : '';
+        textEl.textContent = `Screen reserved for ${owner}${titlePart} until ${formatResTime(activeRes.endTime)}`;
+        banner.classList.add('visible');
+    } else {
+        banner.classList.remove('visible');
+        textEl.textContent = '';
+    }
+}
+
 function renderProfiles() {
     const grid = document.getElementById('profiles-grid');
     const profiles = window.ProfileStore.getProfiles();
+    const activeRes = getActiveReservationNow();
+    updateReservationIndicator(activeRes);
+    const activeOwnerLower = activeRes && activeRes.owner ? activeRes.owner.trim().toLowerCase() : '';
 
-    const cardsHtml = profiles.map(p => `
-        <button class="profile-card existing" onclick="onProfileClick('${p.id}')">
+    const cardsHtml = profiles.map(p => {
+        const isReservedForThis = !!activeOwnerLower && p.name.trim().toLowerCase() === activeOwnerLower;
+        return `
+        <button class="profile-card existing ${isReservedForThis ? 'reserved-owner' : ''}" onclick="onProfileClick('${p.id}')">
             <div class="profile-avatar" style="--avatar-color: ${p.color};">
                 <span class="profile-initial">${window.ProfileStore.getInitial(p.name)}</span>
                 <div class="profile-edit-overlay">
@@ -18,8 +68,10 @@ function renderProfiles() {
                 </div>
             </div>
             <span class="profile-name">${escapeText(p.name)}</span>
+            ${isReservedForThis ? `<span class="profile-reserved-pill">Reserved</span>` : ''}
         </button>
-    `).join('');
+    `;
+    }).join('');
 
     const addHtml = profiles.length < 8 ? `
         <button class="profile-card" onclick="openProfileModal(null)">
@@ -180,4 +232,9 @@ window.addEventListener('keydown', (e) => {
 document.addEventListener('DOMContentLoaded', () => {
     renderProfiles();
     playStartupSoundOnBoot();
+    setInterval(() => {
+        if (!isManageMode && document.getElementById('profile-modal').style.display !== 'flex') {
+            renderProfiles();
+        }
+    }, 30000);
 });
