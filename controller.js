@@ -1321,6 +1321,97 @@
             .gp-osk-key.wide { flex: 2.2; }
             .gp-osk-key.space { flex: 4.5; }
             .gp-osk-key.done { background: #ffffff; color: #000000; font-weight: 600; border-color: #ffffff; }
+
+            /* Unified TV Volume Bar OSD */
+            #gp-volume-osd {
+                position: fixed;
+                top: 28px;
+                left: 50%;
+                transform: translate(-50%, -14px) scale(0.97);
+                width: min(440px, 86vw);
+                padding: 16px 20px 14px 20px;
+                border-radius: 16px;
+                background: rgba(10, 10, 14, 0.92);
+                backdrop-filter: blur(20px);
+                -webkit-backdrop-filter: blur(20px);
+                border: 1px solid rgba(255, 255, 255, 0.16);
+                box-shadow: 0 20px 50px rgba(0, 0, 0, 0.78);
+                color: #f4f4f5;
+                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+                z-index: 999999;
+                pointer-events: none;
+                opacity: 0;
+                transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+            }
+            #gp-volume-osd.visible {
+                opacity: 1;
+                transform: translate(-50%, 0) scale(1);
+            }
+            .gp-vol-top {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                margin-bottom: 10px;
+            }
+            .gp-vol-label-wrap {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                font-size: 0.96rem;
+                font-weight: 700;
+                letter-spacing: 0.01em;
+            }
+            .gp-vol-icon {
+                width: 22px;
+                height: 22px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                color: #ffffff;
+            }
+            #gp-volume-osd.muted .gp-vol-icon {
+                color: #ff4757;
+            }
+            .gp-vol-pct {
+                font-size: 1.05rem;
+                font-weight: 800;
+                font-variant-numeric: tabular-nums;
+                color: #ffffff;
+            }
+            #gp-volume-osd.muted .gp-vol-pct {
+                color: #ff6b81;
+            }
+            .gp-vol-track {
+                width: 100%;
+                height: 8px;
+                border-radius: 999px;
+                background: rgba(255, 255, 255, 0.14);
+                overflow: hidden;
+                margin-bottom: 10px;
+            }
+            .gp-vol-fill {
+                height: 100%;
+                width: 0%;
+                border-radius: 999px;
+                background: linear-gradient(90deg, #e4e4e7 0%, #ffffff 100%);
+                box-shadow: 0 0 12px rgba(255, 255, 255, 0.45);
+                transition: width 0.12s ease-out, background 0.15s ease;
+            }
+            #gp-volume-osd.muted .gp-vol-fill {
+                background: linear-gradient(90deg, #ff4757 0%, #ff6b81 100%);
+                box-shadow: none;
+            }
+            .gp-vol-tip {
+                font-size: 0.78rem;
+                color: #a1a1aa;
+                text-align: center;
+                line-height: 1.35;
+                transition: color 0.15s ease;
+            }
+            #gp-volume-osd.high-vol .gp-vol-tip {
+                color: #fde68a;
+            }
         `;
         document.head.appendChild(style);
 
@@ -2752,7 +2843,61 @@
     // USB TV REMOTE & MEDIA KEY NAVIGATION ENGINE
     // =========================================================================
     let remoteRemapCaptureCallback = null;
-    let lastRemoteVolToastAt = 0;
+    let volumeOsdEl = null;
+    let volumeOsdHideTimer = null;
+
+    function getVolumeIconSvg(pct, muted) {
+        if (muted || pct === 0) {
+            return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>`;
+        }
+        if (pct < 50) {
+            return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>`;
+        }
+        return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>`;
+    }
+
+    function showVolumeOsd(pct, muted) {
+        if (!document.body) return;
+        injectControllerUI();
+        if (!volumeOsdEl || !volumeOsdEl.isConnected) {
+            volumeOsdEl = document.createElement('div');
+            volumeOsdEl.id = 'gp-volume-osd';
+            volumeOsdEl.innerHTML = `
+                <div class="gp-vol-top">
+                    <div class="gp-vol-label-wrap">
+                        <span class="gp-vol-icon" id="gp-vol-icon"></span>
+                        <span id="gp-vol-title">System Volume</span>
+                    </div>
+                    <span class="gp-vol-pct" id="gp-vol-pct">0%</span>
+                </div>
+                <div class="gp-vol-track">
+                    <div class="gp-vol-fill" id="gp-vol-fill"></div>
+                </div>
+                <div class="gp-vol-tip">If it is still too quiet, turn up your soundbar or TV volume.</div>
+            `;
+            document.body.appendChild(volumeOsdEl);
+        }
+
+        const safePct = Math.max(0, Math.min(100, Number.isFinite(pct) ? Math.round(pct) : 0));
+        volumeOsdEl.classList.toggle('muted', !!muted);
+        volumeOsdEl.classList.toggle('high-vol', !muted && safePct >= 90);
+
+        const iconEl = volumeOsdEl.querySelector('#gp-vol-icon');
+        const titleEl = volumeOsdEl.querySelector('#gp-vol-title');
+        const pctEl = volumeOsdEl.querySelector('#gp-vol-pct');
+        const fillEl = volumeOsdEl.querySelector('#gp-vol-fill');
+
+        if (iconEl) iconEl.innerHTML = getVolumeIconSvg(safePct, muted);
+        if (titleEl) titleEl.textContent = muted ? 'Muted' : 'System Volume';
+        if (pctEl) pctEl.textContent = muted ? `Muted (${safePct}%)` : `${safePct}%`;
+        if (fillEl) fillEl.style.width = `${muted ? 0 : safePct}%`;
+
+        volumeOsdEl.classList.add('visible');
+        clearTimeout(volumeOsdHideTimer);
+        volumeOsdHideTimer = setTimeout(() => {
+            if (volumeOsdEl) volumeOsdEl.classList.remove('visible');
+        }, 2800);
+    }
 
     function getRemoteAudioEnv() {
         const env = Object.assign({}, typeof process !== 'undefined' && process.env ? process.env : {});
@@ -2784,18 +2929,27 @@
                 if (!res.ok) res = await run('pactl', ['set-sink-mute', '@DEFAULT_SINK@', 'toggle']);
             }
 
-            const now = Date.now();
-            if (now - lastRemoteVolToastAt < 350) return;
-            lastRemoteVolToastAt = now;
-
             const wpVol = await run('wpctl', ['get-volume', '@DEFAULT_AUDIO_SINK@']);
             if (wpVol.ok && /Volume:\s*([0-9.]+)/i.test(wpVol.stdout)) {
                 const m = wpVol.stdout.match(/Volume:\s*([0-9.]+)/i);
                 const pct = Math.min(100, Math.round(parseFloat(m[1]) * 100));
                 const muted = /\[MUTED\]/i.test(wpVol.stdout);
-                showToast('Volume', muted ? `Muted (${pct}%)` : `${pct}%`);
+                showVolumeOsd(pct, muted);
+                return;
+            }
+
+            // Fallback to pactl if wpctl isn't available
+            const [paVol, paMute] = await Promise.all([
+                run('pactl', ['get-sink-volume', '@DEFAULT_SINK@']),
+                run('pactl', ['get-sink-mute', '@DEFAULT_SINK@'])
+            ]);
+            if (paVol.ok) {
+                const m = paVol.stdout.match(/(\d+)%/);
+                const pct = m ? Math.min(100, parseInt(m[1], 10)) : 0;
+                const muted = paMute.ok && /yes/i.test(paMute.stdout);
+                showVolumeOsd(pct, muted);
             } else if (action === 'mute') {
-                showToast('Volume', 'Toggled Mute');
+                showVolumeOsd(0, true);
             }
         })();
     }
