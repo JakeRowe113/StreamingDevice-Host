@@ -2904,7 +2904,7 @@
             const title = esc(res.title || 'Device Reserved');
             const notes = res.notes ? ` • ${esc(res.notes)}` : '';
             const desc = isActiveNow
-                ? `Reserved by ${owner} until ${formatReservationTime(res.endTime)} (${dateLabel})${notes}`
+                ? `Reserved by ${owner} until ${formatReservationTime(res.endTime)} ${notes}`
                 : `${dateLabel} • ${timeRange} • Reserved by ${owner}${notes}`;
 
             const bg = isActiveNow
