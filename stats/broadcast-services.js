@@ -155,7 +155,7 @@
         },
         {
             id: 'fox_sports',
-            name: 'FOX Sports',
+            name: 'FOX One',
             url: 'https://www.fox.com',
             patterns: [/\bfox\s*sports\b/i, /\bfs1\b/i, /\bfs2\b/i, /\bbtn\b/i, /\bbig\s*ten\s*network\b/i, /\bfox\b/i]
         },
