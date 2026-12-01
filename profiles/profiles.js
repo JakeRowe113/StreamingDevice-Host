@@ -73,18 +73,6 @@ function renderProfiles() {
     `;
     }).join('');
 
-    const guestHtml = !isManageMode ? `
-        <button class="profile-card" onclick="onGuestClick()">
-            <div class="profile-avatar" style="--avatar-color: #71717A;">
-                <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#e4e4e7" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" style="z-index: 2;">
-                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="12" cy="7" r="4"></circle>
-                </svg>
-            </div>
-            <span class="profile-name">Guest</span>
-        </button>
-    ` : '';
-
     const addHtml = profiles.length < 8 ? `
         <button class="profile-card" onclick="openProfileModal(null)">
             <div class="profile-avatar add-avatar">
@@ -97,7 +85,20 @@ function renderProfiles() {
         </button>
     ` : '';
 
-    grid.innerHTML = cardsHtml + guestHtml + addHtml;
+    grid.innerHTML = cardsHtml + addHtml;
+    const guestBtn = document.getElementById('guest-btn');
+    const manageBtn = document.getElementById('manage-btn');
+    if (profiles.length === 0 && isManageMode) {
+        isManageMode = false;
+        document.body.classList.remove('manage-mode');
+        document.getElementById('page-title').innerText = "Who's Watching?";
+        if (manageBtn) {
+            manageBtn.innerText = 'Manage Profiles';
+            manageBtn.classList.remove('primary');
+        }
+    }
+    if (guestBtn) guestBtn.style.display = isManageMode ? 'none' : '';
+    if (manageBtn) manageBtn.style.display = profiles.length > 0 ? '' : 'none';
 }
 
 async function onGuestClick() {
@@ -160,7 +161,7 @@ function openProfileModal(profileId) {
     renderColorSwatches();
 
     const delBtn = document.getElementById('delete-profile-btn');
-    delBtn.style.display = (existing && profiles.length > 1) ? 'inline-block' : 'none';
+    delBtn.style.display = existing ? 'inline-block' : 'none';
 
     document.getElementById('profile-modal').style.display = 'flex';
     setTimeout(() => input.focus(), 40);

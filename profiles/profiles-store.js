@@ -22,13 +22,6 @@
         '#FFFFFF'  // Monochrome White
     ];
 
-    const DEFAULT_PROFILE = {
-        id: 'default',
-        name: 'Primary',
-        color: '#38BDF8',
-        partition: '' // Uses Electron's default session so existing logins are preserved
-    };
-
     const GUEST_PROFILE = {
         id: 'guest',
         name: 'Guest',
@@ -58,9 +51,9 @@
             const raw = localStorage.getItem(PROFILES_KEY);
             if (raw) {
                 const parsed = JSON.parse(raw);
-                if (Array.isArray(parsed) && parsed.length > 0) {
+                if (Array.isArray(parsed)) {
                     return parsed.map((p, idx) => ({
-                        id: String(p.id || (idx === 0 ? 'default' : `p_${idx}`)),
+                        id: String(p.id || `p_${idx}`),
                         name: String(p.name || 'Profile').trim() || 'Profile',
                         color: String(p.color || DEFAULT_COLORS[idx % DEFAULT_COLORS.length]),
                         partition: p.id === 'default' ? '' : String(p.partition || `persist:profile_${p.id}`)
@@ -68,11 +61,11 @@
                 }
             }
         } catch (e) {}
-        return [Object.assign({}, DEFAULT_PROFILE)];
+        return [];
     }
 
     function saveProfiles(list) {
-        const clean = Array.isArray(list) && list.length > 0 ? list : [Object.assign({}, DEFAULT_PROFILE)];
+        const clean = Array.isArray(list) ? list : [];
         localStorage.setItem(PROFILES_KEY, JSON.stringify(clean));
         return clean;
     }
@@ -82,14 +75,14 @@
         if (saved === 'guest') return 'guest';
         const list = getProfiles();
         if (saved && list.some(p => p.id === saved)) return saved;
-        return list[0].id;
+        return list.length > 0 ? list[0].id : 'guest';
     }
 
     function getActiveProfile() {
         const activeId = getActiveProfileId();
         if (activeId === 'guest') return Object.assign({}, GUEST_PROFILE);
         const list = getProfiles();
-        return list.find(p => p.id === activeId) || list[0];
+        return list.find(p => p.id === activeId) || Object.assign({}, GUEST_PROFILE);
     }
 
     function setActiveProfile(id) {
@@ -98,7 +91,11 @@
             return Object.assign({}, GUEST_PROFILE);
         }
         const list = getProfiles();
-        const found = list.find(p => p.id === id) || list[0];
+        const found = list.find(p => p.id === id);
+        if (!found) {
+            localStorage.setItem(ACTIVE_KEY, 'guest');
+            return Object.assign({}, GUEST_PROFILE);
+        }
         localStorage.setItem(ACTIVE_KEY, found.id);
         return found;
     }
@@ -135,7 +132,6 @@
 
     async function deleteProfile(id) {
         const list = getProfiles();
-        if (list.length <= 1) return false;
         const target = list.find(p => p.id === id);
         if (!target) return false;
 
@@ -143,14 +139,12 @@
         saveProfiles(remaining);
 
         // Remove per-profile Home screen layout, banner preferences, API keys, & Twitch link
-        if (target.id !== 'default') {
-            localStorage.removeItem(getAppsStorageKey(target.id));
-            localStorage.removeItem(getBannerSettingsKey(target.id));
-            localStorage.removeItem(getApiConfigKey(target.id));
-            localStorage.removeItem(getRoweApiUrlKey(target.id));
-            localStorage.removeItem(getRoweApiKeyKey(target.id));
-            localStorage.removeItem(getTwitchAuthKey(target.id));
-        }
+        localStorage.removeItem(getAppsStorageKey(target.id));
+        localStorage.removeItem(getBannerSettingsKey(target.id));
+        localStorage.removeItem(getApiConfigKey(target.id));
+        localStorage.removeItem(getRoweApiUrlKey(target.id));
+        localStorage.removeItem(getRoweApiKeyKey(target.id));
+        localStorage.removeItem(getTwitchAuthKey(target.id));
 
         // Clear isolated Electron cookies/logins for deleted profile
         if (target.partition) {
@@ -161,7 +155,7 @@
         }
 
         if (getActiveProfileId() === id) {
-            setActiveProfile(remaining[0].id);
+            setActiveProfile(remaining.length > 0 ? remaining[0].id : 'guest');
         }
         return true;
     }
