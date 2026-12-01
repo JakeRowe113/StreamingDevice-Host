@@ -2868,6 +2868,108 @@
             }
         }
 
+        function formatReservationTime(timeStr) {
+            if (!timeStr) return '';
+            const [hhStr, mmStr] = String(timeStr).split(':');
+            const hh = parseInt(hhStr, 10);
+            const mm = parseInt(mmStr, 10);
+            if (isNaN(hh) || isNaN(mm)) return timeStr;
+            const fmt = localStorage.getItem('system_time_format') || '12h';
+            const pad = (n) => String(n).padStart(2, '0');
+            if (fmt.startsWith('24h')) return `${pad(hh)}:${pad(mm)}`;
+            const ampm = hh >= 12 ? 'PM' : 'AM';
+            return `${hh % 12 || 12}:${pad(mm)} ${ampm}`;
+        }
+
+        function formatReservationDateLabel(dateStr) {
+            const d = new Date(`${dateStr}T12:00:00`);
+            if (isNaN(d.getTime())) return dateStr;
+            const now = new Date();
+            const pad = (n) => String(n).padStart(2, '0');
+            const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+            const tmr = new Date(now);
+            tmr.setDate(tmr.getDate() + 1);
+            const tmrStr = `${tmr.getFullYear()}-${pad(tmr.getMonth() + 1)}-${pad(tmr.getDate())}`;
+            const nice = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+            if (dateStr === todayStr) return `Today (${nice})`;
+            if (dateStr === tmrStr) return `Tomorrow (${nice})`;
+            return nice;
+        }
+
+        function buildReservationBannerSlide(res, isActiveNow) {
+            const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            const timeRange = `${formatReservationTime(res.startTime)} – ${formatReservationTime(res.endTime)}`;
+            const dateLabel = formatReservationDateLabel(res.date);
+            const owner = esc(res.owner || 'Default');
+            const title = esc(res.title || 'Device Reserved');
+            const notes = res.notes ? ` • ${esc(res.notes)}` : '';
+            const desc = isActiveNow
+                ? `Reserved by ${owner} until ${formatReservationTime(res.endTime)} (${dateLabel})${notes}`
+                : `${dateLabel} • ${timeRange} • Reserved by ${owner}${notes}`;
+
+            const bg = isActiveNow
+                ? `radial-gradient(circle at 80% 30%, rgba(245, 158, 11, 0.28) 0%, rgba(16, 12, 6, 0.96) 55%, #07070a 100%)`
+                : `radial-gradient(circle at 80% 30%, rgba(245, 158, 11, 0.16) 0%, rgba(12, 12, 18, 0.96) 58%, #07070a 100%)`;
+
+            return `
+                <div class="banner-slide" style="background: ${bg};">
+                    <div class="banner-content">
+                        <div class="banner-tag-group">
+                            ${isActiveNow ? `<span class="espn-live-dot" style="background: #f59e0b; box-shadow: 0 0 10px #f59e0b;" aria-label="Active"></span>` : ''}
+                            <span class="banner-tag" style="background-color: #f59e0b; color: #000;">${isActiveNow ? 'RESERVED NOW' : 'UPCOMING RESERVATION'}</span>
+                            <span class="broadcast-pill">${esc(timeRange)}</span>
+                        </div>
+                        <h2 class="banner-title">${title}</h2>
+                        <p class="banner-desc">${desc}</p>
+                        <div class="banner-btn-group">
+                            <a href="reservations/reservations.html" class="banner-btn" style="background: #f59e0b; color: #000000;">
+                                <svg viewBox="0 0 24 24" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                                Manage Reservations
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function getReservationBanners() {
+            try {
+                const raw = localStorage.getItem('device_reservations_v1');
+                const list = raw ? JSON.parse(raw) : [];
+                if (!Array.isArray(list) || list.length === 0) {
+                    return { activeId: null, activeSlide: null, upcomingSlides: [] };
+                }
+                const nowMs = Date.now();
+                let activeItem = null;
+                const upcoming = [];
+
+                list.forEach(r => {
+                    if (!r || !r.date || !r.startTime || !r.endTime) return;
+                    const startMs = new Date(`${r.date}T${r.startTime}:00`).getTime();
+                    const endMs = new Date(`${r.date}T${r.endTime}:00`).getTime();
+                    if (isNaN(startMs) || isNaN(endMs) || endMs <= startMs) return;
+                    if (nowMs >= startMs && nowMs < endMs) {
+                        if (!activeItem || startMs < activeItem.startMs) {
+                            activeItem = { r, startMs, endMs };
+                        }
+                    } else if (startMs > nowMs) {
+                        upcoming.push({ r, startMs, endMs });
+                    }
+                });
+
+                upcoming.sort((a, b) => a.startMs - b.startMs);
+                return {
+                    activeId: activeItem ? activeItem.r.id : null,
+                    activeSlide: activeItem ? buildReservationBannerSlide(activeItem.r, true) : null,
+                    upcomingSlides: upcoming.slice(0, 2).map(u => buildReservationBannerSlide(u.r, false))
+                };
+            } catch (e) {
+                return { activeId: null, activeSlide: null, upcomingSlides: [] };
+            }
+        }
+
+        let lastActiveReservationId = null;
+
         async function initBanners() {
             if (bannerAutoTimer) {
                 clearInterval(bannerAutoTimer);
@@ -2880,8 +2982,14 @@
             // Clear any previously rendered slides when refreshing live
             bannerRoot.querySelectorAll('.banner-slide').forEach(el => el.remove());
 
+            const resBanners = getReservationBanners();
+            lastActiveReservationId = resBanners.activeId;
+
             let allSlides = [];
-            if (!isDeviceOnline()) {
+            if (resBanners.activeSlide) {
+                // During an active reservation: show ONLY the active reservation banner
+                allSlides = [resBanners.activeSlide];
+            } else if (!isDeviceOnline()) {
                 // Offline: show ONLY the No Network banner and auto-refresh once network returns
                 allSlides = [buildNoNetworkSlide()];
                 offlineRetryTimer = setInterval(() => {
@@ -2902,8 +3010,8 @@
                         bannerCfg.sources.twitch ? fetchTwitchLive() : Promise.resolve([])
                     ]);
 
-                    // Interleave live sources (ESPN Sports + Twitch Live) and media sources (Theaters, Trending, Jellyfin)
-                    const liveBuckets = [espnHtml, twitchHtml].filter(b => b.length > 0);
+                    // Interleave live sources (Upcoming Reservations + ESPN Sports + Twitch Live) and media sources
+                    const liveBuckets = [resBanners.upcomingSlides, espnHtml, twitchHtml].filter(b => b.length > 0);
                     const liveSlides = [];
                     let lIdx = 0;
                     while (liveBuckets.some(b => lIdx < b.length)) {
@@ -2958,6 +3066,14 @@
                 restartBannerTimer();
             }
         }
+
+        // Automatically switch into/out of the active reservation banner when a reservation begins or ends
+        setInterval(() => {
+            const cur = getReservationBanners();
+            if (cur.activeId !== lastActiveReservationId) {
+                initBanners();
+            }
+        }, 30000);
 
         window.addEventListener('online', () => initBanners());
         window.addEventListener('offline', () => initBanners());
