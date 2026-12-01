@@ -73,6 +73,18 @@ function renderProfiles() {
     `;
     }).join('');
 
+    const guestHtml = !isManageMode ? `
+        <button class="profile-card" onclick="onGuestClick()">
+            <div class="profile-avatar" style="--avatar-color: #71717A;">
+                <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#e4e4e7" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" style="z-index: 2;">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="12" cy="7" r="4"></circle>
+                </svg>
+            </div>
+            <span class="profile-name">Guest</span>
+        </button>
+    ` : '';
+
     const addHtml = profiles.length < 8 ? `
         <button class="profile-card" onclick="openProfileModal(null)">
             <div class="profile-avatar add-avatar">
@@ -85,7 +97,15 @@ function renderProfiles() {
         </button>
     ` : '';
 
-    grid.innerHTML = cardsHtml + addHtml;
+    grid.innerHTML = cardsHtml + guestHtml + addHtml;
+}
+
+async function onGuestClick() {
+    if (window.ProfileStore && typeof window.ProfileStore.resetGuestSession === 'function') {
+        await window.ProfileStore.resetGuestSession();
+    }
+    window.ProfileStore.setActiveProfile('guest');
+    window.location.href = '../index.html';
 }
 
 function escapeText(str) {
@@ -110,6 +130,7 @@ function toggleManageMode() {
     const btn = document.getElementById('manage-btn');
     btn.innerText = isManageMode ? 'Done' : 'Manage Profiles';
     btn.classList.toggle('primary', isManageMode);
+    renderProfiles();
 }
 
 function renderColorSwatches() {

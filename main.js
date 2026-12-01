@@ -316,14 +316,15 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('clear-profile-session', async (_event, partitionName) => {
     const part = String(partitionName || '').trim();
-    if (!part || !part.startsWith('persist:profile_')) {
+    const isGuestPart = part === 'guest_ephemeral';
+    if (!part || (!part.startsWith('persist:profile_') && !isGuestPart)) {
       return { ok: false };
     }
     try {
       const ses = session.fromPartition(part);
       await ses.clearStorageData();
       await ses.clearCache();
-      const profId = part.replace(/^persist:/, '').replace(/[^a-z0-9_-]/gi, '');
+      const profId = isGuestPart ? 'guest' : part.replace(/^persist:/, '').replace(/[^a-z0-9_-]/gi, '');
       const chromeDir = path.join(os.homedir(), '.config', 'streaming-device', 'chrome-profiles', profId);
       if (profId && fs.existsSync(chromeDir)) {
         fs.rmSync(chromeDir, { recursive: true, force: true });

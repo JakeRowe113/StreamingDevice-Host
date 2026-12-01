@@ -29,6 +29,30 @@
         partition: '' // Uses Electron's default session so existing logins are preserved
     };
 
+    const GUEST_PROFILE = {
+        id: 'guest',
+        name: 'Guest',
+        color: '#71717A',
+        partition: 'guest_ephemeral', // In-memory (non-persistent) Electron partition
+        isGuest: true
+    };
+
+    function isGuestProfile(profileOrId) {
+        if (!profileOrId) return getActiveProfileId() === 'guest';
+        if (typeof profileOrId === 'string') return profileOrId === 'guest';
+        return profileOrId.id === 'guest' || !!profileOrId.isGuest;
+    }
+
+    async function resetGuestSession() {
+        ['streaming_pc_apps_v3_guest', 'streaming_banner_settings_v1_guest', 'streaming_api_config_v1_guest', 'roweApiUrl_guest', 'roweApiKey_guest', 'twitch_auth_v1_guest'].forEach(k => {
+            try { localStorage.removeItem(k); } catch (e) {}
+        });
+        try {
+            const { ipcRenderer } = require('electron');
+            await ipcRenderer.invoke('clear-profile-session', GUEST_PROFILE.partition);
+        } catch (e) {}
+    }
+
     function getProfiles() {
         try {
             const raw = localStorage.getItem(PROFILES_KEY);
@@ -55,18 +79,24 @@
 
     function getActiveProfileId() {
         const saved = localStorage.getItem(ACTIVE_KEY);
+        if (saved === 'guest') return 'guest';
         const list = getProfiles();
         if (saved && list.some(p => p.id === saved)) return saved;
         return list[0].id;
     }
 
     function getActiveProfile() {
-        const list = getProfiles();
         const activeId = getActiveProfileId();
+        if (activeId === 'guest') return Object.assign({}, GUEST_PROFILE);
+        const list = getProfiles();
         return list.find(p => p.id === activeId) || list[0];
     }
 
     function setActiveProfile(id) {
+        if (id === 'guest') {
+            localStorage.setItem(ACTIVE_KEY, 'guest');
+            return Object.assign({}, GUEST_PROFILE);
+        }
         const list = getProfiles();
         const found = list.find(p => p.id === id) || list[0];
         localStorage.setItem(ACTIVE_KEY, found.id);
@@ -173,6 +203,9 @@
 
     window.ProfileStore = {
         COLORS: DEFAULT_COLORS,
+        GUEST_PROFILE,
+        isGuestProfile,
+        resetGuestSession,
         getProfiles,
         getActiveProfileId,
         getActiveProfile,

@@ -63,6 +63,7 @@
 
     function isPersistentKey(key) {
         const k = String(key);
+        if (k.endsWith('_guest')) return false;
         return PERSISTENT_KEYS.has(key) ||
             k.startsWith('streaming_pc_apps_v3_') ||
             k.startsWith('streaming_banner_settings_v1_') ||
