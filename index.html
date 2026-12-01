@@ -2830,7 +2830,23 @@
                         bannerCfg.sources.jellyfin ? fetchJellyfin() : Promise.resolve([]),
                         bannerCfg.sources.espn ? fetchESPN(bannerCfg) : Promise.resolve([])
                     ]);
-                    allSlides = [...espnHtml, ...theaterHtml, ...trendingHtml, ...jellyfinHtml];
+
+                    // Interleave media sources (Theaters, Trending, Jellyfin), then alternate Sports & Media
+                    const mediaBuckets = [theaterHtml, trendingHtml, jellyfinHtml].filter(b => b.length > 0);
+                    const mediaSlides = [];
+                    let mIdx = 0;
+                    while (mediaBuckets.some(b => mIdx < b.length)) {
+                        mediaBuckets.forEach(b => {
+                            if (mIdx < b.length) mediaSlides.push(b[mIdx]);
+                        });
+                        mIdx++;
+                    }
+
+                    const maxLen = Math.max(espnHtml.length, mediaSlides.length);
+                    for (let i = 0; i < maxLen; i++) {
+                        if (i < espnHtml.length) allSlides.push(espnHtml[i]);
+                        if (i < mediaSlides.length) allSlides.push(mediaSlides[i]);
+                    }
                 }
             }
 
