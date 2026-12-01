@@ -4504,8 +4504,22 @@
             }
         }
 
-        // 8. API & Services Configuration Integration
-        const API_CONFIG_STORAGE_KEY = 'streaming_api_config_v1';
+        // 8. API & Services Configuration Integration (Per User Profile)
+        function getApiConfigStorageKey() {
+            return (window.ProfileStore && typeof window.ProfileStore.getApiConfigKey === 'function')
+                ? window.ProfileStore.getApiConfigKey()
+                : 'streaming_api_config_v1';
+        }
+        function getRoweApiUrlStorageKey() {
+            return (window.ProfileStore && typeof window.ProfileStore.getRoweApiUrlKey === 'function')
+                ? window.ProfileStore.getRoweApiUrlKey()
+                : 'roweApiUrl';
+        }
+        function getRoweApiKeyStorageKey() {
+            return (window.ProfileStore && typeof window.ProfileStore.getRoweApiKeyKey === 'function')
+                ? window.ProfileStore.getRoweApiKeyKey()
+                : 'roweApiKey';
+        }
 
         function setApiBadge(id, text, variant) {
             const el = document.getElementById(id);
@@ -4556,15 +4570,15 @@
 
         function initApiConfigSettings() {
             try {
-                const saved = JSON.parse(localStorage.getItem(API_CONFIG_STORAGE_KEY) || '{}');
+                const saved = JSON.parse(localStorage.getItem(getApiConfigStorageKey()) || '{}');
                 document.getElementById('api-tmdb-key').value = saved.tmdbApiKey || '';
                 document.getElementById('api-jellyfin-url').value = saved.jellyfinUrl || '';
                 document.getElementById('api-jellyfin-userid').value = saved.jellyfinUserId || '';
                 document.getElementById('api-jellyfin-key').value = saved.jellyfinApiKey || '';
             } catch (e) {}
 
-            document.getElementById('api-rowe-url').value = localStorage.getItem('roweApiUrl') || '';
-            document.getElementById('api-rowe-key').value = localStorage.getItem('roweApiKey') || '';
+            document.getElementById('api-rowe-url').value = localStorage.getItem(getRoweApiUrlStorageKey()) || '';
+            document.getElementById('api-rowe-key').value = localStorage.getItem(getRoweApiKeyStorageKey()) || '';
 
             updateApiConfiguredBadges();
             initTwitchSettingsUi();
@@ -4712,7 +4726,7 @@
                 jellyfinUserId: document.getElementById('api-jellyfin-userid').value.trim(),
                 jellyfinApiKey: document.getElementById('api-jellyfin-key').value.trim()
             };
-            localStorage.setItem(API_CONFIG_STORAGE_KEY, JSON.stringify(payload));
+            localStorage.setItem(getApiConfigStorageKey(), JSON.stringify(payload));
 
             let roweUrl = document.getElementById('api-rowe-url').value.trim().replace(/\/+$/, '');
             if (roweUrl && !roweUrl.startsWith('http://') && !roweUrl.startsWith('https://')) {
@@ -4720,14 +4734,16 @@
                 document.getElementById('api-rowe-url').value = roweUrl;
             }
             const roweKey = document.getElementById('api-rowe-key').value.trim();
-            if (roweUrl) localStorage.setItem('roweApiUrl', roweUrl);
-            else localStorage.removeItem('roweApiUrl');
-            if (roweKey) localStorage.setItem('roweApiKey', roweKey);
-            else localStorage.removeItem('roweApiKey');
+            if (roweUrl) localStorage.setItem(getRoweApiUrlStorageKey(), roweUrl);
+            else localStorage.removeItem(getRoweApiUrlStorageKey());
+            if (roweKey) localStorage.setItem(getRoweApiKeyStorageKey(), roweKey);
+            else localStorage.removeItem(getRoweApiKeyStorageKey());
 
             updateApiConfiguredBadges();
             if (!silent && window.ControllerManager) {
-                window.ControllerManager.showToast('API Settings Saved', 'Home banners and services will use the updated credentials.');
+                const activeProf = window.ProfileStore ? window.ProfileStore.getActiveProfile() : null;
+                const profLabel = activeProf ? ` for "${activeProf.name}"` : '';
+                window.ControllerManager.showToast('API Settings Saved', `Saved credentials${profLabel}.`);
             }
         }
 
@@ -4839,10 +4855,12 @@
         }
 
         async function clearApiConfigSettings() {
-            if (!(await showThemedConfirm({ title: 'Clear API Settings', message: 'Clear all saved API keys and server URLs?', confirmText: 'Clear All', danger: true }))) return;
-            localStorage.removeItem(API_CONFIG_STORAGE_KEY);
-            localStorage.removeItem('roweApiUrl');
-            localStorage.removeItem('roweApiKey');
+            const activeProf = window.ProfileStore ? window.ProfileStore.getActiveProfile() : null;
+            const profLabel = activeProf ? ` for "${activeProf.name}"` : '';
+            if (!(await showThemedConfirm({ title: 'Clear API Settings', message: `Clear all saved API keys and server URLs${profLabel}?`, confirmText: 'Clear All', danger: true }))) return;
+            localStorage.removeItem(getApiConfigStorageKey());
+            localStorage.removeItem(getRoweApiUrlStorageKey());
+            localStorage.removeItem(getRoweApiKeyStorageKey());
             document.getElementById('api-tmdb-key').value = '';
             document.getElementById('api-jellyfin-url').value = '';
             document.getElementById('api-jellyfin-userid').value = '';

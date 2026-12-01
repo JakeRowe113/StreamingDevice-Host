@@ -112,10 +112,13 @@
         const remaining = list.filter(p => p.id !== id);
         saveProfiles(remaining);
 
-        // Remove per-profile Home screen layout, banner preferences, & Twitch link
+        // Remove per-profile Home screen layout, banner preferences, API keys, & Twitch link
         if (target.id !== 'default') {
             localStorage.removeItem(getAppsStorageKey(target.id));
             localStorage.removeItem(getBannerSettingsKey(target.id));
+            localStorage.removeItem(getApiConfigKey(target.id));
+            localStorage.removeItem(getRoweApiUrlKey(target.id));
+            localStorage.removeItem(getRoweApiKeyKey(target.id));
             localStorage.removeItem(getTwitchAuthKey(target.id));
         }
 
@@ -148,6 +151,21 @@
         return pid === 'default' ? 'twitch_auth_v1' : `twitch_auth_v1_${pid}`;
     }
 
+    function getApiConfigKey(profileId) {
+        const pid = profileId || getActiveProfileId();
+        return pid === 'default' ? 'streaming_api_config_v1' : `streaming_api_config_v1_${pid}`;
+    }
+
+    function getRoweApiUrlKey(profileId) {
+        const pid = profileId || getActiveProfileId();
+        return pid === 'default' ? 'roweApiUrl' : `roweApiUrl_${pid}`;
+    }
+
+    function getRoweApiKeyKey(profileId) {
+        const pid = profileId || getActiveProfileId();
+        return pid === 'default' ? 'roweApiKey' : `roweApiKey_${pid}`;
+    }
+
     function getInitial(name) {
         const clean = String(name || 'P').trim();
         return clean ? clean.charAt(0).toUpperCase() : 'P';
@@ -165,6 +183,9 @@
         getAppsStorageKey,
         getBannerSettingsKey,
         getTwitchAuthKey,
+        getApiConfigKey,
+        getRoweApiUrlKey,
+        getRoweApiKeyKey,
         getInitial
     };
 })();

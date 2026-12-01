@@ -1517,7 +1517,10 @@
                 jellyfinApiKey: ''
             };
             try {
-                const raw = localStorage.getItem('streaming_api_config_v1');
+                const apiKeyName = (window.ProfileStore && typeof window.ProfileStore.getApiConfigKey === 'function')
+                    ? window.ProfileStore.getApiConfigKey()
+                    : 'streaming_api_config_v1';
+                const raw = localStorage.getItem(apiKeyName);
                 if (!raw) return defaults;
                 const parsed = JSON.parse(raw);
                 return {
@@ -1534,7 +1537,10 @@
         let CONFIG = loadApiConfig();
 
         window.addEventListener('storage', (e) => {
-            if (e.key === 'streaming_api_config_v1') {
+            const apiKeyName = (window.ProfileStore && typeof window.ProfileStore.getApiConfigKey === 'function')
+                ? window.ProfileStore.getApiConfigKey()
+                : 'streaming_api_config_v1';
+            if (e.key === apiKeyName) {
                 CONFIG = loadApiConfig();
             }
         });

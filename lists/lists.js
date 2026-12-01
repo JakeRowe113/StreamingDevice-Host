@@ -1,9 +1,21 @@
 let config = { url: '', key: '' };
 let currentList = '';
 
+function getRoweUrlStorageKey() {
+    return (window.ProfileStore && typeof window.ProfileStore.getRoweApiUrlKey === 'function')
+        ? window.ProfileStore.getRoweApiUrlKey()
+        : 'roweApiUrl';
+}
+
+function getRoweKeyStorageKey() {
+    return (window.ProfileStore && typeof window.ProfileStore.getRoweApiKeyKey === 'function')
+        ? window.ProfileStore.getRoweApiKeyKey()
+        : 'roweApiKey';
+}
+
 window.onload = () => {
-    const savedUrl = localStorage.getItem('roweApiUrl');
-    const savedKey = localStorage.getItem('roweApiKey');
+    const savedUrl = localStorage.getItem(getRoweUrlStorageKey());
+    const savedKey = localStorage.getItem(getRoweKeyStorageKey());
 
     if (savedUrl && savedKey) {
         config.url = savedUrl.replace(/\/$/, '');
@@ -51,8 +63,8 @@ function saveSettings() {
 
     config.url = url.replace(/\/$/, '');
     config.key = key;
-    localStorage.setItem('roweApiUrl', config.url);
-    localStorage.setItem('roweApiKey', config.key);
+    localStorage.setItem(getRoweUrlStorageKey(), config.url);
+    localStorage.setItem(getRoweKeyStorageKey(), config.key);
 
     goBackToSidebar();
     loadLists();

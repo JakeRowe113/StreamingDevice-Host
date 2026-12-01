@@ -65,6 +65,9 @@
         return PERSISTENT_KEYS.has(key) ||
             k.startsWith('streaming_pc_apps_v3_') ||
             k.startsWith('streaming_banner_settings_v1_') ||
+            k.startsWith('streaming_api_config_v1_') ||
+            k.startsWith('roweApiUrl_') ||
+            k.startsWith('roweApiKey_') ||
             k.startsWith('twitch_auth_v1_');
     }
 
