@@ -2331,6 +2331,8 @@
             const watchUrl = resolvedWatch.viewerUrl;
             if (resolvedWatch.matched && (isLive || isPre)) {
                 btnText = `Watch on ${resolvedWatch.serviceName}`;
+            } else if (!resolvedWatch.matched) {
+                btnText = 'About Game';
             }
             const statsUrl = `stats/stats.html`;
 

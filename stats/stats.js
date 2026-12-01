@@ -568,7 +568,7 @@ function updateFullscreenWatchButton(comp, fallbackLink) {
 
     btn.href = resolved.viewerUrl;
     if (labelEl) {
-        labelEl.textContent = resolved.matched ? `Watch on ${resolved.serviceName}` : 'Watch Now';
+        labelEl.textContent = resolved.matched ? `Watch on ${resolved.serviceName}` : 'About Game';
     }
 }
 
