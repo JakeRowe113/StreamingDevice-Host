@@ -59,7 +59,10 @@
     ]);
 
     function isPersistentKey(key) {
-        return PERSISTENT_KEYS.has(key) || String(key).startsWith('streaming_pc_apps_v3_');
+        const k = String(key);
+        return PERSISTENT_KEYS.has(key) ||
+            k.startsWith('streaming_pc_apps_v3_') ||
+            k.startsWith('streaming_banner_settings_v1_');
     }
 
     function readDiskStore() {

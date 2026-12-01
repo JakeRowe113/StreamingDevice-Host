@@ -2384,7 +2384,11 @@
             `;
         }
 
-        const BANNER_SETTINGS_KEY = 'streaming_banner_settings_v1';
+        function getBannerSettingsStorageKey() {
+            return (window.ProfileStore && typeof window.ProfileStore.getBannerSettingsKey === 'function')
+                ? window.ProfileStore.getBannerSettingsKey()
+                : 'streaming_banner_settings_v1';
+        }
         const BANNER_SOURCES_META = [
             { key: 'espn', label: 'ESPN Live Sports' },
             { key: 'theaters', label: 'In Theaters (TMDB)' },
@@ -2417,7 +2421,7 @@
         function loadBannerSettings() {
             const defaults = getDefaultBannerSettings();
             try {
-                const raw = localStorage.getItem(BANNER_SETTINGS_KEY);
+                const raw = localStorage.getItem(getBannerSettingsStorageKey());
                 if (!raw) return defaults;
                 const parsed = JSON.parse(raw);
                 return {
@@ -2431,7 +2435,7 @@
 
         function saveBannerSettings(cfg) {
             try {
-                localStorage.setItem(BANNER_SETTINGS_KEY, JSON.stringify(cfg));
+                localStorage.setItem(getBannerSettingsStorageKey(), JSON.stringify(cfg));
             } catch (e) {}
         }
 
