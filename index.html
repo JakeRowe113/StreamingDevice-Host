@@ -1644,6 +1644,7 @@
                 { id: 'chrome', name: 'Web Browser', url: 'viewer.html?url=https://www.google.com', brand: '#38BDF8', svgIcon: 'browser' },
                 { id: 'stats', name: 'Live Sports', url: 'stats/stats.html', brand: '#EF4444', svgIcon: 'stats' },
                 { id: 'lists', name: 'Lists', url: 'lists/lists.html', brand: '#34D399', svgIcon: 'lists' },
+                { id: 'reservations', name: 'Reservations', url: 'reservations/reservations.html', brand: '#F59E0B', svgIcon: 'reservations' },
                 { id: 'clock', name: 'Clock', url: 'clock/clock.html', brand: '#A78BFA', svgIcon: 'clock' },
                 { id: 'fast', name: 'Speed Test', url: 'viewer.html?url=https://fast.com', brand: '#06B6D4', svgIcon: 'speed' },
                 { id: 'weather', name: 'Weather', url: 'viewer.html?url=https://weather.com', brand: '#60A5FA', svgIcon: 'weather' },
@@ -1760,6 +1761,9 @@
             }
             if (app.svgIcon === 'lists') {
                 return `<svg class="card-logo" viewBox="0 0 24 24" style="stroke: #fff; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;"><path d="M10 6h10M10 12h10M10 18h10"></path><polyline points="4 6 5.5 7.5 8 5"></polyline><polyline points="4 12 5.5 13.5 8 11"></polyline><polyline points="4 18 5.5 19.5 8 17"></polyline></svg>`;
+            }
+            if (app.svgIcon === 'reservations') {
+                return `<svg class="card-logo" viewBox="0 0 24 24" style="stroke: #fff; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line><path d="m9 16 2 2 4-4"></path></svg>`;
             }
             if (app.svgIcon === 'clock') {
                 return `<svg class="card-logo" viewBox="0 0 24 24" style="stroke: #fff; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>`;

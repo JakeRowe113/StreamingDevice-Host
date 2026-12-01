@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Reservations</title>
+    <script>window.__HOST_HOME_URL = '../index.html'; window.__HOST_ROOT_PREFIX = '../';</script>
+    <script src="../storage.js"></script>
+    <script src="../profiles/profiles-store.js"></script>
+    <script>
+        (function() {
+            const savedScale = localStorage.getItem('system_display_scale');
+            if (savedScale) {
+                const factor = parseFloat(savedScale) / 100;
+                try {
+                    const { webFrame } = require('electron');
+                    webFrame.setZoomFactor(factor);
+                } catch(e) {
+                    document.documentElement.style.zoom = factor;
+                }
+            }
+        })();
+    </script>
+    <style>
+        :root {
+            --bg-color: #000000;
+            --panel-bg: #0a0a0c;
+            --panel-elevated: #141418;
+            --border-subtle: rgba(255, 255, 255, 0.09);
+            --text-color: #ffffff;
+            --text-muted: #8e8e93;
+            --accent-color: #f59e0b;
+            --success-color: #22c55e;
+            --danger-color: #ef4444;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 20px 36px;
+            border-bottom: 1px solid var(--border-subtle);
+            background: rgba(10, 10, 12, 0.92);
+            flex-shrink: 0;
+            gap: 16px;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .nav-btn {
+            background-color: rgba(255, 255, 255, 0.06);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-decoration: none;
+            color: #e4e4e7;
+            cursor: pointer;
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+        .nav-btn:hover {
+            background-color: rgba(255, 255, 255, 0.14);
+            border-color: rgba(255, 255, 255, 0.28);
+        }
+        .nav-btn svg {
+            width: 19px;
+            height: 19px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 1.75;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .page-title {
+            margin: 0;
+            font-size: 1.45rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+        }
+
+        .live-status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            padding: 9px 16px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border-subtle);
+            font-size: 0.88rem;
+            font-weight: 600;
+            color: #d4d4d8;
+        }
+        .live-status-pill.busy {
+            background: rgba(245, 158, 11, 0.14);
+            border-color: rgba(245, 158, 11, 0.45);
+            color: #fde68a;
+        }
+        .live-status-pill.free {
+            background: rgba(34, 197, 94, 0.12);
+            border-color: rgba(34, 197, 94, 0.35);
+            color: #86efac;
+        }
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: currentColor;
+        }
+
+        .layout {
+            display: grid;
+            grid-template-columns: 390px 1fr;
+            flex: 1;
+            min-height: 0;
+            overflow: hidden;
+        }
+
+        /* Left Form Panel */
+        .form-panel {
+            background: var(--panel-bg);
+            border-right: 1px solid var(--border-subtle);
+            padding: 24px 26px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .panel-heading {
+            margin: 0;
+            font-size: 1.08rem;
+            font-weight: 700;
+            color: #f4f4f5;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .field {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .field-label {
+            font-size: 0.78rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--text-muted);
+        }
+
+        .text-input {
+            width: 100%;
+            padding: 11px 13px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.13);
+            background: var(--panel-elevated);
+            color: #ffffff;
+            font-size: 0.95rem;
+            font-family: inherit;
+            outline: none;
+            transition: border-color 0.15s ease;
+        }
+        .text-input:focus {
+            border-color: var(--accent-color);
+        }
+
+        .row-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .quick-pills {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .pill-btn {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: #d4d4d8;
+            border-radius: 999px;
+            padding: 5px 11px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .pill-btn:hover {
+            background: rgba(255, 255, 255, 0.16);
+            color: #ffffff;
+        }
+
+        .conflict-box {
+            display: none;
+            padding: 10px 12px;
+            border-radius: 10px;
+            background: rgba(239, 68, 68, 0.14);
+            border: 1px solid rgba(239, 68, 68, 0.45);
+            color: #fca5a5;
+            font-size: 0.84rem;
+            line-height: 1.45;
+        }
+
+        .btn-row {
+            display: flex;
+            gap: 10px;
+            margin-top: 4px;
+        }
+        .btn {
+            flex: 1;
+            padding: 12px 16px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            background: rgba(255, 255, 255, 0.07);
+            color: #ffffff;
+            font-size: 0.92rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .btn:hover {
+            background: rgba(255, 255, 255, 0.15);
+        }
+        .btn.primary {
+            background: var(--accent-color);
+            border-color: var(--accent-color);
+            color: #000000;
+        }
+        .btn.primary:hover {
+            background: #fbbf24;
+        }
+
+        /* Right Schedule Panel */
+        .list-panel {
+            padding: 24px 32px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+        }
+
+        .filter-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .filter-tabs {
+            display: flex;
+            gap: 8px;
+        }
+        .filter-tab {
+            padding: 8px 16px;
+            border-radius: 999px;
+            border: 1px solid var(--border-subtle);
+            background: rgba(255, 255, 255, 0.04);
+            color: #a1a1aa;
+            font-size: 0.86rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .filter-tab:hover {
+            background: rgba(255, 255, 255, 0.1);
+            color: #ffffff;
+        }
+        .filter-tab.active {
+            background: #ffffff;
+            border-color: #ffffff;
+            color: #000000;
+        }
+
+        .reservations-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .res-card {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-subtle);
+            border-radius: 14px;
+            padding: 18px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 18px;
+            transition: border-color 0.15s ease, background 0.15s ease;
+        }
+        .res-card.active-now {
+            border-color: rgba(245, 158, 11, 0.55);
+            background: linear-gradient(90deg, rgba(245, 158, 11, 0.12) 0%, var(--panel-bg) 55%);
+        }
+        .res-card.past {
+            opacity: 0.58;
+        }
+
+        .res-main {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            min-width: 0;
+            flex: 1;
+        }
+        .res-top {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .res-title {
+            font-size: 1.08rem;
+            font-weight: 700;
+            color: #ffffff;
+        }
+        .res-badge {
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 3px 9px;
+            border-radius: 999px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        .res-badge.live { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+        .res-badge.today { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; }
+        .res-badge.upcoming { background: rgba(255, 255, 255, 0.1); color: #e4e4e7; }
+        .res-badge.past { background: rgba(255, 255, 255, 0.06); color: #71717a; }
+
+        .res-meta {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            flex-wrap: wrap;
+            font-size: 0.88rem;
+            color: #d4d4d8;
+        }
+        .res-owner {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            color: #a1a1aa;
+        }
+        .owner-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent-color);
+        }
+        .res-notes {
+            font-size: 0.84rem;
+            color: #8e8e93;
+        }
+
+        .res-actions {
+            display: flex;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+        .mini-btn {
+            padding: 8px 13px;
+            border-radius: 9px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            background: rgba(255, 255, 255, 0.06);
+            color: #e4e4e7;
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .mini-btn:hover {
+            background: rgba(255, 255, 255, 0.16);
+            color: #ffffff;
+        }
+        .mini-btn.danger:hover {
+            background: rgba(239, 68, 68, 0.22);
+            border-color: rgba(239, 68, 68, 0.55);
+            color: #fca5a5;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 56px 24px;
+            color: #71717a;
+            border: 1px dashed rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            font-size: 0.96rem;
+            line-height: 1.6;
+        }
+
+        @media (max-width: 900px) {
+            .layout {
+                grid-template-columns: 1fr;
+                overflow-y: auto;
+            }
+            .form-panel {
+                border-right: none;
+                border-bottom: 1px solid var(--border-subtle);
+            }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="header-left">
+            <a href="../index.html" class="nav-btn" aria-label="Home" title="Home">
+                <svg viewBox="0 0 24 24">
+                    <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                    <polyline points="9 22 9 12 15 12 15 22"></polyline>
+                </svg>
+            </a>
+            <h1 class="page-title">Device Reservations</h1>
+        </div>
+        <div class="live-status-pill free" id="live-status-pill">
+            <span class="status-dot"></span>
+            <span id="live-status-text">Device Available</span>
+        </div>
+    </header>
+
+    <div class="layout">
+        <!-- Left: Add / Edit Reservation Form -->
+        <aside class="form-panel">
+            <h2 class="panel-heading">
+                <span id="form-heading-text">New Reservation</span>
+            </h2>
+
+            <div class="field">
+                <label class="field-label" for="res-title">Event / Title</label>
+                <input type="text" id="res-title" class="text-input" placeholder="e.g. Movie Night, NFL Watch Party">
+            </div>
+
+            <div class="field">
+                <label class="field-label" for="res-owner">Reserved By</label>
+                <input type="text" id="res-owner" class="text-input" placeholder="Name or profile">
+            </div>
+
+            <div class="field">
+                <label class="field-label" for="res-date">Date</label>
+                <input type="date" id="res-date" class="text-input" onchange="checkLiveConflict()">
+                <div class="quick-pills">
+                    <button type="button" class="pill-btn" onclick="setQuickDate(0)">Today</button>
+                    <button type="button" class="pill-btn" onclick="setQuickDate(1)">Tomorrow</button>
+                    <button type="button" class="pill-btn" onclick="setQuickDate(2)">In 2 Days</button>
+                </div>
+            </div>
+
+            <div class="row-2">
+                <div class="field">
+                    <label class="field-label" for="res-start">Start Time</label>
+                    <input type="time" id="res-start" class="text-input" onchange="checkLiveConflict()">
+                </div>
+                <div class="field">
+                    <label class="field-label" for="res-end">End Time</label>
+                    <input type="time" id="res-end" class="text-input" onchange="checkLiveConflict()">
+                </div>
+            </div>
+
+            <div class="quick-pills">
+                <button type="button" class="pill-btn" onclick="setDurationMinutes(30)">+30m</button>
+                <button type="button" class="pill-btn" onclick="setDurationMinutes(60)">+1h</button>
+                <button type="button" class="pill-btn" onclick="setDurationMinutes(120)">+2h</button>
+                <button type="button" class="pill-btn" onclick="setDurationMinutes(180)">+3h</button>
+            </div>
+
+            <div class="field">
+                <label class="field-label" for="res-notes">Notes (Optional)</label>
+                <input type="text" id="res-notes" class="text-input" placeholder="e.g. Watching on Peacock / Jellyfin">
+            </div>
+
+            <div class="conflict-box" id="conflict-box"></div>
+
+            <div class="btn-row">
+                <button type="button" class="btn primary" id="btn-save-res" onclick="saveReservation()">Add Reservation</button>
+                <button type="button" class="btn" id="btn-cancel-edit" onclick="resetForm()" style="display: none;">Cancel</button>
+            </div>
+        </aside>
+
+        <!-- Right: Reservations Schedule -->
+        <main class="list-panel">
+            <div class="filter-bar">
+                <div class="filter-tabs">
+                    <button type="button" class="filter-tab active" data-filter="upcoming" onclick="setFilter('upcoming')">Upcoming</button>
+                    <button type="button" class="filter-tab" data-filter="today" onclick="setFilter('today')">Today</button>
+                    <button type="button" class="filter-tab" data-filter="all" onclick="setFilter('all')">All</button>
+                    <button type="button" class="filter-tab" data-filter="past" onclick="setFilter('past')">Past</button>
+                </div>
+                <button type="button" class="mini-btn danger" id="btn-clear-past" onclick="clearPastReservations()" style="display: none;">Clear Past</button>
+            </div>
+
+            <div class="reservations-list" id="reservations-list"></div>
+        </main>
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'device_reservations_v1';
+        let reservations = [];
+        let activeFilter = 'upcoming';
+        let editingId = null;
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function pad2(n) {
+            return String(n).padStart(2, '0');
+        }
+
+        function toDateInputValue(d) {
+            return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+        }
+
+        function toTimeInputValue(d) {
+            return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+        }
+
+        function parseRange(dateStr, startStr, endStr) {
+            if (!dateStr || !startStr || !endStr) return null;
+            const start = new Date(`${dateStr}T${startStr}:00`);
+            const end = new Date(`${dateStr}T${endStr}:00`);
+            if (isNaN(start.getTime()) || isNaN(end.getTime())) return null;
+            return { startMs: start.getTime(), endMs: end.getTime() };
+        }
+
+        function formatTimeDisplay(timeStr) {
+            if (!timeStr) return '';
+            const [hhStr, mmStr] = timeStr.split(':');
+            const hh = parseInt(hhStr, 10);
+            const mm = parseInt(mmStr, 10);
+            if (isNaN(hh) || isNaN(mm)) return timeStr;
+            const fmt = localStorage.getItem('system_time_format') || '12h';
+            if (fmt.startsWith('24h')) {
+                return `${pad2(hh)}:${pad2(mm)}`;
+            }
+            const ampm = hh >= 12 ? 'PM' : 'AM';
+            const h12 = hh % 12 || 12;
+            return `${h12}:${pad2(mm)} ${ampm}`;
+        }
+
+        function formatDateDisplay(dateStr) {
+            const d = new Date(`${dateStr}T12:00:00`);
+            if (isNaN(d.getTime())) return dateStr;
+            const todayStr = toDateInputValue(new Date());
+            const tmr = new Date();
+            tmr.setDate(tmr.getDate() + 1);
+            const tmrStr = toDateInputValue(tmr);
+            const nice = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+            if (dateStr === todayStr) return `Today • ${nice}`;
+            if (dateStr === tmrStr) return `Tomorrow • ${nice}`;
+            return nice;
+        }
+
+        function loadReservations() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                const parsed = raw ? JSON.parse(raw) : [];
+                reservations = Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                reservations = [];
+            }
+        }
+
+        function persistReservations() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(reservations));
+            } catch (e) {}
+        }
+
+        function getActiveProfileMeta() {
+            if (window.ProfileStore && typeof window.ProfileStore.getActiveProfile === 'function') {
+                const p = window.ProfileStore.getActiveProfile();
+                if (p) return { name: p.name || 'Default', color: p.color || '#f59e0b' };
+            }
+            return { name: 'Default', color: '#f59e0b' };
+        }
+
+        function setQuickDate(daysOffset) {
+            const d = new Date();
+            d.setDate(d.getDate() + daysOffset);
+            document.getElementById('res-date').value = toDateInputValue(d);
+            checkLiveConflict();
+        }
+
+        function setDurationMinutes(mins) {
+            const startVal = document.getElementById('res-start').value;
+            const dateVal = document.getElementById('res-date').value || toDateInputValue(new Date());
+            if (!startVal) return;
+            const base = new Date(`${dateVal}T${startVal}:00`);
+            if (isNaN(base.getTime())) return;
+            const end = new Date(base.getTime() + mins * 60000);
+            // Clamp to 23:59 same day
+            if (toDateInputValue(end) !== dateVal) {
+                document.getElementById('res-end').value = '23:59';
+            } else {
+                document.getElementById('res-end').value = toTimeInputValue(end);
+            }
+            checkLiveConflict();
+        }
+
+        function findConflict(dateStr, startStr, endStr, ignoreId = null) {
+            const range = parseRange(dateStr, startStr, endStr);
+            if (!range || range.endMs <= range.startMs) return null;
+            return reservations.find(r => {
+                if (ignoreId && r.id === ignoreId) return false;
+                if (r.date !== dateStr) return false;
+                const other = parseRange(r.date, r.startTime, r.endTime);
+                if (!other) return false;
+                return range.startMs < other.endMs && range.endMs > other.startMs;
+            }) || null;
+        }
+
+        function checkLiveConflict() {
+            const box = document.getElementById('conflict-box');
+            const dateStr = document.getElementById('res-date').value;
+            const startStr = document.getElementById('res-start').value;
+            const endStr = document.getElementById('res-end').value;
+            const range = parseRange(dateStr, startStr, endStr);
+
+            if (range && range.endMs <= range.startMs) {
+                box.style.display = 'block';
+                box.textContent = 'End time must be after start time.';
+                return false;
+            }
+            const conflict = findConflict(dateStr, startStr, endStr, editingId);
+            if (conflict) {
+                box.style.display = 'block';
+                box.textContent = `Overlaps "${conflict.title}" (${formatTimeDisplay(conflict.startTime)} – ${formatTimeDisplay(conflict.endTime)}) by ${conflict.owner}.`;
+                return false;
+            }
+            box.style.display = 'none';
+            box.textContent = '';
+            return true;
+        }
+
+        function resetForm() {
+            editingId = null;
+            const now = new Date();
+            const start = new Date(now.getTime() + 15 * 60000);
+            start.setMinutes(Math.ceil(start.getMinutes() / 15) * 15, 0, 0);
+            const end = new Date(start.getTime() + 120 * 60000);
+
+            document.getElementById('form-heading-text').textContent = 'New Reservation';
+            document.getElementById('btn-save-res').textContent = 'Add Reservation';
+            document.getElementById('btn-cancel-edit').style.display = 'none';
+            document.getElementById('res-title').value = '';
+            document.getElementById('res-owner').value = getActiveProfileMeta().name;
+            document.getElementById('res-date').value = toDateInputValue(start);
+            document.getElementById('res-start').value = toTimeInputValue(start);
+            document.getElementById('res-end').value = toDateInputValue(end) === toDateInputValue(start) ? toTimeInputValue(end) : '23:59';
+            document.getElementById('res-notes').value = '';
+            checkLiveConflict();
+        }
+
+        function notify(title, msg) {
+            if (window.ControllerManager && typeof window.ControllerManager.showToast === 'function') {
+                window.ControllerManager.showToast(title, msg);
+            }
+        }
+
+        async function saveReservation() {
+            const title = document.getElementById('res-title').value.trim();
+            const owner = document.getElementById('res-owner').value.trim() || getActiveProfileMeta().name;
+            const date = document.getElementById('res-date').value;
+            const startTime = document.getElementById('res-start').value;
+            const endTime = document.getElementById('res-end').value;
+            const notes = document.getElementById('res-notes').value.trim();
+
+            if (!title) {
+                notify('Title Required', 'Enter a title for this reservation.');
+                return;
+            }
+            const range = parseRange(date, startTime, endTime);
+            if (!range || range.endMs <= range.startMs) {
+                checkLiveConflict();
+                notify('Invalid Time Range', 'End time must be after start time.');
+                return;
+            }
+
+            const conflict = findConflict(date, startTime, endTime, editingId);
+            if (conflict) {
+                checkLiveConflict();
+                notify('Time Conflict', `Overlaps "${conflict.title}" (${formatTimeDisplay(conflict.startTime)} – ${formatTimeDisplay(conflict.endTime)}).`);
+                return;
+            }
+
+            const profColor = getActiveProfileMeta().color;
+            if (editingId) {
+                const idx = reservations.findIndex(r => r.id === editingId);
+                if (idx >= 0) {
+                    reservations[idx] = Object.assign({}, reservations[idx], {
+                        title, owner, date, startTime, endTime, notes
+                    });
+                }
+                notify('Reservation Updated', `${title} (${formatTimeDisplay(startTime)} – ${formatTimeDisplay(endTime)})`);
+            } else {
+                reservations.push({
+                    id: 'res_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                    title,
+                    owner,
+                    ownerColor: profColor,
+                    date,
+                    startTime,
+                    endTime,
+                    notes,
+                    createdAt: Date.now()
+                });
+                notify('Reservation Added', `${title} on ${formatDateDisplay(date)}`);
+            }
+
+            persistReservations();
+            resetForm();
+            renderReservations();
+        }
+
+        function editReservation(id) {
+            const item = reservations.find(r => r.id === id);
+            if (!item) return;
+            editingId = item.id;
+            document.getElementById('form-heading-text').textContent = 'Edit Reservation';
+            document.getElementById('btn-save-res').textContent = 'Save Changes';
+            document.getElementById('btn-cancel-edit').style.display = '';
+            document.getElementById('res-title').value = item.title || '';
+            document.getElementById('res-owner').value = item.owner || '';
+            document.getElementById('res-date').value = item.date || '';
+            document.getElementById('res-start').value = item.startTime || '';
+            document.getElementById('res-end').value = item.endTime || '';
+            document.getElementById('res-notes').value = item.notes || '';
+            checkLiveConflict();
+        }
+
+        async function deleteReservation(id) {
+            const item = reservations.find(r => r.id === id);
+            if (!item) return;
+            let ok = true;
+            if (window.ControllerManager && typeof window.ControllerManager.showConfirm === 'function') {
+                ok = await window.ControllerManager.showConfirm({
+                    title: 'Cancel Reservation',
+                    message: `Remove "${item.title}" (${formatDateDisplay(item.date)})?`,
+                    confirmText: 'Remove',
+                    danger: true
+                });
+            }
+            if (!ok) return;
+            reservations = reservations.filter(r => r.id !== id);
+            if (editingId === id) resetForm();
+            persistReservations();
+            renderReservations();
+            notify('Reservation Removed', item.title);
+        }
+
+        async function clearPastReservations() {
+            const nowMs = Date.now();
+            const pastCount = reservations.filter(r => {
+                const rng = parseRange(r.date, r.startTime, r.endTime);
+                return rng && rng.endMs < nowMs;
+            }).length;
+            if (pastCount === 0) return;
+
+            let ok = true;
+            if (window.ControllerManager && typeof window.ControllerManager.showConfirm === 'function') {
+                ok = await window.ControllerManager.showConfirm({
+                    title: 'Clear Past Reservations',
+                    message: `Delete ${pastCount} ended reservation${pastCount === 1 ? '' : 's'}?`,
+                    confirmText: 'Clear Past',
+                    danger: true
+                });
+            }
+            if (!ok) return;
+
+            reservations = reservations.filter(r => {
+                const rng = parseRange(r.date, r.startTime, r.endTime);
+                return !rng || rng.endMs >= nowMs;
+            });
+            persistReservations();
+            renderReservations();
+            notify('Cleared Past', `Removed ${pastCount} past reservation${pastCount === 1 ? '' : 's'}.`);
+        }
+
+        function setFilter(filter) {
+            activeFilter = filter;
+            document.querySelectorAll('.filter-tab').forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-filter') === filter);
+            });
+            renderReservations();
+        }
+
+        function updateLiveStatusPill() {
+            const pill = document.getElementById('live-status-pill');
+            const textEl = document.getElementById('live-status-text');
+            if (!pill || !textEl) return;
+
+            const nowMs = Date.now();
+            const active = reservations.find(r => {
+                const rng = parseRange(r.date, r.startTime, r.endTime);
+                return rng && nowMs >= rng.startMs && nowMs < rng.endMs;
+            });
+
+            if (active) {
+                pill.className = 'live-status-pill busy';
+                textEl.textContent = `Reserved Now: ${active.title} (${active.owner}) until ${formatTimeDisplay(active.endTime)}`;
+                return;
+            }
+
+            const upcoming = reservations
+                .map(r => ({ r, rng: parseRange(r.date, r.startTime, r.endTime) }))
+                .filter(x => x.rng && x.rng.startMs > nowMs)
+                .sort((a, b) => a.rng.startMs - b.rng.startMs)[0];
+
+            pill.className = 'live-status-pill free';
+            if (upcoming) {
+                textEl.textContent = `Available • Next: ${upcoming.r.title} (${formatDateDisplay(upcoming.r.date)}, ${formatTimeDisplay(upcoming.r.startTime)})`;
+            } else {
+                textEl.textContent = 'Device Available';
+            }
+        }
+
+        function renderReservations() {
+            const container = document.getElementById('reservations-list');
+            const clearPastBtn = document.getElementById('btn-clear-past');
+            const nowMs = Date.now();
+            const todayStr = toDateInputValue(new Date());
+
+            const enriched = reservations.map(r => {
+                const rng = parseRange(r.date, r.startTime, r.endTime) || { startMs: 0, endMs: 0 };
+                let state = 'upcoming';
+                if (nowMs >= rng.startMs && nowMs < rng.endMs) state = 'live';
+                else if (nowMs >= rng.endMs) state = 'past';
+                else if (r.date === todayStr) state = 'today';
+                return { r, rng, state };
+            });
+
+            const hasPast = enriched.some(x => x.state === 'past');
+            if (clearPastBtn) clearPastBtn.style.display = hasPast ? '' : 'none';
+
+            let filtered = enriched;
+            if (activeFilter === 'upcoming') {
+                filtered = enriched.filter(x => x.state !== 'past');
+                filtered.sort((a, b) => a.rng.startMs - b.rng.startMs);
+            } else if (activeFilter === 'today') {
+                filtered = enriched.filter(x => x.r.date === todayStr);
+                filtered.sort((a, b) => a.rng.startMs - b.rng.startMs);
+            } else if (activeFilter === 'past') {
+                filtered = enriched.filter(x => x.state === 'past');
+                filtered.sort((a, b) => b.rng.startMs - a.rng.startMs);
+            } else {
+                filtered.sort((a, b) => a.rng.startMs - b.rng.startMs);
+            }
+
+            updateLiveStatusPill();
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        No ${activeFilter === 'all' ? '' : activeFilter + ' '}reservations scheduled.<br>
+                        Use the form on the left to reserve this device for a specific date and time range.
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = filtered.map(({ r, state }) => {
+                const badgeLabel = state === 'live' ? 'Active Now' : (state === 'today' ? 'Today' : (state === 'past' ? 'Ended' : 'Upcoming'));
+                const cardClass = state === 'live' ? 'active-now' : (state === 'past' ? 'past' : '');
+                return `
+                    <div class="res-card ${cardClass}">
+                        <div class="res-main">
+                            <div class="res-top">
+                                <span class="res-title">${escapeHtml(r.title)}</span>
+                                <span class="res-badge ${state}">${badgeLabel}</span>
+                            </div>
+                            <div class="res-meta">
+                                <span>${escapeHtml(formatDateDisplay(r.date))}</span>
+                                <span>${escapeHtml(formatTimeDisplay(r.startTime))} – ${escapeHtml(formatTimeDisplay(r.endTime))}</span>
+                                <span class="res-owner">
+                                    <span class="owner-dot" style="background: ${escapeHtml(r.ownerColor || '#f59e0b')};"></span>
+                                    ${escapeHtml(r.owner)}
+                                </span>
+                            </div>
+                            ${r.notes ? `<div class="res-notes">${escapeHtml(r.notes)}</div>` : ''}
+                        </div>
+                        <div class="res-actions">
+                            <button type="button" class="mini-btn" onclick="editReservation('${escapeHtml(r.id)}')">Edit</button>
+                            <button type="button" class="mini-btn danger" onclick="deleteReservation('${escapeHtml(r.id)}')">Cancel</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        loadReservations();
+        resetForm();
+        renderReservations();
+        setInterval(() => {
+            updateLiveStatusPill();
+            renderReservations();
+        }, 30000);
+    </script>
+    <script src="../controller.js"></script>
+</body>
+</html>
