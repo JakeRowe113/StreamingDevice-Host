@@ -542,6 +542,36 @@ function closeFullscreen() {
     }
 }
 
+function updateFullscreenWatchButton(comp, fallbackLink) {
+    const btn = document.getElementById('fs-watch-btn');
+    const labelEl = document.getElementById('fs-watch-label');
+    if (!btn) return;
+
+    const allBroadcasts = [];
+    if (comp && Array.isArray(comp.broadcasts)) {
+        comp.broadcasts.forEach(b => {
+            if (Array.isArray(b.names)) allBroadcasts.push(...b.names);
+            if (b.media && b.media.shortName) allBroadcasts.push(b.media.shortName);
+            if (b.media && b.media.name) allBroadcasts.push(b.media.name);
+        });
+    }
+    if (comp && Array.isArray(comp.geoBroadcasts)) {
+        comp.geoBroadcasts.forEach(gb => {
+            if (gb.media && gb.media.shortName) allBroadcasts.push(gb.media.shortName);
+            if (gb.media && gb.media.name) allBroadcasts.push(gb.media.name);
+        });
+    }
+
+    const resolved = window.BroadcastServices
+        ? window.BroadcastServices.resolveWatchTarget(allBroadcasts, fallbackLink || 'https://www.espn.com', '../')
+        : { matched: false, serviceName: 'ESPN', viewerUrl: `../viewer.html?url=${encodeURIComponent(fallbackLink || 'https://www.espn.com')}` };
+
+    btn.href = resolved.viewerUrl;
+    if (labelEl) {
+        labelEl.textContent = resolved.matched ? `Watch on ${resolved.serviceName}` : 'Watch Now';
+    }
+}
+
 function populateFullscreenFromCached(cached) {
     if (!cached || !cached.competitions || !cached.competitions[0]) return;
     const comp = cached.competitions[0];
@@ -557,6 +587,8 @@ function populateFullscreenFromCached(cached) {
 
     const broadcast = comp.broadcasts && comp.broadcasts.length > 0 && comp.broadcasts[0].names ? comp.broadcasts[0].names[0] : '';
     document.getElementById('fs-network').innerText = broadcast;
+    const cachedLink = (cached.links && cached.links[0] && cached.links[0].href) || 'https://www.espn.com';
+    updateFullscreenWatchButton(comp, cachedLink);
 
     const statusObj = cached.status;
     const statusEl = document.getElementById('fs-status');
@@ -619,6 +651,8 @@ async function refreshFullscreenData(meta) {
 
         const broadcast = comp.broadcasts && comp.broadcasts.length > 0 ? (comp.broadcasts[0].media ? comp.broadcasts[0].media.shortName : (comp.broadcasts[0].names ? comp.broadcasts[0].names[0] : '')) : '';
         document.getElementById('fs-network').innerText = broadcast;
+        const summaryLink = (game.links && game.links[0] && game.links[0].href) || (data.header && data.header.links && data.header.links[0] && data.header.links[0].href) || 'https://www.espn.com';
+        updateFullscreenWatchButton(comp, summaryLink);
 
         const statusObj = game.status || comp.status;
         const statusEl = document.getElementById('fs-status');

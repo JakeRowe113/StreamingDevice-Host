@@ -6,6 +6,7 @@
     <title>Streaming Services & Apps</title>
     <script src="storage.js"></script>
     <script src="profiles/profiles-store.js"></script>
+    <script src="stats/broadcast-services.js"></script>
     <script>
         (function() {
             const savedScale = localStorage.getItem('system_display_scale');
@@ -2324,7 +2325,13 @@
 
             const broadcastPill = ev.broadcast ? `<span class="broadcast-pill">${ev.broadcast}</span>` : '';
             const espnLogo = `https://upload.wikimedia.org/wikipedia/commons/2/2f/ESPN_wordmark.svg`;
-            const watchUrl = `viewer.html?url=${encodeURIComponent(ev.link || 'https://www.espn.com')}`;
+            const resolvedWatch = window.BroadcastServices
+                ? window.BroadcastServices.resolveWatchTarget(ev.allBroadcasts || ev.broadcast, ev.link || 'https://www.espn.com', '')
+                : { matched: false, serviceName: 'ESPN', viewerUrl: `viewer.html?url=${encodeURIComponent(ev.link || 'https://www.espn.com')}` };
+            const watchUrl = resolvedWatch.viewerUrl;
+            if (resolvedWatch.matched && (isLive || isPre)) {
+                btnText = `Watch on ${resolvedWatch.serviceName}`;
+            }
             const statsUrl = `stats/stats.html`;
 
             // Background is vividly the competing team colors
@@ -2626,7 +2633,16 @@
                 };
             });
             if (competitors.length < 2) return null;
-            const bcast = (comp.broadcasts && comp.broadcasts[0] && comp.broadcasts[0].names && comp.broadcasts[0].names[0]) || '';
+            const allBroadcasts = [];
+            (comp.broadcasts || []).forEach(b => {
+                if (Array.isArray(b.names)) allBroadcasts.push(...b.names);
+                else if (b.media && b.media.shortName) allBroadcasts.push(b.media.shortName);
+            });
+            (comp.geoBroadcasts || []).forEach(gb => {
+                if (gb.media && gb.media.shortName) allBroadcasts.push(gb.media.shortName);
+            });
+            const uniqueBroadcasts = Array.from(new Set(allBroadcasts.filter(Boolean)));
+            const bcast = uniqueBroadcasts[0] || '';
             const link = (ev.links && ev.links[0] && ev.links[0].href) || 'https://www.espn.com';
             return {
                 status: state,
@@ -2635,6 +2651,7 @@
                 leagueAbbr: leagueMeta.label,
                 leagueKey: leagueMeta.key,
                 broadcast: bcast,
+                allBroadcasts: uniqueBroadcasts,
                 link
             };
         }

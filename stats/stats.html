@@ -807,7 +807,11 @@
                 <span class="fs-stat-label">Date</span>
                 <span class="fs-stat-val" id="fs-date">Date</span>
             </div>
-            <div class="fs-stat">
+            <div class="fs-stat" style="flex-direction: row; gap: 10px; align-items: center;">
+                <a class="all-stats-btn" id="fs-watch-btn" href="../viewer.html?url=https%3A%2F%2Fwww.espn.com" style="background: #ffffff; color: #000000; border-color: #ffffff; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; font-weight: 700;">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" stroke="none"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>
+                    <span id="fs-watch-label">Watch Now</span>
+                </a>
                 <button class="all-stats-btn" onclick="openStatsModal()">Stats</button>
             </div>
         </div>
@@ -826,6 +830,7 @@
         </div>
     </div>
 
+    <script src="broadcast-services.js"></script>
     <script src="stats.js"></script>
     <script src="../controller.js"></script>
 </body>
