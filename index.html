@@ -2402,19 +2402,33 @@
             { key: 'nhl', label: 'NHL' },
             { key: 'cfb', label: 'College Football' },
             { key: 'cbb', label: 'College Basketball' },
-            { key: 'soccer', label: 'Soccer' },
             { key: 'wnba', label: 'WNBA' },
             { key: 'mma', label: 'UFC / MMA' },
             { key: 'golf', label: 'Golf' },
             { key: 'racing', label: 'Racing / F1' },
             { key: 'tennis', label: 'Tennis' }
         ];
+        const ESPN_SOCCER_LEAGUES_META = [
+            { key: 'soccer_epl', label: 'Premier League' },
+            { key: 'soccer_ucl', label: 'Champions League' },
+            { key: 'soccer_uel', label: 'Europa League' },
+            { key: 'soccer_mls', label: 'MLS' },
+            { key: 'soccer_laliga', label: 'La Liga' },
+            { key: 'soccer_bundesliga', label: 'Bundesliga' },
+            { key: 'soccer_seriea', label: 'Serie A' },
+            { key: 'soccer_ligue1', label: 'Ligue 1' },
+            { key: 'soccer_ligamx', label: 'Liga MX' },
+            { key: 'soccer_nwsl', label: 'NWSL' },
+            { key: 'soccer_intl', label: 'World Cup / Int\'l' },
+            { key: 'soccer_other', label: 'Other Soccer' }
+        ];
+        const ALL_ESPN_KEYS_META = [...ESPN_SPORTS_META, ...ESPN_SOCCER_LEAGUES_META];
 
         function getDefaultBannerSettings() {
             const sources = {};
             BANNER_SOURCES_META.forEach(s => { sources[s.key] = true; });
             const sports = {};
-            ESPN_SPORTS_META.forEach(s => { sports[s.key] = true; });
+            ALL_ESPN_KEYS_META.forEach(s => { sports[s.key] = true; });
             return { sources, sports };
         }
 
@@ -2424,9 +2438,20 @@
                 const raw = localStorage.getItem(getBannerSettingsStorageKey());
                 if (!raw) return defaults;
                 const parsed = JSON.parse(raw);
+                const savedSports = (parsed && parsed.sports) ? parsed.sports : {};
+                const mergedSports = Object.assign({}, defaults.sports, savedSports);
+                // Migrate legacy single 'soccer' toggle to individual soccer league keys if present
+                if (typeof savedSports.soccer === 'boolean') {
+                    ESPN_SOCCER_LEAGUES_META.forEach(sl => {
+                        if (typeof savedSports[sl.key] !== 'boolean') {
+                            mergedSports[sl.key] = savedSports.soccer;
+                        }
+                    });
+                    delete mergedSports.soccer;
+                }
                 return {
                     sources: Object.assign({}, defaults.sources, parsed && parsed.sources ? parsed.sources : {}),
-                    sports: Object.assign({}, defaults.sports, parsed && parsed.sports ? parsed.sports : {})
+                    sports: mergedSports
                 };
             } catch (e) {
                 return defaults;
@@ -2488,12 +2513,30 @@
                     <div class="banner-cfg-header">
                         <label class="form-label" style="margin: 0;">Sports Shown on Home Banner</label>
                         <div class="banner-cfg-sub-actions">
-                            <button type="button" class="banner-mini-link" onclick="setAllSportsDraft(true)">All</button>
-                            <button type="button" class="banner-mini-link" onclick="setAllSportsDraft(false)">None</button>
+                            <button type="button" class="banner-mini-link" onclick="setSportsGroupDraft('main', true)">All</button>
+                            <button type="button" class="banner-mini-link" onclick="setSportsGroupDraft('main', false)">None</button>
                         </div>
                     </div>
                     <div class="banner-pill-grid sports-grid">
                         ${ESPN_SPORTS_META.map(sp => {
+                            const on = !!bannerSettingsDraft.sports[sp.key];
+                            return `<button type="button" class="banner-toggle-pill ${on ? 'active' : ''}" data-banner-sport="${sp.key}" onclick="toggleBannerSportDraft('${sp.key}')">
+                                <span>${sp.label}</span>
+                                <span class="banner-toggle-dot"></span>
+                            </button>`;
+                        }).join('')}
+                    </div>
+                </div>
+                <div class="banner-cfg-section ${espnEnabled ? '' : 'disabled'}" id="banner-soccer-section">
+                    <div class="banner-cfg-header">
+                        <label class="form-label" style="margin: 0;">Soccer Leagues</label>
+                        <div class="banner-cfg-sub-actions">
+                            <button type="button" class="banner-mini-link" onclick="setSportsGroupDraft('soccer', true)">All</button>
+                            <button type="button" class="banner-mini-link" onclick="setSportsGroupDraft('soccer', false)">None</button>
+                        </div>
+                    </div>
+                    <div class="banner-pill-grid sports-grid">
+                        ${ESPN_SOCCER_LEAGUES_META.map(sp => {
                             const on = !!bannerSettingsDraft.sports[sp.key];
                             return `<button type="button" class="banner-toggle-pill ${on ? 'active' : ''}" data-banner-sport="${sp.key}" onclick="toggleBannerSportDraft('${sp.key}')">
                                 <span>${sp.label}</span>
@@ -2525,9 +2568,10 @@
             }
         }
 
-        function setAllSportsDraft(state) {
+        function setSportsGroupDraft(group, state) {
             if (!bannerSettingsDraft) return;
-            ESPN_SPORTS_META.forEach(sp => { bannerSettingsDraft.sports[sp.key] = !!state; });
+            const list = group === 'soccer' ? ESPN_SOCCER_LEAGUES_META : ESPN_SPORTS_META;
+            list.forEach(sp => { bannerSettingsDraft.sports[sp.key] = !!state; });
             renderBannerSettingsModal();
         }
 
@@ -2550,6 +2594,7 @@
             const sSlug = ((sportObj && sportObj.slug) || '').toLowerCase();
             const lSlug = ((leagueObj && leagueObj.slug) || '').toLowerCase();
             const abbr = ((leagueObj && (leagueObj.abbreviation || leagueObj.shortName || leagueObj.name)) || '').toUpperCase();
+            const name = ((leagueObj && leagueObj.name) || '').toLowerCase();
 
             if (lSlug === 'nfl' || abbr === 'NFL') return 'nfl';
             if (sSlug === 'football') return 'cfb';
@@ -2558,7 +2603,30 @@
             if (sSlug === 'basketball') return 'cbb';
             if (sSlug === 'baseball' || lSlug === 'mlb' || abbr === 'MLB') return 'mlb';
             if (sSlug === 'hockey' || lSlug === 'nhl' || abbr === 'NHL') return 'nhl';
-            if (sSlug === 'soccer') return 'soccer';
+            if (sSlug === 'soccer') {
+                if (lSlug === 'eng.1' || name.includes('premier league')) return 'soccer_epl';
+                if (lSlug === 'uefa.champions' || name.includes('champions league')) return 'soccer_ucl';
+                if (lSlug.startsWith('uefa.europa') || name.includes('europa')) return 'soccer_uel';
+                if (lSlug === 'usa.1' || abbr === 'MLS') return 'soccer_mls';
+                if (lSlug === 'esp.1' || name.includes('laliga') || name.includes('la liga')) return 'soccer_laliga';
+                if (lSlug === 'ger.1' || name.includes('bundesliga')) return 'soccer_bundesliga';
+                if (lSlug === 'ita.1' || name.includes('serie a')) return 'soccer_seriea';
+                if (lSlug === 'fra.1' || name.includes('ligue 1')) return 'soccer_ligue1';
+                if (lSlug === 'mex.1' || name.includes('liga mx')) return 'soccer_ligamx';
+                if (lSlug === 'usa.nwsl' || abbr === 'NWSL') return 'soccer_nwsl';
+                if (
+                    lSlug.startsWith('fifa.') ||
+                    lSlug.startsWith('uefa.nations') ||
+                    lSlug.startsWith('uefa.euro') ||
+                    lSlug.startsWith('conmebol.america') ||
+                    lSlug.startsWith('concacaf.') ||
+                    name.includes('world cup') ||
+                    name.includes('nations league') ||
+                    name.includes('copa america') ||
+                    name.includes('gold cup')
+                ) return 'soccer_intl';
+                return 'soccer_other';
+            }
             if (sSlug === 'mma' || lSlug === 'ufc' || abbr === 'UFC') return 'mma';
             if (sSlug === 'golf') return 'golf';
             if (sSlug === 'racing') return 'racing';
