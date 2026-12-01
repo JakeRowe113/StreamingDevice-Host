@@ -1,1 +1,0 @@
-When no network is detected, there is a banner saying no network, its the only one that shows up.

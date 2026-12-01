@@ -2565,17 +2565,96 @@
         function classifyEspnSport(sportObj, leagueObj) {
             const sSlug = ((sportObj && sportObj.slug) || '').toLowerCase();
             const lSlug = ((leagueObj && leagueObj.slug) || '').toLowerCase();
-            const abbr = ((leagueObj && (leagueObj.abbreviation || leagueObj.shortName || leagueObj.name)) || '').toUpperCase();
+            const abbr = ((leagueObj && (leagueObj.abbreviation || leagueObj.shortName)) || '').toUpperCase();
+            const name = ((leagueObj && leagueObj.name) || '').toLowerCase();
 
+            // 1. Exact (sport, league) slug match
             const exact = ESPN_LEAGUES_META.find(lg =>
                 lg.league === lSlug && (!sSlug || lg.sport === sSlug)
             );
             if (exact) return exact.key;
 
-            const byAbbr = ESPN_LEAGUES_META.find(lg => lg.label.toUpperCase() === abbr);
+            // 2. Abbreviation / label match
+            const byAbbr = ESPN_LEAGUES_META.find(lg =>
+                lg.label.toUpperCase() === abbr || lg.key.toUpperCase() === abbr
+            );
             if (byAbbr) return byAbbr.key;
 
+            // 3. ESPN header slug & name aliases
+            if (lSlug === 'nfl' || name.includes('national football league')) return 'nfl';
+            if (lSlug.includes('college-football') || abbr === 'NCAAF' || (sSlug === 'football' && name.includes('college'))) return 'college-football';
+            if (lSlug === 'nba' || abbr === 'NBA') return 'nba';
+            if (lSlug === 'wnba' || abbr === 'WNBA') return 'wnba';
+            if (lSlug.includes('womens-college-basketball') || abbr === 'NCAAW' || abbr === 'WBB' || (sSlug === 'basketball' && name.includes('women'))) return 'womens-college-basketball';
+            if (lSlug.includes('mens-college-basketball') || abbr === 'NCAAM' || abbr === 'MBB' || (sSlug === 'basketball' && name.includes('college'))) return 'mens-college-basketball';
+            if (lSlug === 'mlb' || abbr === 'MLB') return 'mlb';
+            if (lSlug.includes('college-baseball') || abbr === 'NCAA BB' || (sSlug === 'baseball' && name.includes('college'))) return 'college-baseball';
+            if (lSlug === 'nhl' || abbr === 'NHL') return 'nhl';
+            if (sSlug === 'soccer' || lSlug.includes('.1') || lSlug.includes('uefa')) {
+                if (lSlug === 'usa.1' || lSlug.includes('major-league-soccer') || abbr === 'MLS') return 'mls';
+                if (lSlug === 'eng.1' || lSlug.includes('premier-league') || abbr === 'EPL' || abbr === 'ENG.1' || name.includes('premier league')) return 'epl';
+                if (lSlug === 'uefa.champions' || lSlug.includes('champions-league') || abbr === 'UCL' || name.includes('champions league')) return 'ucl';
+                if (lSlug === 'esp.1' || lSlug.includes('laliga') || name.includes('laliga') || name.includes('la liga')) return 'laliga';
+                if (lSlug === 'ger.1' || lSlug.includes('bundesliga') || name.includes('bundesliga')) return 'bundesliga';
+                if (lSlug === 'ita.1' || lSlug.includes('serie-a') || name.includes('serie a')) return 'seriea';
+                if (lSlug === 'mex.1' || lSlug.includes('liga-bbva-mx') || lSlug.includes('liga-mx') || name.includes('liga mx')) return 'ligamx';
+            }
+            if (sSlug === 'mma' || lSlug === 'ufc' || abbr === 'UFC') return 'ufc';
+            if (sSlug === 'racing' || lSlug === 'f1' || abbr === 'F1' || name.includes('formula 1')) return 'f1';
+            if (sSlug === 'golf' || lSlug === 'pga' || abbr === 'PGA' || name.includes('pga')) return 'pga';
+            if (lSlug === 'atp' || abbr === 'ATP' || (sSlug === 'tennis' && name.includes('atp'))) return 'atp';
+            if (lSlug === 'wta' || abbr === 'WTA' || (sSlug === 'tennis' && name.includes('wta'))) return 'wta';
+
             return 'other';
+        }
+
+        function normalizeSiteEventForBanner(ev, leagueMeta) {
+            const comp = (ev.competitions && ev.competitions[0]) || {};
+            const stType = (comp.status && comp.status.type) || (ev.status && ev.status.type) || {};
+            const state = stType.state || 'pre';
+            const competitors = (comp.competitors || []).map(c => {
+                const t = c.team || c.athlete || {};
+                const rec = (c.records && c.records[0] && c.records[0].summary) || '';
+                return {
+                    homeAway: c.homeAway || '',
+                    name: t.shortDisplayName || t.displayName || t.shortName || t.name || 'TBD',
+                    score: c.score,
+                    winner: !!c.winner,
+                    record: rec,
+                    color: (t.color || '').replace('#', ''),
+                    logo: t.logo || (t.logos && t.logos[0] && t.logos[0].href) || (t.headshot && t.headshot.href) || ''
+                };
+            });
+            if (competitors.length < 2) return null;
+            const bcast = (comp.broadcasts && comp.broadcasts[0] && comp.broadcasts[0].names && comp.broadcasts[0].names[0]) || '';
+            const link = (ev.links && ev.links[0] && ev.links[0].href) || 'https://www.espn.com';
+            return {
+                status: state,
+                summary: stType.shortDetail || stType.detail || '',
+                competitors,
+                leagueAbbr: leagueMeta.label,
+                leagueKey: leagueMeta.key,
+                broadcast: bcast,
+                link
+            };
+        }
+
+        async function fetchEspnLeagueFallback(enabledLeagues) {
+            const d = new Date();
+            const todayStr = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+            const targets = enabledLeagues.slice(0, 8);
+            const results = await Promise.all(targets.map(async (lg) => {
+                try {
+                    const url = `https://site.api.espn.com/apis/site/v2/sports/${lg.sport}/${lg.league}/scoreboard?dates=${todayStr}`;
+                    const r = await fetch(url);
+                    if (!r.ok) return [];
+                    const json = await r.json();
+                    return (json.events || []).map(ev => normalizeSiteEventForBanner(ev, lg)).filter(Boolean);
+                } catch (e) {
+                    return [];
+                }
+            }));
+            return results.flat();
         }
 
         async function fetchESPN(bannerCfg = null) {
@@ -2583,45 +2662,70 @@
                 const cfg = bannerCfg || loadBannerSettings();
                 if (!cfg.sources.espn) return [];
                 const enabledSports = cfg.sports || {};
-                const anySportEnabled = Object.values(enabledSports).some(Boolean);
-                if (!anySportEnabled) return [];
+                const enabledLeagues = ESPN_LEAGUES_META.filter(lg => !!enabledSports[lg.key]);
+                if (enabledLeagues.length === 0) return [];
+                const allLeaguesEnabled = enabledLeagues.length === ESPN_LEAGUES_META.length;
 
-                const res = await fetch('https://site.api.espn.com/apis/v2/scoreboard/header');
-                if (!res.ok) throw new Error(`HTTP Error`);
-                const data = await res.json();
-                
-                const allEvents = [];
-                (data.sports || []).forEach(s => {
-                    (s.leagues || []).forEach(l => {
-                        const sportKey = classifyEspnSport(s, l);
-                        if (!enabledSports[sportKey]) return;
-                        const abbr = l.abbreviation || l.shortName || l.name || 'SPORTS';
-                        (l.events || []).forEach(ev => {
-                            allEvents.push({
-                                ...ev,
-                                leagueAbbr: abbr,
-                                broadcast: ev.broadcast || (ev.broadcasts && ev.broadcasts[0] && ev.broadcasts[0].name) || ''
+                let allEvents = [];
+                try {
+                    const res = await fetch('https://site.api.espn.com/apis/v2/scoreboard/header');
+                    if (res.ok) {
+                        const data = await res.json();
+                        (data.sports || []).forEach(s => {
+                            (s.leagues || []).forEach(l => {
+                                const sportKey = classifyEspnSport(s, l);
+                                const allowed = sportKey === 'other' ? allLeaguesEnabled : !!enabledSports[sportKey];
+                                if (!allowed) return;
+                                const abbr = l.abbreviation || l.shortName || l.name || 'SPORTS';
+                                (l.events || []).forEach(ev => {
+                                    allEvents.push({
+                                        ...ev,
+                                        leagueKey: sportKey,
+                                        leagueAbbr: abbr,
+                                        broadcast: ev.broadcast || (ev.broadcasts && ev.broadcasts[0] && ev.broadcasts[0].name) || ''
+                                    });
+                                });
                             });
                         });
-                    });
-                });
+                    }
+                } catch (e) {}
+
+                // If ESPN's global header didn't include games for the user's selected leagues, query their individual scoreboards (matching stats.js)
+                if (allEvents.length === 0) {
+                    allEvents = await fetchEspnLeagueFallback(enabledLeagues);
+                }
 
                 if (allEvents.length === 0) return [];
 
-                // Prioritize LIVE games first!
+                // Prioritize LIVE games first, picking diverse leagues when multiple are active
                 const liveGames = allEvents.filter(e => e.status === 'in');
                 const upcomingGames = allEvents.filter(e => e.status === 'pre');
                 const finishedGames = allEvents.filter(e => e.status === 'post');
 
-                const slides = [];
+                const pickDiverse = (pool, maxCount) => {
+                    const picked = [];
+                    const seenLeagues = new Set();
+                    for (const g of pool) {
+                        if (picked.length >= maxCount) break;
+                        if (!seenLeagues.has(g.leagueAbbr)) {
+                            seenLeagues.add(g.leagueAbbr);
+                            picked.push(g);
+                        }
+                    }
+                    for (const g of pool) {
+                        if (picked.length >= maxCount) break;
+                        if (!picked.includes(g)) picked.push(g);
+                    }
+                    return picked;
+                };
 
+                const slides = [];
                 if (liveGames.length > 0) {
-                    const selectedLive = liveGames.slice(0, 2);
-                    selectedLive.forEach(g => slides.push(buildEspnScoreboardSlide(g, g.leagueAbbr)));
+                    pickDiverse(liveGames, 3).forEach(g => slides.push(buildEspnScoreboardSlide(g, g.leagueAbbr)));
                 } else if (upcomingGames.length > 0) {
-                    slides.push(buildEspnScoreboardSlide(upcomingGames[0], upcomingGames[0].leagueAbbr));
+                    pickDiverse(upcomingGames, 2).forEach(g => slides.push(buildEspnScoreboardSlide(g, g.leagueAbbr)));
                 } else if (finishedGames.length > 0) {
-                    slides.push(buildEspnScoreboardSlide(finishedGames[0], finishedGames[0].leagueAbbr));
+                    pickDiverse(finishedGames, 2).forEach(g => slides.push(buildEspnScoreboardSlide(g, g.leagueAbbr)));
                 }
 
                 return slides;
