@@ -18,7 +18,6 @@ app.commandLine.appendSwitch('no-verify-widevine-cdm');
 const CHROME_VER = (process.versions && process.versions.chrome) ? process.versions.chrome : '134.0.0.0';
 const CHROME_MAJOR = CHROME_VER.split('.')[0] || '134';
 const CLEAN_CHROME_UA = `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME_VER} Safari/537.36`;
-const WINDOWS_CHROME_UA = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME_VER} Safari/537.36`;
 const CHROME_SEC_CH_UA = `"Google Chrome";v="${CHROME_MAJOR}", "Chromium";v="${CHROME_MAJOR}", "Not_A Brand";v="24"`;
 app.userAgentFallback = CLEAN_CHROME_UA;
 
@@ -88,21 +87,13 @@ function configurePermissions(ses) {
 
   ses.setUserAgent(CLEAN_CHROME_UA);
 
-  // Ensure Sec-CH-UA, Sec-CH-UA-Platform & User-Agent headers match official Google Chrome
-  // (Disney+ Error 83 triggers when Sec-CH-UA omits "Google Chrome" or reports Linux/Chromium)
+  // Ensure Sec-CH-UA & User-Agent headers match official Linux Google Chrome consistently
   ses.webRequest.onBeforeSendHeaders((details, callback) => {
     const headers = details.requestHeaders || {};
-    const url = details.url || '';
-    const isDisneyStack = /(disneyplus\.com|bamgrid\.com|dssott\.com|registerdisney\.go\.com)/i.test(url);
-
     const uaKey = Object.keys(headers).find(k => k.toLowerCase() === 'user-agent') || 'User-Agent';
     const ua = headers[uaKey] || '';
-    if (!ua.includes('SMART-TV')) {
-      if (isDisneyStack) {
-        headers[uaKey] = WINDOWS_CHROME_UA;
-      } else if (ua.includes('Electron') || ua.includes('streaming-device-host')) {
-        headers[uaKey] = CLEAN_CHROME_UA;
-      }
+    if (!ua.includes('SMART-TV') && (ua.includes('Electron') || ua.includes('streaming-device-host'))) {
+      headers[uaKey] = CLEAN_CHROME_UA;
     }
 
     const secChUaKey = Object.keys(headers).find(k => k.toLowerCase() === 'sec-ch-ua');
@@ -110,13 +101,9 @@ function configurePermissions(ses) {
       headers[secChUaKey] = CHROME_SEC_CH_UA;
     }
 
-    if (isDisneyStack) {
-      const platKey = Object.keys(headers).find(k => k.toLowerCase() === 'sec-ch-ua-platform');
-      if (platKey) headers[platKey] = '"Windows"';
-      const fullListKey = Object.keys(headers).find(k => k.toLowerCase() === 'sec-ch-ua-full-version-list');
-      if (fullListKey) {
-        headers[fullListKey] = `"Google Chrome";v="${CHROME_VER}", "Chromium";v="${CHROME_VER}", "Not_A Brand";v="24.0.0.0"`;
-      }
+    const fullListKey = Object.keys(headers).find(k => k.toLowerCase() === 'sec-ch-ua-full-version-list');
+    if (fullListKey && !/Google Chrome/i.test(headers[fullListKey] || '')) {
+      headers[fullListKey] = `"Google Chrome";v="${CHROME_VER}", "Chromium";v="${CHROME_VER}", "Not_A Brand";v="24.0.0.0"`;
     }
 
     callback({ requestHeaders: headers });
