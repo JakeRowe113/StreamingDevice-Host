@@ -1772,6 +1772,12 @@
         const addAppModal = document.getElementById('add-app-modal');
         if (addAppModal && window.getComputedStyle(addAppModal).display !== 'none') return addAppModal;
 
+        const bannerModal = document.getElementById('banner-settings-modal');
+        if (bannerModal && window.getComputedStyle(bannerModal).display !== 'none') return bannerModal;
+
+        const powerModal = document.getElementById('power-modal');
+        if (powerModal && window.getComputedStyle(powerModal).display !== 'none') return powerModal;
+
         const statsModal = document.getElementById('stats-modal');
         if (statsModal && statsModal.classList.contains('active')) return statsModal;
 
@@ -2306,6 +2312,20 @@
         if (addAppModal && window.getComputedStyle(addAppModal).display !== 'none') {
             if (typeof window.closeAddModal === 'function') window.closeAddModal();
             else addAppModal.style.display = 'none';
+            return;
+        }
+
+        const bannerModal = document.getElementById('banner-settings-modal');
+        if (bannerModal && window.getComputedStyle(bannerModal).display !== 'none') {
+            if (typeof window.closeBannerSettingsModal === 'function') window.closeBannerSettingsModal();
+            else bannerModal.style.display = 'none';
+            return;
+        }
+
+        const powerModal = document.getElementById('power-modal');
+        if (powerModal && window.getComputedStyle(powerModal).display !== 'none') {
+            if (typeof window.closePowerModal === 'function') window.closePowerModal();
+            else powerModal.style.display = 'none';
             return;
         }
 

@@ -54,7 +54,8 @@
         'clock_timer_v1',
         'clock_stopwatch_v1',
         'streaming_profiles_v1',
-        'streaming_active_profile_v1'
+        'streaming_active_profile_v1',
+        'streaming_banner_settings_v1'
     ]);
 
     function isPersistentKey(key) {

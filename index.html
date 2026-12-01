@@ -1197,6 +1197,129 @@
             border-color: var(--danger-color);
             color: var(--danger-color);
         }
+
+        /* Edit Mode: Customize Banners Button & Modal */
+        .edit-banners-btn {
+            display: none;
+            position: absolute;
+            top: 96px;
+            right: 48px;
+            z-index: 30;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 18px;
+            border-radius: 999px;
+            background: rgba(10, 10, 14, 0.86);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            color: #ffffff;
+            font-size: 0.9rem;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+            transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+        }
+        body.edit-mode .edit-banners-btn {
+            display: inline-flex;
+        }
+        .edit-banners-btn:hover {
+            background: #ffffff;
+            color: #000000;
+            border-color: #ffffff;
+            transform: scale(1.04);
+        }
+        .edit-banners-btn svg {
+            width: 16px;
+            height: 16px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .banner-cfg-section {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 18px;
+        }
+        .banner-cfg-section:last-child {
+            margin-bottom: 0;
+        }
+        .banner-cfg-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+        }
+        .banner-cfg-sub-actions {
+            display: flex;
+            gap: 8px;
+        }
+        .banner-mini-link {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: #d4d4d8;
+            border-radius: 999px;
+            padding: 4px 10px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .banner-mini-link:hover {
+            background: rgba(255, 255, 255, 0.16);
+            color: #fff;
+        }
+        .banner-pill-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+        }
+        .banner-pill-grid.sports-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .banner-toggle-pill {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 10px 12px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: #a1a1aa;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            text-align: left;
+            transition: all 0.15s ease;
+        }
+        .banner-toggle-pill:hover {
+            background: rgba(255, 255, 255, 0.1);
+            color: #ffffff;
+        }
+        .banner-toggle-pill.active {
+            background: rgba(255, 255, 255, 0.14);
+            border-color: rgba(255, 255, 255, 0.55);
+            color: #ffffff;
+        }
+        .banner-toggle-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.22);
+            flex-shrink: 0;
+        }
+        .banner-toggle-pill.active .banner-toggle-dot {
+            background: #2ed573;
+            box-shadow: 0 0 8px rgba(46, 213, 115, 0.7);
+        }
+        .banner-cfg-section.disabled {
+            opacity: 0.42;
+            pointer-events: none;
+        }
     </style>
 </head>
 <body>
@@ -1246,6 +1369,14 @@
     <!-- DYNAMIC BANNER SECTION -->
     <div id="banner-root" class="banner-container">
         <div class="loader" id="banner-loader"></div>
+        <button id="edit-banners-btn" class="edit-banners-btn" onclick="openBannerSettingsModal()" title="Customize Home Screen Banners &amp; Sports">
+            <svg viewBox="0 0 24 24">
+                <rect x="3" y="4" width="18" height="12" rx="2"></rect>
+                <line x1="8" y1="20" x2="16" y2="20"></line>
+                <line x1="12" y1="16" x2="12" y2="20"></line>
+            </svg>
+            Customize Banners
+        </button>
         <div class="banner-fade"></div>
         <div class="banner-controls" id="banner-controls">
             <button class="banner-step-btn" onclick="stepBanner(-1)" aria-label="Previous slide">&#8249;</button>
@@ -1278,6 +1409,24 @@
                         <span>Shut Down</span>
                         <span class="power-option-sub">Power off</span>
                     </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- BANNER & SPORTS CUSTOMIZATION MODAL -->
+    <div id="banner-settings-modal" class="modal-overlay" onclick="if(event.target===this) closeBannerSettingsModal()">
+        <div class="modal-container" style="max-width: 560px;">
+            <div class="modal-header">
+                <h3 class="modal-title">Customize Home Banners</h3>
+                <button class="close-modal-btn" onclick="closeBannerSettingsModal()">&times;</button>
+            </div>
+            <div class="modal-body" id="banner-settings-body" style="max-height: 70vh; overflow-y: auto;"></div>
+            <div class="modal-footer" style="justify-content: space-between;">
+                <button class="modal-btn secondary" onclick="resetBannerSettingsDefaults()">Reset Defaults</button>
+                <div style="display: flex; gap: 10px;">
+                    <button class="modal-btn secondary" onclick="closeBannerSettingsModal()">Cancel</button>
+                    <button class="modal-btn primary" onclick="saveBannerSettingsFromModal()">Save &amp; Refresh</button>
                 </div>
             </div>
         </div>
@@ -2235,8 +2384,192 @@
             `;
         }
 
-        async function fetchESPN() {
+        const BANNER_SETTINGS_KEY = 'streaming_banner_settings_v1';
+        const BANNER_SOURCES_META = [
+            { key: 'espn', label: 'ESPN Live Sports' },
+            { key: 'theaters', label: 'In Theaters (TMDB)' },
+            { key: 'trending', label: 'Trending Now (TMDB)' },
+            { key: 'jellyfin', label: 'From Your Library' }
+        ];
+        const ESPN_SPORTS_META = [
+            { key: 'nfl', label: 'NFL' },
+            { key: 'nba', label: 'NBA' },
+            { key: 'mlb', label: 'MLB' },
+            { key: 'nhl', label: 'NHL' },
+            { key: 'cfb', label: 'College Football' },
+            { key: 'cbb', label: 'College Basketball' },
+            { key: 'soccer', label: 'Soccer' },
+            { key: 'wnba', label: 'WNBA' },
+            { key: 'mma', label: 'UFC / MMA' },
+            { key: 'golf', label: 'Golf' },
+            { key: 'racing', label: 'Racing / F1' },
+            { key: 'tennis', label: 'Tennis' }
+        ];
+
+        function getDefaultBannerSettings() {
+            const sources = {};
+            BANNER_SOURCES_META.forEach(s => { sources[s.key] = true; });
+            const sports = {};
+            ESPN_SPORTS_META.forEach(s => { sports[s.key] = true; });
+            return { sources, sports };
+        }
+
+        function loadBannerSettings() {
+            const defaults = getDefaultBannerSettings();
             try {
+                const raw = localStorage.getItem(BANNER_SETTINGS_KEY);
+                if (!raw) return defaults;
+                const parsed = JSON.parse(raw);
+                return {
+                    sources: Object.assign({}, defaults.sources, parsed && parsed.sources ? parsed.sources : {}),
+                    sports: Object.assign({}, defaults.sports, parsed && parsed.sports ? parsed.sports : {})
+                };
+            } catch (e) {
+                return defaults;
+            }
+        }
+
+        function saveBannerSettings(cfg) {
+            try {
+                localStorage.setItem(BANNER_SETTINGS_KEY, JSON.stringify(cfg));
+            } catch (e) {}
+        }
+
+        let bannerSettingsDraft = null;
+
+        function openBannerSettingsModal() {
+            bannerSettingsDraft = loadBannerSettings();
+            renderBannerSettingsModal();
+            const modal = document.getElementById('banner-settings-modal');
+            if (modal) {
+                modal.style.display = 'flex';
+                const firstBtn = modal.querySelector('.banner-toggle-pill');
+                if (firstBtn && window.ControllerManager && document.body.classList.contains('gp-nav-active')) {
+                    window.ControllerManager.setFocus(firstBtn);
+                }
+            }
+        }
+
+        function closeBannerSettingsModal() {
+            const modal = document.getElementById('banner-settings-modal');
+            if (modal) modal.style.display = 'none';
+            bannerSettingsDraft = null;
+            if (window.ControllerManager && document.body.classList.contains('gp-nav-active')) {
+                const trigger = document.getElementById('edit-banners-btn');
+                if (trigger && isEditMode) window.ControllerManager.setFocus(trigger);
+            }
+        }
+
+        function renderBannerSettingsModal() {
+            const body = document.getElementById('banner-settings-body');
+            if (!body || !bannerSettingsDraft) return;
+            const espnEnabled = !!bannerSettingsDraft.sources.espn;
+
+            body.innerHTML = `
+                <div class="banner-cfg-section">
+                    <div class="banner-cfg-header">
+                        <label class="form-label" style="margin: 0;">Banner Sources</label>
+                    </div>
+                    <div class="banner-pill-grid">
+                        ${BANNER_SOURCES_META.map(s => {
+                            const on = !!bannerSettingsDraft.sources[s.key];
+                            return `<button type="button" class="banner-toggle-pill ${on ? 'active' : ''}" data-banner-source="${s.key}" onclick="toggleBannerSourceDraft('${s.key}')">
+                                <span>${s.label}</span>
+                                <span class="banner-toggle-dot"></span>
+                            </button>`;
+                        }).join('')}
+                    </div>
+                </div>
+                <div class="banner-cfg-section ${espnEnabled ? '' : 'disabled'}" id="banner-sports-section">
+                    <div class="banner-cfg-header">
+                        <label class="form-label" style="margin: 0;">Sports Shown on Home Banner</label>
+                        <div class="banner-cfg-sub-actions">
+                            <button type="button" class="banner-mini-link" onclick="setAllSportsDraft(true)">All</button>
+                            <button type="button" class="banner-mini-link" onclick="setAllSportsDraft(false)">None</button>
+                        </div>
+                    </div>
+                    <div class="banner-pill-grid sports-grid">
+                        ${ESPN_SPORTS_META.map(sp => {
+                            const on = !!bannerSettingsDraft.sports[sp.key];
+                            return `<button type="button" class="banner-toggle-pill ${on ? 'active' : ''}" data-banner-sport="${sp.key}" onclick="toggleBannerSportDraft('${sp.key}')">
+                                <span>${sp.label}</span>
+                                <span class="banner-toggle-dot"></span>
+                            </button>`;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function toggleBannerSourceDraft(key) {
+            if (!bannerSettingsDraft) return;
+            bannerSettingsDraft.sources[key] = !bannerSettingsDraft.sources[key];
+            renderBannerSettingsModal();
+            if (window.ControllerManager && document.body.classList.contains('gp-nav-active')) {
+                const btn = document.querySelector(`[data-banner-source="${key}"]`);
+                if (btn) window.ControllerManager.setFocus(btn);
+            }
+        }
+
+        function toggleBannerSportDraft(key) {
+            if (!bannerSettingsDraft) return;
+            bannerSettingsDraft.sports[key] = !bannerSettingsDraft.sports[key];
+            renderBannerSettingsModal();
+            if (window.ControllerManager && document.body.classList.contains('gp-nav-active')) {
+                const btn = document.querySelector(`[data-banner-sport="${key}"]`);
+                if (btn) window.ControllerManager.setFocus(btn);
+            }
+        }
+
+        function setAllSportsDraft(state) {
+            if (!bannerSettingsDraft) return;
+            ESPN_SPORTS_META.forEach(sp => { bannerSettingsDraft.sports[sp.key] = !!state; });
+            renderBannerSettingsModal();
+        }
+
+        function resetBannerSettingsDefaults() {
+            bannerSettingsDraft = getDefaultBannerSettings();
+            renderBannerSettingsModal();
+        }
+
+        async function saveBannerSettingsFromModal() {
+            if (!bannerSettingsDraft) return;
+            saveBannerSettings(bannerSettingsDraft);
+            closeBannerSettingsModal();
+            await initBanners();
+            if (window.ControllerManager) {
+                window.ControllerManager.showToast('Banners Updated', 'Home screen banners refreshed.');
+            }
+        }
+
+        function classifyEspnSport(sportObj, leagueObj) {
+            const sSlug = ((sportObj && sportObj.slug) || '').toLowerCase();
+            const lSlug = ((leagueObj && leagueObj.slug) || '').toLowerCase();
+            const abbr = ((leagueObj && (leagueObj.abbreviation || leagueObj.shortName || leagueObj.name)) || '').toUpperCase();
+
+            if (lSlug === 'nfl' || abbr === 'NFL') return 'nfl';
+            if (sSlug === 'football') return 'cfb';
+            if (lSlug === 'nba' || abbr === 'NBA') return 'nba';
+            if (lSlug === 'wnba' || abbr === 'WNBA') return 'wnba';
+            if (sSlug === 'basketball') return 'cbb';
+            if (sSlug === 'baseball' || lSlug === 'mlb' || abbr === 'MLB') return 'mlb';
+            if (sSlug === 'hockey' || lSlug === 'nhl' || abbr === 'NHL') return 'nhl';
+            if (sSlug === 'soccer') return 'soccer';
+            if (sSlug === 'mma' || lSlug === 'ufc' || abbr === 'UFC') return 'mma';
+            if (sSlug === 'golf') return 'golf';
+            if (sSlug === 'racing') return 'racing';
+            if (sSlug === 'tennis') return 'tennis';
+            return 'other';
+        }
+
+        async function fetchESPN(bannerCfg = null) {
+            try {
+                const cfg = bannerCfg || loadBannerSettings();
+                if (!cfg.sources.espn) return [];
+                const enabledSports = cfg.sports || {};
+                const anySportEnabled = Object.values(enabledSports).some(Boolean);
+                if (!anySportEnabled) return [];
+
                 const res = await fetch('https://site.api.espn.com/apis/v2/scoreboard/header');
                 if (!res.ok) throw new Error(`HTTP Error`);
                 const data = await res.json();
@@ -2244,6 +2577,8 @@
                 const allEvents = [];
                 (data.sports || []).forEach(s => {
                     (s.leagues || []).forEach(l => {
+                        const sportKey = classifyEspnSport(s, l);
+                        if (sportKey !== 'other' && !enabledSports[sportKey]) return;
                         const abbr = l.abbreviation || l.shortName || l.name || 'SPORTS';
                         (l.events || []).forEach(ev => {
                             allEvents.push({
@@ -2327,6 +2662,14 @@
         }
 
         async function initBanners() {
+            if (bannerAutoTimer) {
+                clearInterval(bannerAutoTimer);
+                bannerAutoTimer = null;
+            }
+            // Clear any previously rendered slides when refreshing live from Edit Mode
+            bannerRoot.querySelectorAll('.banner-slide').forEach(el => el.remove());
+
+            const bannerCfg = loadBannerSettings();
             const updateHtml = await fetchSystemUpdateSlide();
 
             let allSlides = [];
@@ -2334,15 +2677,15 @@
                 allSlides = updateHtml;
             } else {
                 const [theaterHtml, trendingHtml, jellyfinHtml, espnHtml] = await Promise.all([
-                    fetchInTheaters(),
-                    fetchTrending(),
-                    fetchJellyfin(),
-                    fetchESPN()
+                    bannerCfg.sources.theaters ? fetchInTheaters() : Promise.resolve([]),
+                    bannerCfg.sources.trending ? fetchTrending() : Promise.resolve([]),
+                    bannerCfg.sources.jellyfin ? fetchJellyfin() : Promise.resolve([]),
+                    bannerCfg.sources.espn ? fetchESPN(bannerCfg) : Promise.resolve([])
                 ]);
                 allSlides = [...espnHtml, ...theaterHtml, ...trendingHtml, ...jellyfinHtml];
             }
 
-            if (loader) loader.remove();
+            if (loader && loader.parentNode) loader.remove();
             
             if (allSlides.length === 0) {
                 allSlides.push(buildSlide('Welcome', '#ffffff', 'Your Streaming Hub', 'Select an app below to get started.', 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?q=80&w=2500&auto=format&fit=crop'));
@@ -2353,11 +2696,16 @@
             bannerSlidesList = Array.from(document.querySelectorAll('.banner-slide'));
             const controlsEl = document.getElementById('banner-controls');
             const dotsEl = document.getElementById('banner-dots');
-            if (bannerSlidesList.length > 1 && controlsEl && dotsEl) {
-                dotsEl.innerHTML = bannerSlidesList.map((_, i) =>
-                    `<button class="banner-dot NoFocus ${i === 0 ? 'active' : ''}" tabindex="-1" onclick="setBannerSlide(${i}); restartBannerTimer();" aria-label="Slide ${i + 1}"></button>`
-                ).join('');
-                controlsEl.style.display = 'flex';
+            if (controlsEl && dotsEl) {
+                if (bannerSlidesList.length > 1) {
+                    dotsEl.innerHTML = bannerSlidesList.map((_, i) =>
+                        `<button class="banner-dot NoFocus ${i === 0 ? 'active' : ''}" tabindex="-1" onclick="setBannerSlide(${i}); restartBannerTimer();" aria-label="Slide ${i + 1}"></button>`
+                    ).join('');
+                    controlsEl.style.display = 'flex';
+                } else {
+                    dotsEl.innerHTML = '';
+                    controlsEl.style.display = 'none';
+                }
             }
             if (bannerSlidesList.length > 0) {
                 setBannerSlide(0);
