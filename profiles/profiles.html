@@ -29,6 +29,9 @@
             --text-color: #ffffff;
             --text-muted: #8e8e93;
             --danger-color: #ef4444;
+            --res-accent: #f59e0b;
+            --res-accent-rgb: 245, 158, 11;
+            --pin-accent: #f59e0b;
         }
 
         body, html {
@@ -332,9 +335,9 @@
             padding: 11px 20px;
             margin-bottom: 18px;
             border-radius: 999px;
-            background: rgba(245, 158, 11, 0.14);
-            border: 1px solid rgba(245, 158, 11, 0.48);
-            color: #fde68a;
+            background: rgba(var(--res-accent-rgb), 0.14);
+            border: 1px solid rgba(var(--res-accent-rgb), 0.48);
+            color: var(--res-accent);
             font-size: 0.94rem;
             font-weight: 600;
             box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
@@ -346,25 +349,236 @@
             width: 9px;
             height: 9px;
             border-radius: 50%;
-            background: #f59e0b;
-            box-shadow: 0 0 10px #f59e0b;
+            background: var(--res-accent);
+            box-shadow: 0 0 10px var(--res-accent);
             flex-shrink: 0;
         }
         .profile-card.reserved-owner .profile-avatar {
-            border: 2px solid #f59e0b;
-            box-shadow: 0 0 28px rgba(245, 158, 11, 0.35);
+            border: 2px solid var(--res-accent);
+            box-shadow: 0 0 28px rgba(var(--res-accent-rgb), 0.35);
         }
         .profile-reserved-pill {
             margin-top: -4px;
             padding: 2px 9px;
             border-radius: 999px;
-            background: rgba(245, 158, 11, 0.22);
-            border: 1px solid rgba(245, 158, 11, 0.5);
-            color: #fbbf24;
+            background: rgba(var(--res-accent-rgb), 0.2);
+            border: 1px solid rgba(var(--res-accent-rgb), 0.5);
+            color: var(--res-accent);
             font-size: 0.7rem;
             font-weight: 700;
             letter-spacing: 0.06em;
             text-transform: uppercase;
+        }
+
+        .profile-pin-badge {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            background: rgba(0, 0, 0, 0.68);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #e4e4e7;
+            z-index: 2;
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+        }
+
+        .btn.unlock-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(var(--res-accent-rgb), 0.14);
+            border-color: rgba(var(--res-accent-rgb), 0.45);
+            color: var(--res-accent);
+        }
+
+        .btn.unlock-btn:hover {
+            background: rgba(var(--res-accent-rgb), 0.24);
+            border-color: rgba(var(--res-accent-rgb), 0.7);
+            color: #ffffff;
+        }
+
+        .reservation-lock-note {
+            display: none;
+            margin-top: -22px;
+            font-size: 0.86rem;
+            color: var(--text-muted);
+            text-align: center;
+            max-width: 480px;
+            line-height: 1.45;
+        }
+
+        .reservation-lock-note.visible {
+            display: block;
+        }
+
+        /* Optional PIN field in Profile Modal */
+        .pin-field-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+
+        .pin-field-header .field-label {
+            margin-bottom: 0;
+        }
+
+        .pin-status-wrap {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .pin-status-pill {
+            font-size: 0.72rem;
+            font-weight: 600;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: rgba(52, 211, 153, 0.14);
+            border: 1px solid rgba(52, 211, 153, 0.35);
+            color: #6ee7b7;
+        }
+
+        .pin-clear-btn {
+            background: none;
+            border: none;
+            color: #f87171;
+            font-size: 0.76rem;
+            font-weight: 600;
+            cursor: pointer;
+            padding: 2px 4px;
+        }
+
+        .pin-clear-btn:hover {
+            text-decoration: underline;
+            color: #fca5a5;
+        }
+
+        .field-hint {
+            margin-top: 6px;
+            font-size: 0.76rem;
+            color: #71717a;
+            line-height: 1.35;
+        }
+
+        .field-error {
+            margin-top: 6px;
+            font-size: 0.8rem;
+            color: #f87171;
+            min-height: 1.1em;
+        }
+
+        /* Reservation PIN Unlock Modal */
+        .pin-modal-box {
+            max-width: 360px;
+            align-items: center;
+            text-align: center;
+        }
+
+        .pin-subtitle {
+            margin: -8px 0 0 0;
+            font-size: 0.88rem;
+            color: #a1a1aa;
+            line-height: 1.4;
+        }
+
+        .pin-dots {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            min-height: 36px;
+            padding: 6px 14px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        .pin-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            border: 1.5px solid rgba(255, 255, 255, 0.28);
+            background: transparent;
+            transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+        }
+
+        .pin-dot.filled {
+            background: var(--pin-accent, var(--res-accent));
+            border-color: var(--pin-accent, var(--res-accent));
+            transform: scale(1.12);
+        }
+
+        @keyframes pinShake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-6px); }
+            40%, 80% { transform: translateX(6px); }
+        }
+
+        .pin-dots.shake {
+            animation: pinShake 0.32s ease;
+            border-color: rgba(239, 68, 68, 0.6);
+        }
+
+        .pin-error {
+            font-size: 0.82rem;
+            color: #f87171;
+            min-height: 1.2em;
+            margin-top: -10px;
+        }
+
+        .pin-keypad {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            width: 100%;
+        }
+
+        .pin-key {
+            height: 52px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.11);
+            color: #ffffff;
+            font-size: 1.2rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.1s ease;
+        }
+
+        .pin-key:hover {
+            background: rgba(255, 255, 255, 0.14);
+            border-color: rgba(255, 255, 255, 0.3);
+        }
+
+        .pin-key:active {
+            transform: scale(0.95);
+        }
+
+        .pin-key.muted {
+            font-size: 0.9rem;
+            font-weight: 500;
+            color: #a1a1aa;
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        .pin-modal-actions {
+            display: flex;
+            gap: 10px;
+            width: 100%;
+        }
+
+        .pin-modal-actions .btn {
+            flex: 1;
         }
     </style>
 </head>
@@ -382,9 +596,17 @@
         <h1 id="page-title">Who's Watching?</h1>
         <div class="profiles-grid" id="profiles-grid"></div>
         <div class="actions-bar">
+            <button class="btn unlock-btn" id="unlock-res-btn" style="display: none;" onclick="openPinModal()">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>
+                Unlock Other Accounts
+            </button>
             <button class="btn" id="guest-btn" onclick="onGuestClick()">Continue as Guest</button>
             <button class="btn" id="manage-btn" onclick="toggleManageMode()">Manage Profiles</button>
         </div>
+        <div id="reservation-lock-note" class="reservation-lock-note"></div>
     </main>
 
     <!-- ADD / EDIT PROFILE MODAL -->
@@ -399,6 +621,18 @@
                 <span class="field-label">Accent Color</span>
                 <div class="color-row" id="color-swatches"></div>
             </div>
+            <div>
+                <div class="pin-field-header">
+                    <label class="field-label" for="profile-pin-input">PIN (Optional)</label>
+                    <div class="pin-status-wrap" id="profile-pin-status-wrap" style="display: none;">
+                        <span class="pin-status-pill" id="profile-pin-status">PIN Set</span>
+                        <button type="button" class="pin-clear-btn" id="clear-pin-btn" onclick="markClearProfilePin()">Remove PIN</button>
+                    </div>
+                </div>
+                <input type="password" inputmode="numeric" id="profile-pin-input" class="text-input" placeholder="4–8 digits (optional)" maxlength="8" autocomplete="off" oninput="onProfilePinInput(this)" onkeydown="if(event.key==='Enter') saveProfileModal()">
+                <div class="field-hint">Protects signing in and editing this profile, and unlocks other accounts during your active reservations.</div>
+                <div class="field-error" id="profile-pin-error"></div>
+            </div>
             <div class="modal-footer">
                 <div>
                     <button class="btn danger" id="delete-profile-btn" style="display: none;" onclick="confirmDeleteProfile()">Delete</button>
@@ -407,6 +641,34 @@
                     <button class="btn" onclick="closeProfileModal()">Cancel</button>
                     <button class="btn primary" onclick="saveProfileModal()">Save</button>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- RESERVATION PIN UNLOCK MODAL -->
+    <div id="pin-modal" class="modal-overlay" onclick="if(event.target===this) closePinModal()">
+        <div class="modal-box pin-modal-box">
+            <h3 class="modal-title" id="pin-modal-title">Unlock Other Accounts</h3>
+            <p class="pin-subtitle" id="pin-modal-subtitle">Enter PIN to show all accounts during this reservation.</p>
+            <div class="pin-dots" id="pin-dots"></div>
+            <div class="pin-error" id="pin-error"></div>
+            <div class="pin-keypad">
+                <button type="button" class="pin-key" onclick="appendPinDigit('1')">1</button>
+                <button type="button" class="pin-key" onclick="appendPinDigit('2')">2</button>
+                <button type="button" class="pin-key" onclick="appendPinDigit('3')">3</button>
+                <button type="button" class="pin-key" onclick="appendPinDigit('4')">4</button>
+                <button type="button" class="pin-key" onclick="appendPinDigit('5')">5</button>
+                <button type="button" class="pin-key" onclick="appendPinDigit('6')">6</button>
+                <button type="button" class="pin-key" onclick="appendPinDigit('7')">7</button>
+                <button type="button" class="pin-key" onclick="appendPinDigit('8')">8</button>
+                <button type="button" class="pin-key" onclick="appendPinDigit('9')">9</button>
+                <button type="button" class="pin-key muted" onclick="clearPinEntry()">Clear</button>
+                <button type="button" class="pin-key" onclick="appendPinDigit('0')">0</button>
+                <button type="button" class="pin-key muted" onclick="backspacePinDigit()" aria-label="Backspace">⌫</button>
+            </div>
+            <div class="pin-modal-actions">
+                <button type="button" class="btn" onclick="closePinModal()">Cancel</button>
+                <button type="button" class="btn primary" id="pin-submit-btn" onclick="submitPinUnlock()">Unlock</button>
             </div>
         </div>
     </div>

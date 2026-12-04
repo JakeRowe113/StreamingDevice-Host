@@ -46,6 +46,10 @@
         } catch (e) {}
     }
 
+    function normalizePin(pin) {
+        return String(pin || '').replace(/\D/g, '').slice(0, 8);
+    }
+
     function getProfiles() {
         try {
             const raw = localStorage.getItem(PROFILES_KEY);
@@ -56,7 +60,8 @@
                         id: String(p.id || `p_${idx}`),
                         name: String(p.name || 'Profile').trim() || 'Profile',
                         color: String(p.color || DEFAULT_COLORS[idx % DEFAULT_COLORS.length]),
-                        partition: p.id === 'default' ? '' : String(p.partition || `persist:profile_${p.id}`)
+                        partition: p.id === 'default' ? '' : String(p.partition || `persist:profile_${p.id}`),
+                        pin: normalizePin(p.pin)
                     }));
                 }
             }
@@ -100,7 +105,7 @@
         return found;
     }
 
-    function addProfile(name, color) {
+    function addProfile(name, color, pin) {
         const trimmed = String(name || '').trim();
         if (!trimmed) return null;
         const list = getProfiles();
@@ -109,7 +114,8 @@
             id,
             name: trimmed.slice(0, 24),
             color: color || DEFAULT_COLORS[list.length % DEFAULT_COLORS.length],
-            partition: `persist:profile_${id}`
+            partition: `persist:profile_${id}`,
+            pin: normalizePin(pin)
         };
         list.push(profile);
         saveProfiles(list);
@@ -126,8 +132,79 @@
         if (updates && typeof updates.color === 'string' && updates.color.trim()) {
             item.color = updates.color.trim();
         }
+        if (updates && Object.prototype.hasOwnProperty.call(updates, 'pin')) {
+            item.pin = normalizePin(updates.pin);
+        }
         saveProfiles(list);
         return item;
+    }
+
+    function resolveProfile(profileOrId) {
+        if (!profileOrId) return null;
+        if (typeof profileOrId === 'string') {
+            return getProfiles().find(p => p.id === profileOrId) || null;
+        }
+        if (profileOrId.id) {
+            return getProfiles().find(p => p.id === profileOrId.id) || profileOrId;
+        }
+        return profileOrId;
+    }
+
+    function hasPin(profileOrId) {
+        const p = resolveProfile(profileOrId);
+        return Boolean(p && p.pin && p.pin.length >= 4);
+    }
+
+    function verifyPin(profileOrId, attempt) {
+        const p = resolveProfile(profileOrId);
+        const clean = normalizePin(attempt);
+        return Boolean(p && p.pin && p.pin.length >= 4 && clean === p.pin);
+    }
+
+    function findProfileByReservation(reservation) {
+        if (!reservation) return null;
+        const list = getProfiles();
+        if (reservation.ownerId) {
+            const byId = list.find(p => p.id === reservation.ownerId);
+            if (byId) return byId;
+        }
+        const ownerLower = String(reservation.owner || '').trim().toLowerCase();
+        if (!ownerLower) return null;
+        return list.find(p => p.name.trim().toLowerCase() === ownerLower) || null;
+    }
+
+    function normalizeHexColor(hex, fallback = '#f59e0b') {
+        const raw = String(hex || '').trim();
+        if (/^#[0-9a-f]{6}$/i.test(raw)) return raw;
+        if (/^#[0-9a-f]{3}$/i.test(raw)) {
+            return '#' + raw[1] + raw[1] + raw[2] + raw[2] + raw[3] + raw[3];
+        }
+        return fallback;
+    }
+
+    function getReservationColor(reservation, fallback = '#f59e0b') {
+        const profile = findProfileByReservation(reservation);
+        if (profile && profile.color) return normalizeHexColor(profile.color, fallback);
+        if (reservation && reservation.ownerColor) return normalizeHexColor(reservation.ownerColor, fallback);
+        return fallback;
+    }
+
+    function hexToRgbString(hex, fallback = '245, 158, 11') {
+        const clean = normalizeHexColor(hex, '');
+        if (!clean) return fallback;
+        const r = parseInt(clean.slice(1, 3), 16);
+        const g = parseInt(clean.slice(3, 5), 16);
+        const b = parseInt(clean.slice(5, 7), 16);
+        return `${r}, ${g}, ${b}`;
+    }
+
+    function getContrastTextColor(hex) {
+        const clean = normalizeHexColor(hex, '#f59e0b');
+        const r = parseInt(clean.slice(1, 3), 16);
+        const g = parseInt(clean.slice(3, 5), 16);
+        const b = parseInt(clean.slice(5, 7), 16);
+        const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        return lum > 0.56 ? '#000000' : '#ffffff';
     }
 
     async function deleteProfile(id) {
@@ -207,6 +284,12 @@
         addProfile,
         updateProfile,
         deleteProfile,
+        hasPin,
+        verifyPin,
+        findProfileByReservation,
+        getReservationColor,
+        hexToRgbString,
+        getContrastTextColor,
         getAppsStorageKey,
         getBannerSettingsKey,
         getTwitchAuthKey,

@@ -8,6 +8,11 @@
     <script src="../storage.js"></script>
     <script src="../profiles/profiles-store.js"></script>
     <script>
+        if (window.ProfileStore && window.ProfileStore.isGuestProfile()) {
+            window.location.replace('../index.html');
+        }
+    </script>
+    <script>
         (function() {
             const savedScale = localStorage.getItem('system_display_scale');
             if (savedScale) {

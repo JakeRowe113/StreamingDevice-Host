@@ -6,6 +6,12 @@
     <title>Clock</title>
     <script>window.__HOST_HOME_URL = '../index.html';</script>
     <script src="../storage.js"></script>
+    <script src="../profiles/profiles-store.js"></script>
+    <script>
+        if (window.ProfileStore && window.ProfileStore.isGuestProfile()) {
+            window.location.replace('../index.html');
+        }
+    </script>
     <script src="clock-service.js"></script>
     <script>
         (function() {

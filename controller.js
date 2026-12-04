@@ -1549,7 +1549,9 @@
         } else if (page.endsWith('settings.html') || page.endsWith('stats.html')) {
             extra = `<span class="gp-hud-item"><span class="gp-key-pill">${g.lb}/${g.rb}</span> Switch Tab</span>`;
         } else if (page.endsWith('index.html') || page === '/' || page === '') {
-            extra = `<span class="gp-hud-item"><span class="gp-key-pill">${g.actionX}</span> Customize</span>`;
+            if (!isGuestActive()) {
+                extra = `<span class="gp-hud-item"><span class="gp-key-pill">${g.actionX}</span> Customize</span>`;
+            }
         }
         hudEl.innerHTML = `
             <span class="gp-hud-item"><span class="gp-key-pill">${g.confirm}</span> Select</span>
@@ -1565,6 +1567,11 @@
     let activeSelectTarget = null;
     let activeOskInput = null;
     let oskCaps = false;
+    let oskBuffer = '';
+
+    function isGuestActive() {
+        return Boolean(window.ProfileStore && typeof window.ProfileStore.isGuestProfile === 'function' && window.ProfileStore.isGuestProfile());
+    }
 
     let dialogOverlayEl = null;
     let activeDialogResolve = null;
@@ -1702,6 +1709,7 @@
     function openOsk(inputEl) {
         injectControllerUI();
         activeOskInput = inputEl;
+        oskBuffer = String((inputEl && inputEl.value) || '');
         oskCaps = false;
         renderOsk();
         oskOverlayEl.style.display = 'flex';
@@ -1711,25 +1719,45 @@
 
     function renderOsk() {
         if (!activeOskInput) return;
-        const isUrl = activeOskInput.type === 'url' || (activeOskInput.placeholder || '').includes('http');
-        const rows = [
-            ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '_'],
-            ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p', '/', ':'],
-            ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', '.', '@', '?'],
-            ['CAPS', 'z', 'x', 'c', 'v', 'b', 'n', 'm', ',', 'BKSP'],
-            isUrl
-                ? ['https://', '.com', 'SPACE', 'CLEAR', 'DONE']
-                : ['SPACE', 'CLEAR', 'DONE']
-        ];
+        const inputType = String(activeOskInput.type || 'text').toLowerCase();
+        const isDate = inputType === 'date';
+        const isTime = inputType === 'time';
+        const isBufferedType = isDate || isTime;
+        const isUrl = inputType === 'url' || (activeOskInput.placeholder || '').includes('http');
+        const rows = isDate
+            ? [
+                ['1', '2', '3', '4', '5'],
+                ['6', '7', '8', '9', '0'],
+                ['-', 'BKSP', 'CLEAR', 'DONE']
+            ]
+            : (isTime
+                ? [
+                    ['1', '2', '3', '4', '5'],
+                    ['6', '7', '8', '9', '0'],
+                    [':', 'BKSP', 'CLEAR', 'DONE']
+                ]
+                : [
+                    ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '_'],
+                    ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p', '/', ':'],
+                    ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', '.', '@', '?'],
+                    ['CAPS', 'z', 'x', 'c', 'v', 'b', 'n', 'm', ',', 'BKSP'],
+                    isUrl
+                        ? ['https://', '.com', 'SPACE', 'CLEAR', 'DONE']
+                        : ['SPACE', 'CLEAR', 'DONE']
+                ]);
 
-        const displayVal = activeOskInput.type === 'password'
-            ? '•'.repeat(activeOskInput.value.length)
-            : activeOskInput.value;
+        const curVal = isBufferedType ? oskBuffer : activeOskInput.value;
+        const placeholderText = isDate
+            ? 'YYYY-MM-DD'
+            : (isTime ? 'HH:MM (24-hour)' : (activeOskInput.placeholder || 'Type with controller...'));
+        const displayVal = inputType === 'password'
+            ? '•'.repeat(curVal.length)
+            : curVal;
 
         oskOverlayEl.innerHTML = `
             <div class="gp-osk-box" onclick="event.stopPropagation()">
                 <div class="gp-osk-preview">
-                    <div class="gp-osk-input-mirror" id="gp-osk-mirror">${escapeHtml(displayVal) || `<span style="color:#666">${escapeHtml(activeOskInput.placeholder || 'Type with controller...')}</span>`}</div>
+                    <div class="gp-osk-input-mirror" id="gp-osk-mirror">${escapeHtml(displayVal) || `<span style="color:#666">${escapeHtml(placeholderText)}</span>`}</div>
                 </div>
                 ${rows.map(row => `
                     <div class="gp-osk-row">
@@ -1764,24 +1792,37 @@
                     if (capsBtn) setFocus(capsBtn);
                     return;
                 }
-                if (k === 'BKSP') {
-                    activeOskInput.value = activeOskInput.value.slice(0, -1);
-                } else if (k === 'CLEAR') {
-                    activeOskInput.value = '';
-                } else if (k === 'SPACE') {
-                    activeOskInput.value += ' ';
-                } else if (k.length === 1) {
-                    activeOskInput.value += oskCaps ? k.toUpperCase() : k;
+                if (isBufferedType) {
+                    if (k === 'BKSP') {
+                        oskBuffer = oskBuffer.slice(0, -1);
+                    } else if (k === 'CLEAR') {
+                        oskBuffer = '';
+                    } else if (k.length === 1) {
+                        const maxLen = isDate ? 10 : 5;
+                        if (oskBuffer.length < maxLen) oskBuffer += k;
+                    }
                 } else {
-                    activeOskInput.value += k;
-                }
-                if (!activeOskInput.__webviewTarget && typeof activeOskInput.dispatchEvent === 'function') {
-                    activeOskInput.dispatchEvent(new Event('input', { bubbles: true }));
+                    if (k === 'BKSP') {
+                        activeOskInput.value = activeOskInput.value.slice(0, -1);
+                    } else if (k === 'CLEAR') {
+                        activeOskInput.value = '';
+                    } else if (k === 'SPACE') {
+                        activeOskInput.value += ' ';
+                    } else if (k.length === 1) {
+                        activeOskInput.value += oskCaps ? k.toUpperCase() : k;
+                    } else {
+                        activeOskInput.value += k;
+                    }
+                    oskBuffer = activeOskInput.value;
+                    if (!activeOskInput.__webviewTarget && typeof activeOskInput.dispatchEvent === 'function') {
+                        activeOskInput.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
                 }
                 const mirror = oskOverlayEl.querySelector('#gp-osk-mirror');
                 if (mirror) {
-                    const v = activeOskInput.type === 'password' ? '•'.repeat(activeOskInput.value.length) : activeOskInput.value;
-                    mirror.innerHTML = escapeHtml(v) || `<span style="color:#666">${escapeHtml(activeOskInput.placeholder || '')}</span>`;
+                    const nextVal = isBufferedType ? oskBuffer : activeOskInput.value;
+                    const v = inputType === 'password' ? '•'.repeat(nextVal.length) : nextVal;
+                    mirror.innerHTML = escapeHtml(v) || `<span style="color:#666">${escapeHtml(placeholderText)}</span>`;
                 }
             };
         });
@@ -1791,7 +1832,9 @@
         if (!oskOverlayEl || oskOverlayEl.style.display === 'none') return false;
         oskOverlayEl.style.display = 'none';
         const target = activeOskInput;
+        const committedBuffer = oskBuffer;
         activeOskInput = null;
+        oskBuffer = '';
         if (target && target.__webviewTarget) {
             const viewer = document.getElementById('viewer-frame');
             if (viewer) {
@@ -1803,6 +1846,21 @@
             return true;
         }
         if (target && commit) {
+            const inputType = String(target.type || 'text').toLowerCase();
+            if (inputType === 'time') {
+                const m = committedBuffer.trim().match(/^(\d{1,2}):(\d{2})$/);
+                if (m) {
+                    const hh = Math.min(23, Math.max(0, parseInt(m[1], 10)));
+                    const mm = Math.min(59, Math.max(0, parseInt(m[2], 10)));
+                    target.value = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+                }
+                target.dispatchEvent(new Event('input', { bubbles: true }));
+            } else if (inputType === 'date') {
+                if (/^\d{4}-\d{2}-\d{2}$/.test(committedBuffer.trim())) {
+                    target.value = committedBuffer.trim();
+                }
+                target.dispatchEvent(new Event('input', { bubbles: true }));
+            }
             target.dispatchEvent(new Event('change', { bubbles: true }));
             target.dispatchEvent(new Event('blur', { bubbles: true }));
             // Trigger Enter on single-line action inputs (like lists.html add item/list) if desired via button next to it
@@ -1868,6 +1926,12 @@
 
         const powerModal = document.getElementById('power-modal');
         if (powerModal && window.getComputedStyle(powerModal).display !== 'none') return powerModal;
+
+        const pinModal = document.getElementById('pin-modal');
+        if (pinModal && window.getComputedStyle(pinModal).display !== 'none') return pinModal;
+
+        const profileModal = document.getElementById('profile-modal');
+        if (profileModal && window.getComputedStyle(profileModal).display !== 'none') return profileModal;
 
         const statsModal = document.getElementById('stats-modal');
         if (statsModal && statsModal.classList.contains('active')) return statsModal;
@@ -2420,6 +2484,20 @@
             return;
         }
 
+        const pinModal = document.getElementById('pin-modal');
+        if (pinModal && window.getComputedStyle(pinModal).display !== 'none') {
+            if (typeof window.closePinModal === 'function') window.closePinModal();
+            else pinModal.style.display = 'none';
+            return;
+        }
+
+        const profileModal = document.getElementById('profile-modal');
+        if (profileModal && window.getComputedStyle(profileModal).display !== 'none') {
+            if (typeof window.closeProfileModal === 'function') window.closeProfileModal();
+            else profileModal.style.display = 'none';
+            return;
+        }
+
         const statsModal = document.getElementById('stats-modal');
         if (statsModal && statsModal.classList.contains('active')) {
             statsModal.classList.remove('active');
@@ -2463,6 +2541,8 @@
             sendWebviewKey('Escape');
             return;
         }
+
+        if (window.__RESERVATION_LOGIN_LOCKED) return;
 
         const pathName = window.location.pathname;
         if (!pathName.endsWith('index.html') && pathName !== '/' && pathName !== '') {
@@ -2526,6 +2606,7 @@
     function handleActionX() {
         // Context / Secondary Action
         if (typeof window.toggleEditMode === 'function') {
+            if (isGuestActive()) return;
             window.toggleEditMode();
             playUiTone('confirm');
             setTimeout(() => ensureValidFocus(), 60);
@@ -2562,6 +2643,10 @@
         }
         const pathName = window.location.pathname;
         if (pathName.endsWith('index.html') || pathName === '/' || pathName === '') {
+            if (isGuestActive()) {
+                showToast('Guest Mode', 'Switch to a user profile to open Settings.');
+                return;
+            }
             window.location.href = 'settings.html#controllers';
         }
     }
@@ -2580,10 +2665,16 @@
                 return;
             }
         }
+        if (window.__RESERVATION_LOGIN_LOCKED) return;
+
         if (isGuide) {
             if (!window.location.pathname.endsWith('index.html')) {
                 window.location.href = window.__HOST_HOME_URL || (window.location.pathname.includes('/clock/') ? '../index.html' : 'index.html');
             }
+            return;
+        }
+        if (isGuestActive()) {
+            showToast('Guest Mode', 'Switch to a user profile to open Settings.');
             return;
         }
         if (!window.location.pathname.endsWith('settings.html')) {
@@ -2785,7 +2876,9 @@
 
         // Select + Start chord acts as universal Home shortcut for controllers without a Guide button
         if (curActions.select && curActions.start && (!prevActions.select || !prevActions.start)) {
-            window.location.href = window.__HOST_HOME_URL || (window.location.pathname.includes('/clock/') ? '../index.html' : 'index.html');
+            if (!window.__RESERVATION_LOGIN_LOCKED) {
+                window.location.href = window.__HOST_HOME_URL || (window.location.pathname.includes('/clock/') ? '../index.html' : 'index.html');
+            }
         } else if (curActions.start && !prevActions.start) {
             handleStartOrGuide(false);
         }
@@ -2798,7 +2891,9 @@
             } else if (!guideHoldTriggered && timestamp - guideHoldStart > 800) {
                 guideHoldTriggered = true;
                 triggerRumble(90, 0.6, 0.6);
-                window.location.href = window.__HOST_HOME_URL || (window.location.pathname.includes('/clock/') ? '../index.html' : 'index.html');
+                if (!window.__RESERVATION_LOGIN_LOCKED) {
+                    window.location.href = window.__HOST_HOME_URL || (window.location.pathname.includes('/clock/') ? '../index.html' : 'index.html');
+                }
             }
         } else if (prevActions.guide && !guideHoldTriggered) {
             handleStartOrGuide(true);
@@ -3131,7 +3226,7 @@
         lastRemoteActionTimes[action] = now;
 
         if (action === 'home') {
-            if (settings.remoteEnabled === false) return;
+            if (settings.remoteEnabled === false || window.__RESERVATION_LOGIN_LOCKED) return;
             playUiTone('confirm');
             if (!window.location.pathname.endsWith('index.html')) {
                 window.location.href = window.__HOST_HOME_URL || 'index.html';

@@ -1,6 +1,12 @@
 let isManageMode = false;
 let editingProfileId = null;
 let selectedColor = window.ProfileStore.COLORS[0];
+let clearPinPending = false;
+let unlockedReservationId = null;
+let pinEntryBuffer = '';
+let pinTargetProfileId = null;
+let pinTargetReservationId = null;
+let pinModalMode = 'reservation'; // 'reservation' | 'login' | 'edit'
 
 function formatResTime(timeStr) {
     if (!timeStr) return '';
@@ -15,6 +21,10 @@ function formatResTime(timeStr) {
     return `${hh % 12 || 12}:${pad(mm)} ${ampm}`;
 }
 
+function isReservationAllDay(r) {
+    return Boolean(r && (r.allDay || (r.startTime === '00:00' && r.endTime === '23:59')));
+}
+
 function getActiveReservationNow() {
     try {
         const raw = localStorage.getItem('device_reservations_v1');
@@ -22,9 +32,13 @@ function getActiveReservationNow() {
         if (!Array.isArray(list)) return null;
         const nowMs = Date.now();
         return list.find(r => {
-            if (!r || !r.date || !r.startTime || !r.endTime) return false;
-            const s = new Date(`${r.date}T${r.startTime}:00`).getTime();
-            const e = new Date(`${r.date}T${r.endTime}:00`).getTime();
+            if (!r || !r.date) return false;
+            const allDay = isReservationAllDay(r);
+            if (!allDay && (!r.startTime || !r.endTime)) return false;
+            const s = new Date(`${r.date}T${allDay ? '00:00' : r.startTime}:00`).getTime();
+            const e = allDay
+                ? new Date(`${r.date}T23:59:59.999`).getTime()
+                : new Date(`${r.date}T${r.endTime}:00`).getTime();
             return !isNaN(s) && !isNaN(e) && nowMs >= s && nowMs < e;
         }) || null;
     } catch (e) {
@@ -32,14 +46,27 @@ function getActiveReservationNow() {
     }
 }
 
+function applyReservationAccent(activeRes) {
+    const color = (activeRes && window.ProfileStore && typeof window.ProfileStore.getReservationColor === 'function')
+        ? window.ProfileStore.getReservationColor(activeRes, '#f59e0b')
+        : '#f59e0b';
+    const rgb = (window.ProfileStore && typeof window.ProfileStore.hexToRgbString === 'function')
+        ? window.ProfileStore.hexToRgbString(color, '245, 158, 11')
+        : '245, 158, 11';
+    document.documentElement.style.setProperty('--res-accent', color);
+    document.documentElement.style.setProperty('--res-accent-rgb', rgb);
+}
+
 function updateReservationIndicator(activeRes) {
     const banner = document.getElementById('reserved-banner');
     const textEl = document.getElementById('reserved-banner-text');
+    applyReservationAccent(activeRes);
     if (!banner || !textEl) return;
     if (activeRes) {
         const owner = activeRes.owner || 'a user';
         const titlePart = activeRes.title ? ` — ${activeRes.title}` : '';
-        textEl.textContent = `Screen reserved for ${owner}${titlePart} until ${formatResTime(activeRes.endTime)}`;
+        const endPart = isReservationAllDay(activeRes) ? ' (All Day)' : ` until ${formatResTime(activeRes.endTime)}`;
+        textEl.textContent = `Screen reserved for ${owner}${titlePart}${endPart}`;
         banner.classList.add('visible');
     } else {
         banner.classList.remove('visible');
@@ -52,14 +79,53 @@ function renderProfiles() {
     const profiles = window.ProfileStore.getProfiles();
     const activeRes = getActiveReservationNow();
     updateReservationIndicator(activeRes);
-    const activeOwnerLower = activeRes && activeRes.owner ? activeRes.owner.trim().toLowerCase() : '';
 
-    const cardsHtml = profiles.map(p => {
-        const isReservedForThis = !!activeOwnerLower && p.name.trim().toLowerCase() === activeOwnerLower;
+    const activeResKey = activeRes ? (activeRes.id || `${activeRes.date}_${activeRes.startTime}_${activeRes.endTime}`) : null;
+    if (!activeResKey) {
+        unlockedReservationId = null;
+    }
+
+    const reservedProfile = activeRes && typeof window.ProfileStore.findProfileByReservation === 'function'
+        ? window.ProfileStore.findProfileByReservation(activeRes)
+        : null;
+    const activeOwnerLower = activeRes && activeRes.owner ? activeRes.owner.trim().toLowerCase() : '';
+    const isReservationLocked = Boolean(activeRes && reservedProfile && unlockedReservationId !== activeResKey);
+    window.__RESERVATION_LOGIN_LOCKED = isReservationLocked;
+
+    const guestBtn = document.getElementById('guest-btn');
+    const manageBtn = document.getElementById('manage-btn');
+    const unlockBtn = document.getElementById('unlock-res-btn');
+    const lockNote = document.getElementById('reservation-lock-note');
+    const pageTitle = document.getElementById('page-title');
+
+    if ((profiles.length === 0 || isReservationLocked) && isManageMode) {
+        isManageMode = false;
+        document.body.classList.remove('manage-mode');
+        if (manageBtn) {
+            manageBtn.innerText = 'Manage Profiles';
+            manageBtn.classList.remove('primary');
+        }
+    }
+
+    const visibleProfiles = isReservationLocked ? [reservedProfile] : profiles;
+
+    const cardsHtml = visibleProfiles.map(p => {
+        const isReservedForThis = reservedProfile
+            ? p.id === reservedProfile.id
+            : (!!activeOwnerLower && p.name.trim().toLowerCase() === activeOwnerLower);
+        const hasPinLock = typeof window.ProfileStore.hasPin === 'function' && window.ProfileStore.hasPin(p);
         return `
         <button class="profile-card existing ${isReservedForThis ? 'reserved-owner' : ''}" onclick="onProfileClick('${p.id}')">
             <div class="profile-avatar" style="--avatar-color: ${p.color};">
                 <span class="profile-initial">${window.ProfileStore.getInitial(p.name)}</span>
+                ${hasPinLock ? `
+                    <span class="profile-pin-badge" title="PIN Protected" aria-label="PIN Protected">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                        </svg>
+                    </span>
+                ` : ''}
                 <div class="profile-edit-overlay">
                     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M12 20h9"></path>
@@ -73,7 +139,7 @@ function renderProfiles() {
     `;
     }).join('');
 
-    const addHtml = profiles.length < 8 ? `
+    const addHtml = (!isReservationLocked && profiles.length < 8) ? `
         <button class="profile-card" onclick="openProfileModal(null)">
             <div class="profile-avatar add-avatar">
                 <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#d4d4d8" stroke-width="1.65" stroke-linecap="round">
@@ -86,19 +152,33 @@ function renderProfiles() {
     ` : '';
 
     grid.innerHTML = cardsHtml + addHtml;
-    const guestBtn = document.getElementById('guest-btn');
-    const manageBtn = document.getElementById('manage-btn');
-    if (profiles.length === 0 && isManageMode) {
-        isManageMode = false;
-        document.body.classList.remove('manage-mode');
-        document.getElementById('page-title').innerText = "Who's Watching?";
-        if (manageBtn) {
-            manageBtn.innerText = 'Manage Profiles';
-            manageBtn.classList.remove('primary');
+
+    if (isReservationLocked) {
+        if (pageTitle) pageTitle.innerText = 'Reserved Session';
+        if (guestBtn) guestBtn.style.display = 'none';
+        if (manageBtn) manageBtn.style.display = 'none';
+        const ownerHasPin = typeof window.ProfileStore.hasPin === 'function' && window.ProfileStore.hasPin(reservedProfile);
+        if (unlockBtn) unlockBtn.style.display = ownerHasPin ? '' : 'none';
+        if (lockNote) {
+            if (ownerHasPin) {
+                lockNote.textContent = '';
+                lockNote.classList.remove('visible');
+            } else {
+                const untilText = isReservationAllDay(activeRes) ? 'all day' : `until ${formatResTime(activeRes.endTime)}`;
+                lockNote.textContent = `Other accounts are hidden ${untilText}. Set a PIN on ${reservedProfile.name}'s profile to allow PIN unlock.`;
+                lockNote.classList.add('visible');
+            }
         }
+    } else {
+        if (pageTitle) pageTitle.innerText = isManageMode ? 'Manage Profiles' : "Who's Watching?";
+        if (unlockBtn) unlockBtn.style.display = 'none';
+        if (lockNote) {
+            lockNote.textContent = '';
+            lockNote.classList.remove('visible');
+        }
+        if (guestBtn) guestBtn.style.display = isManageMode ? 'none' : '';
+        if (manageBtn) manageBtn.style.display = profiles.length > 0 ? '' : 'none';
     }
-    if (guestBtn) guestBtn.style.display = isManageMode ? 'none' : '';
-    if (manageBtn) manageBtn.style.display = profiles.length > 0 ? '' : 'none';
 }
 
 async function onGuestClick() {
@@ -116,10 +196,23 @@ function escapeText(str) {
 }
 
 function onProfileClick(id) {
+    const profile = window.ProfileStore.getProfiles().find(p => p.id === id);
+    const requiresPin = Boolean(profile && typeof window.ProfileStore.hasPin === 'function' && window.ProfileStore.hasPin(profile));
+
     if (isManageMode) {
+        if (requiresPin) {
+            openProfilePinChallenge(profile, 'edit');
+            return;
+        }
         openProfileModal(id);
         return;
     }
+
+    if (requiresPin) {
+        openProfilePinChallenge(profile, 'login');
+        return;
+    }
+
     window.ProfileStore.setActiveProfile(id);
     window.location.href = '../index.html';
 }
@@ -149,8 +242,32 @@ function selectColor(hex) {
     renderColorSwatches();
 }
 
+function onProfilePinInput(inputEl) {
+    if (!inputEl) return;
+    inputEl.value = String(inputEl.value || '').replace(/\D/g, '').slice(0, 8);
+    if (inputEl.value.length > 0) {
+        clearPinPending = false;
+    }
+    const errEl = document.getElementById('profile-pin-error');
+    if (errEl) errEl.textContent = '';
+}
+
+function markClearProfilePin() {
+    clearPinPending = true;
+    const pinInput = document.getElementById('profile-pin-input');
+    if (pinInput) {
+        pinInput.value = '';
+        pinInput.placeholder = 'PIN will be removed on save';
+    }
+    const statusEl = document.getElementById('profile-pin-status');
+    if (statusEl) statusEl.textContent = 'Will Remove';
+    const errEl = document.getElementById('profile-pin-error');
+    if (errEl) errEl.textContent = '';
+}
+
 function openProfileModal(profileId) {
     editingProfileId = profileId;
+    clearPinPending = false;
     const profiles = window.ProfileStore.getProfiles();
     const existing = profileId ? profiles.find(p => p.id === profileId) : null;
 
@@ -159,6 +276,19 @@ function openProfileModal(profileId) {
     input.value = existing ? existing.name : '';
     selectedColor = existing ? existing.color : window.ProfileStore.COLORS[profiles.length % window.ProfileStore.COLORS.length];
     renderColorSwatches();
+
+    const pinInput = document.getElementById('profile-pin-input');
+    const pinStatusWrap = document.getElementById('profile-pin-status-wrap');
+    const pinStatus = document.getElementById('profile-pin-status');
+    const pinError = document.getElementById('profile-pin-error');
+    const hasExistingPin = Boolean(existing && window.ProfileStore.hasPin(existing));
+    if (pinInput) {
+        pinInput.value = '';
+        pinInput.placeholder = hasExistingPin ? 'Leave blank to keep current PIN' : '4–8 digits (optional)';
+    }
+    if (pinStatusWrap) pinStatusWrap.style.display = hasExistingPin ? 'inline-flex' : 'none';
+    if (pinStatus) pinStatus.textContent = 'PIN Set';
+    if (pinError) pinError.textContent = '';
 
     const delBtn = document.getElementById('delete-profile-btn');
     delBtn.style.display = existing ? 'inline-block' : 'none';
@@ -170,19 +300,190 @@ function openProfileModal(profileId) {
 function closeProfileModal() {
     document.getElementById('profile-modal').style.display = 'none';
     editingProfileId = null;
+    clearPinPending = false;
 }
 
 function saveProfileModal() {
     const name = document.getElementById('profile-name-input').value.trim();
     if (!name) return;
 
+    const pinInput = document.getElementById('profile-pin-input');
+    const rawPin = pinInput ? String(pinInput.value || '').replace(/\D/g, '').slice(0, 8) : '';
+    const pinError = document.getElementById('profile-pin-error');
+
+    if (rawPin.length > 0 && rawPin.length < 4) {
+        if (pinError) pinError.textContent = 'PIN must be 4–8 digits, or leave blank.';
+        if (pinInput) pinInput.focus();
+        return;
+    }
+
     if (editingProfileId) {
-        window.ProfileStore.updateProfile(editingProfileId, { name, color: selectedColor });
+        const updates = { name, color: selectedColor };
+        if (clearPinPending) {
+            updates.pin = '';
+        } else if (rawPin.length >= 4) {
+            updates.pin = rawPin;
+        }
+        window.ProfileStore.updateProfile(editingProfileId, updates);
     } else {
-        window.ProfileStore.addProfile(name, selectedColor);
+        window.ProfileStore.addProfile(name, selectedColor, rawPin);
     }
     closeProfileModal();
     renderProfiles();
+}
+
+function renderPinDots() {
+    const wrap = document.getElementById('pin-dots');
+    if (!wrap) return;
+    const count = Math.max(4, pinEntryBuffer.length);
+    let html = '';
+    for (let i = 0; i < count; i++) {
+        html += `<span class="pin-dot ${i < pinEntryBuffer.length ? 'filled' : ''}"></span>`;
+    }
+    wrap.innerHTML = html;
+}
+
+function openProfilePinChallenge(profile, mode) {
+    if (!profile || !window.ProfileStore.hasPin(profile)) return;
+    pinModalMode = mode === 'edit' ? 'edit' : 'login';
+    pinTargetProfileId = profile.id;
+    pinTargetReservationId = null;
+    pinEntryBuffer = '';
+
+    document.documentElement.style.setProperty('--pin-accent', profile.color || '#ffffff');
+    const titleEl = document.getElementById('pin-modal-title');
+    const subEl = document.getElementById('pin-modal-subtitle');
+    const submitBtn = document.getElementById('pin-submit-btn');
+    const errEl = document.getElementById('pin-error');
+
+    if (pinModalMode === 'edit') {
+        if (titleEl) titleEl.textContent = `Edit ${profile.name}`;
+        if (subEl) subEl.textContent = `Enter ${profile.name}'s PIN to edit or delete this profile.`;
+        if (submitBtn) submitBtn.textContent = 'Continue';
+    } else {
+        if (titleEl) titleEl.textContent = profile.name;
+        if (subEl) subEl.textContent = `Enter ${profile.name}'s PIN to sign in.`;
+        if (submitBtn) submitBtn.textContent = 'Sign In';
+    }
+    if (errEl) errEl.textContent = '';
+
+    renderPinDots();
+    const modal = document.getElementById('pin-modal');
+    if (modal) {
+        modal.style.display = 'flex';
+        const firstKey = modal.querySelector('.pin-key');
+        if (firstKey) setTimeout(() => firstKey.focus(), 40);
+    }
+}
+
+function openPinModal() {
+    const activeRes = getActiveReservationNow();
+    const reservedProfile = activeRes && typeof window.ProfileStore.findProfileByReservation === 'function'
+        ? window.ProfileStore.findProfileByReservation(activeRes)
+        : null;
+    if (!activeRes || !reservedProfile || !window.ProfileStore.hasPin(reservedProfile)) {
+        return;
+    }
+
+    pinModalMode = 'reservation';
+    pinTargetProfileId = reservedProfile.id;
+    pinTargetReservationId = activeRes.id || `${activeRes.date}_${activeRes.startTime}_${activeRes.endTime}`;
+    pinEntryBuffer = '';
+
+    document.documentElement.style.setProperty('--pin-accent', reservedProfile.color || '#f59e0b');
+    const titleEl = document.getElementById('pin-modal-title');
+    const subEl = document.getElementById('pin-modal-subtitle');
+    const submitBtn = document.getElementById('pin-submit-btn');
+    const errEl = document.getElementById('pin-error');
+    if (titleEl) titleEl.textContent = 'Unlock Other Accounts';
+    if (subEl) subEl.textContent = `Enter ${reservedProfile.name}'s PIN to show all profiles during this active reservation.`;
+    if (submitBtn) submitBtn.textContent = 'Unlock';
+    if (errEl) errEl.textContent = '';
+
+    renderPinDots();
+    const modal = document.getElementById('pin-modal');
+    if (modal) {
+        modal.style.display = 'flex';
+        const firstKey = modal.querySelector('.pin-key');
+        if (firstKey) setTimeout(() => firstKey.focus(), 40);
+    }
+}
+
+function closePinModal() {
+    const modal = document.getElementById('pin-modal');
+    if (modal) modal.style.display = 'none';
+    pinEntryBuffer = '';
+    pinTargetProfileId = null;
+    pinTargetReservationId = null;
+    pinModalMode = 'reservation';
+    const errEl = document.getElementById('pin-error');
+    if (errEl) errEl.textContent = '';
+}
+
+function appendPinDigit(digit) {
+    if (pinEntryBuffer.length >= 8) return;
+    pinEntryBuffer += String(digit).replace(/\D/g, '').slice(0, 1);
+    const errEl = document.getElementById('pin-error');
+    if (errEl) errEl.textContent = '';
+    renderPinDots();
+}
+
+function backspacePinDigit() {
+    if (!pinEntryBuffer.length) return;
+    pinEntryBuffer = pinEntryBuffer.slice(0, -1);
+    const errEl = document.getElementById('pin-error');
+    if (errEl) errEl.textContent = '';
+    renderPinDots();
+}
+
+function clearPinEntry() {
+    pinEntryBuffer = '';
+    const errEl = document.getElementById('pin-error');
+    if (errEl) errEl.textContent = '';
+    renderPinDots();
+}
+
+function submitPinUnlock() {
+    const errEl = document.getElementById('pin-error');
+    const dotsEl = document.getElementById('pin-dots');
+
+    if (pinEntryBuffer.length < 4) {
+        if (errEl) errEl.textContent = 'Enter at least 4 digits.';
+        return;
+    }
+
+    if (pinTargetProfileId && window.ProfileStore.verifyPin(pinTargetProfileId, pinEntryBuffer)) {
+        const verifiedProfileId = pinTargetProfileId;
+        const verifiedMode = pinModalMode;
+        const verifiedResId = pinTargetReservationId;
+        closePinModal();
+
+        if (verifiedMode === 'login') {
+            window.ProfileStore.setActiveProfile(verifiedProfileId);
+            window.location.href = '../index.html';
+            return;
+        }
+        if (verifiedMode === 'edit') {
+            openProfileModal(verifiedProfileId);
+            return;
+        }
+
+        unlockedReservationId = verifiedResId;
+        renderProfiles();
+        if (window.ControllerManager && typeof window.ControllerManager.showToast === 'function') {
+            window.ControllerManager.showToast('Accounts Unlocked', 'All profiles are now visible for this session.');
+        }
+        return;
+    }
+
+    pinEntryBuffer = '';
+    renderPinDots();
+    if (errEl) errEl.textContent = 'Incorrect PIN. Please try again.';
+    if (dotsEl) {
+        dotsEl.classList.remove('shake');
+        void dotsEl.offsetWidth;
+        dotsEl.classList.add('shake');
+    }
 }
 
 async function confirmDeleteProfile() {
@@ -248,6 +549,32 @@ async function playStartupSoundOnBoot() {
 }
 
 window.addEventListener('keydown', (e) => {
+    const pinModal = document.getElementById('pin-modal');
+    const pinModalOpen = pinModal && pinModal.style.display === 'flex';
+    if (pinModalOpen) {
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            closePinModal();
+            return;
+        }
+        if (/^[0-9]$/.test(e.key)) {
+            e.preventDefault();
+            appendPinDigit(e.key);
+            return;
+        }
+        if (e.key === 'Backspace') {
+            e.preventDefault();
+            backspacePinDigit();
+            return;
+        }
+        if (e.key === 'Enter' && !(document.activeElement && pinModal.contains(document.activeElement) && document.activeElement.tagName === 'BUTTON')) {
+            e.preventDefault();
+            submitPinUnlock();
+            return;
+        }
+        return;
+    }
+
     if (e.key === 'Escape') closeProfileModal();
 });
 
@@ -255,7 +582,10 @@ document.addEventListener('DOMContentLoaded', () => {
     renderProfiles();
     playStartupSoundOnBoot();
     setInterval(() => {
-        if (!isManageMode && document.getElementById('profile-modal').style.display !== 'flex') {
+        const profileModalOpen = document.getElementById('profile-modal').style.display === 'flex';
+        const pinModal = document.getElementById('pin-modal');
+        const pinModalOpen = pinModal && pinModal.style.display === 'flex';
+        if (!isManageMode && !profileModalOpen && !pinModalOpen) {
             renderProfiles();
         }
     }, 30000);

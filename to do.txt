@@ -1,9 +1,0 @@
-make it so the only account that shows up during an active reservation is the one that made the reservation
-
-fix the errors/editing on the reservation page
-
-make the accent color of the reservation match the profile color
-
-Guest cannot make reservations, open settings, set alarms, lists, etc
-
-Add optional pins to profiles

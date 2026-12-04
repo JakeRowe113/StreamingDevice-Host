@@ -1332,7 +1332,7 @@
         </div>
         
         <div class="header-right">
-            <a href="clock/clock.html" class="time-pill" title="Clock &amp; Timers">
+            <a href="clock/clock.html" id="header-time-pill" class="time-pill" title="Clock &amp; Timers">
                 <span id="clock" class="clock"></span>
                 <span id="header-date" class="header-date"></span>
             </a>
@@ -1351,7 +1351,7 @@
             </button>
 
             <!-- Settings Button -->
-            <a href="settings.html" class="nav-btn" aria-label="Settings" title="Settings">
+            <a href="settings.html" id="header-settings-btn" class="nav-btn" aria-label="Settings" title="Settings">
                 <svg viewBox="0 0 24 24">
                     <circle cx="12" cy="12" r="3"></circle>
                     <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
@@ -1668,6 +1668,12 @@
             return window.ProfileStore ? window.ProfileStore.getAppsStorageKey() : 'streaming_pc_apps_v3';
         }
 
+        const GUEST_BLOCKED_UTILITY_IDS = new Set(['lists', 'reservations', 'clock', 'settings']);
+
+        function isGuestMode() {
+            return Boolean(window.ProfileStore && typeof window.ProfileStore.isGuestProfile === 'function' && window.ProfileStore.isGuestProfile());
+        }
+
         function updateProfileButton() {
             const btn = document.getElementById('profile-btn');
             const initialEl = document.getElementById('profile-initial');
@@ -1677,6 +1683,28 @@
             btn.style.setProperty('--profile-accent', active.color || '#ffffff');
             btn.title = `${active.name} — Switch Profile`;
             btn.setAttribute('aria-label', `${active.name} — Switch Profile`);
+
+            const guest = isGuestMode();
+            const customizeBtn = document.getElementById('customize-btn');
+            const settingsBtn = document.getElementById('header-settings-btn');
+            const editBannersBtn = document.getElementById('edit-banners-btn');
+            const timePill = document.getElementById('header-time-pill');
+            if (customizeBtn) customizeBtn.style.display = guest ? 'none' : '';
+            if (settingsBtn) settingsBtn.style.display = guest ? 'none' : '';
+            if (editBannersBtn) editBannersBtn.style.display = guest ? 'none' : '';
+            if (timePill) {
+                if (guest) {
+                    timePill.removeAttribute('href');
+                    timePill.style.cursor = 'default';
+                    timePill.style.pointerEvents = 'none';
+                    timePill.title = 'Clock';
+                } else {
+                    timePill.setAttribute('href', 'clock/clock.html');
+                    timePill.style.cursor = '';
+                    timePill.style.pointerEvents = '';
+                    timePill.title = 'Clock & Timers';
+                }
+            }
         }
 
         updateProfileButton();
@@ -1736,6 +1764,7 @@
         }
 
         function toggleEditMode() {
+            if (isGuestMode()) return;
             isEditMode = !isEditMode;
             document.body.classList.toggle('edit-mode', isEditMode);
             const btn = document.getElementById('customize-btn');
@@ -1804,6 +1833,15 @@
                 }
                 return;
             }
+            if (isGuestMode()) {
+                const lowerTarget = String(targetUrl || '').toLowerCase();
+                if (lowerTarget.includes('settings.html') || lowerTarget.includes('reservations/reservations.html') || lowerTarget.includes('clock/clock.html') || lowerTarget.includes('lists/lists.html')) {
+                    if (window.ControllerManager && typeof window.ControllerManager.showToast === 'function') {
+                        window.ControllerManager.showToast('Guest Mode', 'Switch to a user profile to use this feature.');
+                    }
+                    return;
+                }
+            }
             window.location.href = targetUrl;
         }
 
@@ -1821,17 +1859,19 @@
             const root = document.getElementById('content-root');
             let html = '';
 
+            const guest = isGuestMode();
             const pluginApps = getInstalledPluginApps();
+            const visibleUtilities = (appData.utilities || []).filter(u => !guest || !GUEST_BLOCKED_UTILITY_IDS.has(u.id));
             const dynamicCategories = [
-                { key: 'movies_tv', title: 'Movies & TV', editable: true, style: 'shelf-wide', items: appData.movies_tv || [] },
-                { key: 'live', title: 'Live TV', editable: true, style: 'shelf-wide', items: appData.live || [] },
-                { key: 'music', title: 'Music & Audio', editable: true, style: 'shelf-square', items: appData.music || [] },
-                { key: 'gaming', title: 'Cloud Gaming', editable: true, style: 'shelf-wide', items: appData.gaming || [] }
+                { key: 'movies_tv', title: 'Movies & TV', editable: !guest, style: 'shelf-wide', items: appData.movies_tv || [] },
+                { key: 'live', title: 'Live TV', editable: !guest, style: 'shelf-wide', items: appData.live || [] },
+                { key: 'music', title: 'Music & Audio', editable: !guest, style: 'shelf-square', items: appData.music || [] },
+                { key: 'gaming', title: 'Cloud Gaming', editable: !guest, style: 'shelf-wide', items: appData.gaming || [] }
             ];
             if (pluginApps.length > 0) {
                 dynamicCategories.push({ key: 'plugins', title: 'Plugins', editable: false, style: 'shelf-square', items: pluginApps });
             }
-            dynamicCategories.push({ key: 'utilities', title: 'Utilities', editable: false, style: 'shelf-square', items: appData.utilities || [] });
+            dynamicCategories.push({ key: 'utilities', title: 'Utilities', editable: false, style: 'shelf-square', items: visibleUtilities });
 
             dynamicCategories.forEach(cat => {
                 const apps = cat.items || [];
@@ -2479,6 +2519,7 @@
         let bannerSettingsDraft = null;
 
         function openBannerSettingsModal() {
+            if (isGuestMode()) return;
             bannerSettingsDraft = loadBannerSettings();
             renderBannerSettingsModal();
             const modal = document.getElementById('banner-settings-modal');
@@ -2896,37 +2937,55 @@
             return nice;
         }
 
+        function isReservationAllDay(res) {
+            return Boolean(res && (res.allDay || (res.startTime === '00:00' && res.endTime === '23:59')));
+        }
+
         function buildReservationBannerSlide(res, isActiveNow) {
             const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-            const timeRange = `${formatReservationTime(res.startTime)} – ${formatReservationTime(res.endTime)}`;
+            const allDay = isReservationAllDay(res);
+            const timeRange = allDay ? 'All Day' : `${formatReservationTime(res.startTime)} – ${formatReservationTime(res.endTime)}`;
             const dateLabel = formatReservationDateLabel(res.date);
             const owner = esc(res.owner || 'Default');
             const title = esc(res.title || 'Device Reserved');
             const notes = res.notes ? ` • ${esc(res.notes)}` : '';
             const desc = isActiveNow
-                ? `Reserved by ${owner} until ${formatReservationTime(res.endTime)} ${notes}`
+                ? (allDay ? `Reserved by ${owner} all day${notes}` : `Reserved by ${owner} until ${formatReservationTime(res.endTime)}${notes}`)
                 : `${dateLabel} • ${timeRange} • Reserved by ${owner}${notes}`;
 
+            const accent = (window.ProfileStore && typeof window.ProfileStore.getReservationColor === 'function')
+                ? window.ProfileStore.getReservationColor(res, '#f59e0b')
+                : (res.ownerColor || '#f59e0b');
+            const accentRgb = (window.ProfileStore && typeof window.ProfileStore.hexToRgbString === 'function')
+                ? window.ProfileStore.hexToRgbString(accent, '245, 158, 11')
+                : '245, 158, 11';
+            const accentInk = (window.ProfileStore && typeof window.ProfileStore.getContrastTextColor === 'function')
+                ? window.ProfileStore.getContrastTextColor(accent)
+                : '#000000';
+
             const bg = isActiveNow
-                ? `radial-gradient(circle at 80% 30%, rgba(245, 158, 11, 0.28) 0%, rgba(16, 12, 6, 0.96) 55%, #07070a 100%)`
-                : `radial-gradient(circle at 80% 30%, rgba(245, 158, 11, 0.16) 0%, rgba(12, 12, 18, 0.96) 58%, #07070a 100%)`;
+                ? `radial-gradient(circle at 80% 30%, rgba(${accentRgb}, 0.30) 0%, rgba(${accentRgb}, 0.08) 42%, rgba(10, 10, 14, 0.96) 65%, #07070a 100%)`
+                : `radial-gradient(circle at 80% 30%, rgba(${accentRgb}, 0.18) 0%, rgba(12, 12, 18, 0.96) 58%, #07070a 100%)`;
+
+            const manageBtnHtml = isGuestMode() ? '' : `
+                        <div class="banner-btn-group">
+                            <a href="reservations/reservations.html" class="banner-btn" style="background: ${accent}; color: ${accentInk};">
+                                <svg viewBox="0 0 24 24" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                                Manage Reservations
+                            </a>
+                        </div>`;
 
             return `
                 <div class="banner-slide" style="background: ${bg};">
                     <div class="banner-content">
                         <div class="banner-tag-group">
-                            ${isActiveNow ? `<span class="espn-live-dot" style="background: #f59e0b; box-shadow: 0 0 10px #f59e0b;" aria-label="Active"></span>` : ''}
-                            <span class="banner-tag" style="background-color: #f59e0b; color: #000;">${isActiveNow ? 'RESERVED NOW' : 'UPCOMING RESERVATION'}</span>
+                            ${isActiveNow ? `<span class="espn-live-dot" style="background: ${accent}; box-shadow: 0 0 10px ${accent};" aria-label="Active"></span>` : ''}
+                            <span class="banner-tag" style="background-color: ${accent}; color: ${accentInk};">${isActiveNow ? 'RESERVED NOW' : 'UPCOMING RESERVATION'}</span>
                             <span class="broadcast-pill">${esc(timeRange)}</span>
                         </div>
                         <h2 class="banner-title">${title}</h2>
                         <p class="banner-desc">${desc}</p>
-                        <div class="banner-btn-group">
-                            <a href="reservations/reservations.html" class="banner-btn" style="background: #f59e0b; color: #000000;">
-                                <svg viewBox="0 0 24 24" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-                                Manage Reservations
-                            </a>
-                        </div>
+                        ${manageBtnHtml}
                     </div>
                 </div>
             `;
@@ -2944,9 +3003,13 @@
                 const upcoming = [];
 
                 list.forEach(r => {
-                    if (!r || !r.date || !r.startTime || !r.endTime) return;
-                    const startMs = new Date(`${r.date}T${r.startTime}:00`).getTime();
-                    const endMs = new Date(`${r.date}T${r.endTime}:00`).getTime();
+                    if (!r || !r.date) return;
+                    const allDay = isReservationAllDay(r);
+                    if (!allDay && (!r.startTime || !r.endTime)) return;
+                    const startMs = new Date(`${r.date}T${allDay ? '00:00' : r.startTime}:00`).getTime();
+                    const endMs = allDay
+                        ? new Date(`${r.date}T23:59:59.999`).getTime()
+                        : new Date(`${r.date}T${r.endTime}:00`).getTime();
                     if (isNaN(startMs) || isNaN(endMs) || endMs <= startMs) return;
                     if (nowMs >= startMs && nowMs < endMs) {
                         if (!activeItem || startMs < activeItem.startMs) {
