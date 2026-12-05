@@ -1393,7 +1393,88 @@
         </section>
     </div>
 
+    <!-- PAIRING CODE OVERLAY (shown only when opened manually without QR token) -->
+    <div id="pair-overlay" style="display: none; position: fixed; inset: 0; z-index: 9999; background: rgba(10, 10, 12, 0.96); backdrop-filter: blur(16px); align-items: center; justify-content: center; padding: 24px;">
+        <div style="width: min(360px, 100%); background: #131317; border: 1px solid rgba(255,255,255,0.12); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 14px; text-align: center;">
+            <div style="font-size: 1.1rem; font-weight: 600; color: #fff;">Pair with TV</div>
+            <div style="font-size: 0.84rem; color: #a1a1aa; line-height: 1.45;">Scan the QR code on your TV, or enter the 6-digit pairing code shown in Settings → Controllers.</div>
+            <input id="pair-code-input" type="text" inputmode="numeric" maxlength="6" placeholder="000000" style="text-align: center; font-size: 1.5rem; letter-spacing: 0.35em; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.16); background: #0a0a0c; color: #fff; outline: none;">
+            <div id="pair-error" style="min-height: 18px; font-size: 0.8rem; color: #f87171;"></div>
+            <button id="pair-submit-btn" type="button" onclick="submitPairingCode()" style="padding: 12px; border-radius: 12px; border: none; background: #fff; color: #09090b; font-weight: 600; font-size: 0.95rem; cursor: pointer;">Connect</button>
+        </div>
+    </div>
+
     <script>
+        const REMOTE_TOKEN_KEY = 'sd_remote_token_v1';
+        let remoteToken = '';
+        (function initRemoteTokenFromUrl() {
+            try {
+                const sp = new URLSearchParams(location.search);
+                const urlTok = (sp.get('token') || '').trim();
+                if (urlTok) {
+                    remoteToken = urlTok;
+                    localStorage.setItem(REMOTE_TOKEN_KEY, urlTok);
+                    history.replaceState({}, document.title, location.pathname);
+                } else {
+                    remoteToken = (localStorage.getItem(REMOTE_TOKEN_KEY) || '').trim();
+                }
+            } catch (e) {}
+        })();
+
+        function showPairOverlay(msg = '') {
+            const ov = document.getElementById('pair-overlay');
+            const err = document.getElementById('pair-error');
+            if (err) err.textContent = msg;
+            if (ov) ov.style.display = 'flex';
+        }
+        function hidePairOverlay() {
+            const ov = document.getElementById('pair-overlay');
+            if (ov) ov.style.display = 'none';
+        }
+
+        const _origFetch = window.fetch.bind(window);
+        window.fetch = async function(input, init) {
+            const urlStr = typeof input === 'string' ? input : (input && input.url) || '';
+            const opts = Object.assign({}, init || {});
+            if (urlStr.startsWith('/api/') && urlStr !== '/api/pair' && remoteToken) {
+                opts.headers = Object.assign({}, opts.headers || {}, { 'X-Remote-Token': remoteToken });
+            }
+            const res = await _origFetch(input, opts);
+            if (res.status === 401 && urlStr.startsWith('/api/') && urlStr !== '/api/pair') {
+                showPairOverlay('');
+            }
+            return res;
+        };
+
+        async function submitPairingCode() {
+            const inp = document.getElementById('pair-code-input');
+            const err = document.getElementById('pair-error');
+            const code = String((inp && inp.value) || '').replace(/\D/g, '').slice(0, 6);
+            if (code.length !== 6) {
+                if (err) err.textContent = 'Enter all 6 digits.';
+                return;
+            }
+            try {
+                const res = await _origFetch('/api/pair', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok && data.ok && data.token) {
+                    remoteToken = data.token;
+                    try { localStorage.setItem(REMOTE_TOKEN_KEY, remoteToken); } catch (e) {}
+                    hidePairOverlay();
+                    connectWs();
+                    if (typeof refreshApps === 'function') refreshApps();
+                } else if (err) {
+                    err.textContent = data.error || 'Incorrect pairing code.';
+                }
+            } catch (e) {
+                if (err) err.textContent = 'Could not reach TV.';
+            }
+        }
+
         let ws = null;
         let reconnectTimer = null;
         let pingTimer = null;
@@ -1411,7 +1492,8 @@
 
         function connectWs() {
             const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-            const url = `${proto}//${location.host}/ws`;
+            const tokQuery = remoteToken ? `?token=${encodeURIComponent(remoteToken)}` : '';
+            const url = `${proto}//${location.host}/ws${tokQuery}`;
             try {
                 ws = new WebSocket(url);
             } catch (e) {

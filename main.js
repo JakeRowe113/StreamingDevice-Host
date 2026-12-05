@@ -9,6 +9,32 @@ const plugins = require('./plugins');
 const networkContext = require('./network-context');
 const { createPhoneRemoteServer } = require('./remote/remote-server');
 
+const ROOT_LIBEXEC_DIR = '/usr/local/libexec/streaming-device';
+
+function resolvePrivilegedHelperPath(scriptName, fallbackPath) {
+  const rootCopy = path.join(ROOT_LIBEXEC_DIR, scriptName);
+  try {
+    if (fs.existsSync(rootCopy)) return rootCopy;
+  } catch (e) {}
+  return fallbackPath;
+}
+
+function isAllowedHostFileUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'file:') return false;
+    const decodedPath = path.resolve(decodeURIComponent(parsed.pathname));
+    const hostRoot = path.resolve(__dirname);
+    const pluginsRoot = path.resolve(plugins.PLUGINS_DIR);
+    return decodedPath === hostRoot ||
+      decodedPath.startsWith(hostRoot + path.sep) ||
+      decodedPath === pluginsRoot ||
+      decodedPath.startsWith(pluginsRoot + path.sep);
+  } catch (e) {
+    return false;
+  }
+}
+
 // Enable full gamepad, HID, and media playback support for Linux/LightDM kiosk
 // Note: Do NOT enable PlatformHEVCDecoderSupport on Linux where VA-API may fail —
 // otherwise Disney+/Prime Video serve HEVC streams that fail with "Video Unavailable".
@@ -447,6 +473,27 @@ function createWindow () {
     }
   });
 
+  mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    if (!isAllowedHostFileUrl(targetUrl)) {
+      console.warn('Blocked top-level navigation to untrusted URL:', targetUrl);
+      event.preventDefault();
+    }
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+
+  mainWindow.webContents.on('will-attach-webview', (event, webPreferences, params) => {
+    // Never grant Node integration to guest webviews
+    delete webPreferences.preload;
+    webPreferences.nodeIntegration = false;
+    webPreferences.contextIsolation = true;
+    const src = String((params && params.src) || '').trim();
+    if (src && src !== 'about:blank' && !/^https?:\/\//i.test(src)) {
+      console.warn('Blocked guest webview with non-HTTP(S) URL:', src);
+      event.preventDefault();
+    }
+  });
+
   mainWindow.webContents.on('did-attach-webview', (_event, wc) => {
     activeGuestWebContents = wc;
     wc.once('destroyed', () => {
@@ -599,7 +646,7 @@ app.whenReady().then(async () => {
     if (!valid) {
       return { ok: false, stdout: '', stderr: 'Invalid power helper request.' };
     }
-    const helperPath = path.join(__dirname, 'power-helper.sh');
+    const helperPath = resolvePrivilegedHelperPath('power-helper.sh', path.join(__dirname, 'power-helper.sh'));
     if (!fs.existsSync(helperPath)) {
       return { ok: false, stdout: '', stderr: `Helper script not found: ${helperPath}` };
     }
@@ -623,7 +670,10 @@ app.whenReady().then(async () => {
     if (!/^[a-z0-9_-]+$/i.test(pluginId) || !/^[a-z0-9._-]+\.sh$/i.test(scriptName)) {
       return { ok: false, stdout: '', stderr: 'Invalid plugin helper target.' };
     }
-    const scriptPath = path.join(plugins.PLUGINS_DIR, pluginId, scriptName);
+    const scriptPath = resolvePrivilegedHelperPath(
+      scriptName,
+      path.join(plugins.PLUGINS_DIR, pluginId, scriptName)
+    );
     if (!fs.existsSync(scriptPath)) {
       return { ok: false, stdout: '', stderr: `Helper script not found: ${scriptPath}` };
     }
@@ -915,9 +965,14 @@ app.whenReady().then(async () => {
     if (!/^[a-zA-Z0-9._/-]+$/.test(branch)) {
       return { ok: false, message: 'Invalid git branch name.' };
     }
+    if (!/^https:\/\/github\.com\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+(?:\.git)?$/i.test(repoUrl)) {
+      return { ok: false, message: 'Repository URL must be a valid https://github.com/<owner>/<repo> URL.' };
+    }
 
     installerRunning = true;
-    const tmpScript = path.join(os.tmpdir(), `streaming-device-install-${process.pid}-${Date.now()}.sh`);
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sd-installer-'));
+    try { fs.chmodSync(tmpDir, 0o711); } catch (e) {}
+    const tmpScript = path.join(tmpDir, 'install.sh');
 
     try {
       // 1. Download latest install.sh directly from GitHub (resolving HEAD SHA to bypass raw CDN cache)
@@ -1084,7 +1139,7 @@ app.whenReady().then(async () => {
       return { ok: false, message: err.message || 'Unexpected installer error.' };
     } finally {
       installerRunning = false;
-      try { if (fs.existsSync(tmpScript)) fs.unlinkSync(tmpScript); } catch (e) {}
+      try { if (fs.existsSync(tmpDir)) fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (e) {}
     }
   });
 
@@ -1185,7 +1240,7 @@ app.whenReady().then(async () => {
         resolve({ ok: false, stdout: '', stderr: 'Linux only' });
         return;
       }
-      const helperPath = path.join(__dirname, 'network-helper.sh');
+      const helperPath = resolvePrivilegedHelperPath('network-helper.sh', path.join(__dirname, 'network-helper.sh'));
       if (!fs.existsSync(helperPath)) {
         resolve({ ok: false, stdout: '', stderr: 'network-helper.sh not found' });
         return;
@@ -1307,6 +1362,15 @@ app.whenReady().then(async () => {
     return Object.assign({ enabled: true, wanFirewallActive: wanFirewallState.active }, info);
   });
 
+  ipcMain.handle('rotate-phone-remote-token', async () => {
+    if (!phoneRemoteServer || typeof phoneRemoteServer.rotateAuth !== 'function') {
+      return { ok: false };
+    }
+    phoneRemoteServer.rotateAuth();
+    const info = await phoneRemoteServer.getInfo();
+    return Object.assign({ enabled: phoneRemoteEnabled, wanFirewallActive: wanFirewallState.active }, info);
+  });
+
   ipcMain.handle('set-phone-remote-enabled', async (_event, enabled) => {
     phoneRemoteEnabled = Boolean(enabled);
     if (!phoneRemoteServer) return { ok: false, enabled: phoneRemoteEnabled, running: false };
@@ -1371,7 +1435,7 @@ app.whenReady().then(async () => {
       } catch (e) {}
 
       if (usbWake) {
-        const helperPath = path.join(__dirname, 'power-helper.sh');
+        const helperPath = resolvePrivilegedHelperPath('power-helper.sh', path.join(__dirname, 'power-helper.sh'));
         if (fs.existsSync(helperPath)) {
           await runPowerCmd('sudo', ['-n', helperPath, 'set-usb-wake', 'enabled']);
         }
@@ -1521,7 +1585,7 @@ app.whenReady().then(async () => {
   if (process.platform === 'linux') {
     try {
       const settingsPath = path.join(os.homedir(), '.config', 'streaming-device', 'settings.json');
-      const helperPath = path.join(__dirname, 'power-helper.sh');
+      const helperPath = resolvePrivilegedHelperPath('power-helper.sh', path.join(__dirname, 'power-helper.sh'));
       if (fs.existsSync(settingsPath) && fs.existsSync(helperPath)) {
         const saved = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
         if (saved && saved.system_usb_wake_enabled === 'true') {

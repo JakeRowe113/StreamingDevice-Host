@@ -46,8 +46,30 @@
         } catch (e) {}
     }
 
+    let nodeCrypto = null;
+    try { nodeCrypto = require('crypto'); } catch (e) {}
+
     function normalizePin(pin) {
         return String(pin || '').replace(/\D/g, '').slice(0, 8);
+    }
+
+    function isHashedPin(val) {
+        return typeof val === 'string' && /^scrypt:[0-9a-f]{32}:[0-9a-f]{64}$/i.test(val);
+    }
+
+    function hashPin(rawPin) {
+        const clean = normalizePin(rawPin);
+        if (clean.length < 4) return '';
+        if (!nodeCrypto || typeof nodeCrypto.scryptSync !== 'function') return clean;
+        const salt = nodeCrypto.randomBytes(16).toString('hex');
+        const derived = nodeCrypto.scryptSync(clean, salt, 32).toString('hex');
+        return `scrypt:${salt}:${derived}`;
+    }
+
+    function parseStoredPin(rawVal) {
+        if (isHashedPin(rawVal)) return rawVal;
+        const clean = normalizePin(rawVal);
+        return clean.length >= 4 ? clean : '';
     }
 
     function getProfiles() {
@@ -56,13 +78,24 @@
             if (raw) {
                 const parsed = JSON.parse(raw);
                 if (Array.isArray(parsed)) {
-                    return parsed.map((p, idx) => ({
-                        id: String(p.id || `p_${idx}`),
-                        name: String(p.name || 'Profile').trim() || 'Profile',
-                        color: String(p.color || DEFAULT_COLORS[idx % DEFAULT_COLORS.length]),
-                        partition: p.id === 'default' ? '' : String(p.partition || `persist:profile_${p.id}`),
-                        pin: normalizePin(p.pin)
-                    }));
+                    let migrated = false;
+                    const mapped = parsed.map((p, idx) => {
+                        let storedPin = parseStoredPin(p.pin);
+                        // Transparently migrate legacy plaintext PINs to salted scrypt hashes
+                        if (storedPin && !isHashedPin(storedPin) && nodeCrypto) {
+                            storedPin = hashPin(storedPin);
+                            migrated = true;
+                        }
+                        return {
+                            id: String(p.id || `p_${idx}`),
+                            name: String(p.name || 'Profile').trim() || 'Profile',
+                            color: String(p.color || DEFAULT_COLORS[idx % DEFAULT_COLORS.length]),
+                            partition: p.id === 'default' ? '' : String(p.partition || `persist:profile_${p.id}`),
+                            pin: storedPin
+                        };
+                    });
+                    if (migrated) saveProfiles(mapped);
+                    return mapped;
                 }
             }
         } catch (e) {}
@@ -115,7 +148,7 @@
             name: trimmed.slice(0, 24),
             color: color || DEFAULT_COLORS[list.length % DEFAULT_COLORS.length],
             partition: `persist:profile_${id}`,
-            pin: normalizePin(pin)
+            pin: hashPin(pin)
         };
         list.push(profile);
         saveProfiles(list);
@@ -133,7 +166,7 @@
             item.color = updates.color.trim();
         }
         if (updates && Object.prototype.hasOwnProperty.call(updates, 'pin')) {
-            item.pin = normalizePin(updates.pin);
+            item.pin = hashPin(updates.pin);
         }
         saveProfiles(list);
         return item;
@@ -152,13 +185,27 @@
 
     function hasPin(profileOrId) {
         const p = resolveProfile(profileOrId);
-        return Boolean(p && p.pin && p.pin.length >= 4);
+        return Boolean(p && p.pin && (isHashedPin(p.pin) || p.pin.length >= 4));
     }
 
     function verifyPin(profileOrId, attempt) {
         const p = resolveProfile(profileOrId);
         const clean = normalizePin(attempt);
-        return Boolean(p && p.pin && p.pin.length >= 4 && clean === p.pin);
+        if (!p || !p.pin || clean.length < 4) return false;
+        if (isHashedPin(p.pin) && nodeCrypto && typeof nodeCrypto.scryptSync === 'function') {
+            const parts = p.pin.split(':');
+            const salt = parts[1];
+            const expectedHex = parts[2];
+            try {
+                const derived = nodeCrypto.scryptSync(clean, salt, 32);
+                const expected = Buffer.from(expectedHex, 'hex');
+                if (derived.length !== expected.length) return false;
+                return nodeCrypto.timingSafeEqual(derived, expected);
+            } catch (e) {
+                return false;
+            }
+        }
+        return clean === p.pin;
     }
 
     function findProfileByReservation(reservation) {

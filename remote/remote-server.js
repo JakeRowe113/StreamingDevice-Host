@@ -18,6 +18,57 @@ const DEFAULT_PORT = 8787;
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const CONFIG_DIR = path.join(os.homedir(), '.config', 'streaming-device');
 const SETTINGS_FILE = path.join(CONFIG_DIR, 'settings.json');
+const REMOTE_AUTH_FILE = path.join(CONFIG_DIR, 'remote-auth.json');
+
+function generateRemoteAuth() {
+    const token = crypto.randomBytes(16).toString('hex');
+    const codeNum = crypto.randomInt(0, 1000000);
+    const pairingCode = String(codeNum).padStart(6, '0');
+    return { token, pairingCode };
+}
+
+function loadOrCreateRemoteAuth() {
+    try {
+        if (fs.existsSync(REMOTE_AUTH_FILE)) {
+            const parsed = JSON.parse(fs.readFileSync(REMOTE_AUTH_FILE, 'utf8'));
+            if (parsed && typeof parsed.token === 'string' && parsed.token.length >= 16 &&
+                typeof parsed.pairingCode === 'string' && /^\d{6}$/.test(parsed.pairingCode)) {
+                return { token: parsed.token, pairingCode: parsed.pairingCode };
+            }
+        }
+    } catch (e) {}
+    return saveRemoteAuth(generateRemoteAuth());
+}
+
+function saveRemoteAuth(auth) {
+    try {
+        if (!fs.existsSync(CONFIG_DIR)) fs.mkdirSync(CONFIG_DIR, { recursive: true, mode: 0o700 });
+        const tmp = `${REMOTE_AUTH_FILE}.tmp.${process.pid}`;
+        fs.writeFileSync(tmp, JSON.stringify(auth, null, 2), { mode: 0o600 });
+        fs.renameSync(tmp, REMOTE_AUTH_FILE);
+    } catch (e) {}
+    return auth;
+}
+
+function safeEqualString(a, b) {
+    const bufA = Buffer.from(String(a || ''), 'utf8');
+    const bufB = Buffer.from(String(b || ''), 'utf8');
+    if (bufA.length !== bufB.length || bufA.length === 0) return false;
+    return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function parseCookies(cookieHeader) {
+    const out = {};
+    if (!cookieHeader || typeof cookieHeader !== 'string') return out;
+    cookieHeader.split(';').forEach(part => {
+        const idx = part.indexOf('=');
+        if (idx <= 0) return;
+        const k = part.slice(0, idx).trim();
+        const v = part.slice(idx + 1).trim();
+        if (k) out[k] = decodeURIComponent(v);
+    });
+    return out;
+}
 
 /**
  * Resolves the best LAN IP for phones to connect to using the shared host network context.
@@ -333,6 +384,8 @@ function createPhoneRemoteServer(options = {}) {
     const htmlPath = path.join(__dirname, 'remote.html');
     const clients = new Set();
     const openSockets = new Set();
+    const pairFailByIp = new Map();
+    let remoteAuth = loadOrCreateRemoteAuth();
     let actualPort = port;
     let started = false;
     let currentBindHost = null;
@@ -343,6 +396,46 @@ function createPhoneRemoteServer(options = {}) {
     function normalizeIp(addr) {
         if (!addr) return '';
         return String(addr).replace(/^::ffff:/i, '');
+    }
+
+    function isOriginAllowed(req) {
+        const origin = req && req.headers && req.headers.origin;
+        if (!origin) return true;
+        try {
+            const parsed = new URL(origin);
+            const reqHost = String((req.headers && req.headers.host) || '').trim().toLowerCase();
+            return Boolean(reqHost && parsed.host.toLowerCase() === reqHost);
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function extractTokenFromReq(req) {
+        const headerToken = req && req.headers && req.headers['x-remote-token'];
+        if (typeof headerToken === 'string' && headerToken.trim()) return headerToken.trim();
+        const cookies = parseCookies(req && req.headers && req.headers.cookie);
+        if (cookies.sd_remote_token) return cookies.sd_remote_token;
+        try {
+            const qs = (req.url || '').split('?')[1] || '';
+            const sp = new URLSearchParams(qs);
+            const qTok = sp.get('token');
+            if (qTok) return qTok.trim();
+        } catch (e) {}
+        return '';
+    }
+
+    function isRequestAuthorized(req) {
+        const supplied = extractTokenFromReq(req);
+        return safeEqualString(supplied, remoteAuth.token);
+    }
+
+    function rotateAuth() {
+        remoteAuth = saveRemoteAuth(generateRemoteAuth());
+        for (const s of clients) {
+            try { s.destroy(); } catch (e) {}
+        }
+        clients.clear();
+        return remoteAuth;
     }
 
     function getDesiredBindHost(netInfo) {
@@ -444,15 +537,70 @@ function createPhoneRemoteServer(options = {}) {
         if (req.method === 'GET' && (urlPath === '/' || urlPath === '/index.html' || urlPath === '/remote')) {
             try {
                 const html = fs.readFileSync(htmlPath, 'utf8');
-                res.writeHead(200, {
+                const headers = {
                     'Content-Type': 'text/html; charset=utf-8',
                     'Cache-Control': 'no-store'
-                });
+                };
+                if (isRequestAuthorized(req)) {
+                    headers['Set-Cookie'] = `sd_remote_token=${encodeURIComponent(remoteAuth.token)}; Path=/; SameSite=Strict; HttpOnly`;
+                }
+                res.writeHead(200, headers);
                 res.end(html);
             } catch (e) {
                 res.writeHead(500, { 'Content-Type': 'text/plain' });
                 res.end('Remote UI not found');
             }
+            return;
+        }
+
+        // Reject cross-origin browser requests on all mutating API routes (CSRF defense)
+        if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method) && !isOriginAllowed(req)) {
+            res.writeHead(403, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: false, error: 'Cross-origin request blocked' }));
+            return;
+        }
+
+        // Public pairing endpoint: exchange 6-digit TV code for full token (rate-limited per client IP)
+        if (req.method === 'POST' && urlPath === '/api/pair') {
+            const clientIp = normalizeIp(req.socket && req.socket.remoteAddress) || 'unknown';
+            const rec = pairFailByIp.get(clientIp) || { fails: 0, lockedUntil: 0 };
+            if (rec.lockedUntil > Date.now()) {
+                const waitSec = Math.ceil((rec.lockedUntil - Date.now()) / 1000);
+                res.writeHead(429, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: false, error: `Too many attempts. Try again in ${waitSec}s.` }));
+                return;
+            }
+            readJsonBody(req, 4096).then((body) => {
+                const code = String(body.code || '').replace(/\D/g, '').slice(0, 6);
+                if (safeEqualString(code, remoteAuth.pairingCode)) {
+                    pairFailByIp.delete(clientIp);
+                    res.writeHead(200, {
+                        'Content-Type': 'application/json',
+                        'Cache-Control': 'no-store',
+                        'Set-Cookie': `sd_remote_token=${encodeURIComponent(remoteAuth.token)}; Path=/; SameSite=Strict; HttpOnly`
+                    });
+                    res.end(JSON.stringify({ ok: true, token: remoteAuth.token }));
+                } else {
+                    rec.fails += 1;
+                    if (rec.fails >= 5) {
+                        rec.lockedUntil = Date.now() + 30000;
+                        rec.fails = 0;
+                    }
+                    pairFailByIp.set(clientIp, rec);
+                    res.writeHead(401, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ ok: false, error: 'Incorrect 6-digit pairing code.' }));
+                }
+            }).catch(() => {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: false, error: 'Invalid request' }));
+            });
+            return;
+        }
+
+        // All other /api/* endpoints require valid pairing token
+        if (urlPath.startsWith('/api/') && !isRequestAuthorized(req)) {
+            res.writeHead(401, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+            res.end(JSON.stringify({ ok: false, authRequired: true, error: 'Pairing required. Scan the TV QR code or enter the 6-digit pairing code.' }));
             return;
         }
 
@@ -781,7 +929,10 @@ function createPhoneRemoteServer(options = {}) {
     });
 
     server.on('upgrade', (req, socket) => {
-        if (!isSocketAllowed(socket)) {
+        if (!isSocketAllowed(socket) || !isOriginAllowed(req) || !isRequestAuthorized(req)) {
+            try {
+                socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
+            } catch (e) {}
             socket.destroy();
             return;
         }
@@ -847,16 +998,24 @@ function createPhoneRemoteServer(options = {}) {
 
     async function getInfo() {
         const net = (await refreshCachedNetInfo()) || (await resolveNetworkInfo(actualPort));
+        const pairUrl = `${net.url}/?token=${encodeURIComponent(remoteAuth.token)}`;
         let qrSvg = '';
         try {
-            qrSvg = qr.toSvg(net.url, { quietZone: 2, fg: '#000000', bg: '#ffffff' });
+            qrSvg = qr.toSvg(pairUrl, { quietZone: 2, fg: '#000000', bg: '#ffffff' });
         } catch (e) {}
         const cleanNet = Object.assign({}, net);
         delete cleanNet.context;
-        return Object.assign({ ok: true, running: started, bindHost: currentBindHost, clients: clients.size, qrSvg }, cleanNet);
+        return Object.assign({
+            ok: true,
+            running: started,
+            bindHost: currentBindHost,
+            clients: clients.size,
+            pairingCode: remoteAuth.pairingCode,
+            qrSvg
+        }, cleanNet);
     }
 
-    return { start, stop, getInfo, refreshNetwork: refreshCachedNetInfo, getClientCount: () => clients.size };
+    return { start, stop, getInfo, rotateAuth, refreshNetwork: refreshCachedNetInfo, getClientCount: () => clients.size };
 }
 
 module.exports = {

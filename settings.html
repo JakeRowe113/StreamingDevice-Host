@@ -1343,6 +1343,10 @@
                     <div style="display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1;">
                         <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em;">Remote URL</div>
                         <div id="settings-remote-url" style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 1.05rem; font-weight: 600; color: #ffffff; word-break: break-all;">Detecting LAN IP...</div>
+                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                            <span style="font-size: 0.82rem; color: var(--text-muted);">Pairing Code: <strong id="settings-remote-code" style="color: #ffffff; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.14em;">------</strong></span>
+                            <button type="button" class="btn-mini" onclick="resetPhoneRemotePairing()">Reset Code</button>
+                        </div>
                         <div id="settings-remote-net" style="font-size: 0.84rem; color: var(--text-muted);">Checking network interface...</div>
                     </div>
                 </div>
@@ -4441,6 +4445,8 @@
                 qrEl.innerHTML = info.qrSvg;
             }
             urlEl.textContent = info.url || `http://${info.ip}:${info.port}`;
+            const codeEl = document.getElementById('settings-remote-code');
+            if (codeEl) codeEl.textContent = info.pairingCode || '------';
             if (netEl) {
                 if (info.mode === 'router-lan') {
                     const label = escapeUiText(info.routerName || 'Router');
@@ -4467,6 +4473,15 @@
             } catch (e) {
                 applyPhoneRemoteUi({ ok: false, enabled: Boolean(enabled), running: Boolean(enabled) });
             }
+        }
+
+        async function resetPhoneRemotePairing() {
+            try {
+                const { ipcRenderer } = require('electron');
+                const info = await ipcRenderer.invoke('rotate-phone-remote-token');
+                applyPhoneRemoteUi(info);
+                notifySettingToast('Pairing Reset', 'Generated a new QR token & 6-digit pairing code.');
+            } catch (e) {}
         }
 
         async function refreshPhoneRemoteCard() {

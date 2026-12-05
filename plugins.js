@@ -9,6 +9,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const https = require('https');
+const crypto = require('crypto');
 const { execFile, spawn } = require('child_process');
 
 const CONFIG_DIR = path.join(os.homedir(), '.config', 'streaming-device');
@@ -46,6 +47,9 @@ function loadPluginsConfig() {
 function savePluginsConfig(partial) {
     ensureDir(CONFIG_DIR);
     const merged = Object.assign({}, loadPluginsConfig(), partial || {});
+    if (merged.repoUrl && !/^https:\/\/github\.com\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+(?:\.git)?$/i.test(merged.repoUrl.trim())) {
+        merged.repoUrl = DEFAULT_PLUGINS_REPO;
+    }
     try {
         fs.writeFileSync(PLUGINS_CONFIG_FILE, JSON.stringify(merged, null, 2), { mode: 0o600 });
     } catch (e) {}
@@ -498,6 +502,7 @@ async function installPlugin(pluginId, onLog = null) {
     fs.writeFileSync(path.join(pluginDir, 'plugin.json'), JSON.stringify(manifest, null, 2), { mode: 0o644 });
 
     const files = Array.isArray(manifest.files) ? manifest.files : [];
+    const expectedHashes = (manifest.sha256 && typeof manifest.sha256 === 'object') ? manifest.sha256 : null;
     for (const relPath of files) {
         if (!relPath || relPath.includes('..') || path.isAbsolute(relPath)) continue;
         log(`Downloading ${pluginId}/${relPath}...`);
@@ -505,6 +510,12 @@ async function installPlugin(pluginId, onLog = null) {
         const fRes = await httpsGetText(fileUrl, 20000);
         if (!fRes.ok) {
             return { ok: false, message: `Failed to download ${relPath}: ${fRes.message}` };
+        }
+        if (expectedHashes && typeof expectedHashes[relPath] === 'string' && expectedHashes[relPath].trim()) {
+            const actualHash = crypto.createHash('sha256').update(fRes.text, 'utf8').digest('hex');
+            if (actualHash !== expectedHashes[relPath].trim().toLowerCase()) {
+                return { ok: false, message: `SHA-256 verification failed for ${relPath}. Aborting install.` };
+            }
         }
         const destPath = path.join(pluginDir, relPath);
         ensureDir(path.dirname(destPath));

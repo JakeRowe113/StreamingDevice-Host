@@ -365,9 +365,14 @@ ResultInactive=yes
 ResultActive=yes
 EOF
 
-# Sudoers fallback for shutdown/suspend/hibernate/rfkill/power-helper/network-helper/on-demand plugin helper commands
+# Sudoers rules for shutdown/suspend/hibernate/rfkill and root-owned helper scripts ONLY
+LIBEXEC_DIR="/usr/local/libexec/streaming-device"
+mkdir -p "${LIBEXEC_DIR}"
+chown root:root "${LIBEXEC_DIR}"
+chmod 0755 "${LIBEXEC_DIR}"
+
 cat > /etc/sudoers.d/streaming-kiosk <<EOF
-${KIOSK_USER} ALL=(root) NOPASSWD: /sbin/shutdown, /usr/sbin/rfkill, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, /usr/bin/systemctl suspend, /usr/bin/systemctl hibernate, ${APP_DIR}/power-helper.sh, ${APP_DIR}/network-helper.sh, /home/${KIOSK_USER}/.config/streaming-device/plugins/*/*-helper.sh
+${KIOSK_USER} ALL=(root) NOPASSWD: /sbin/shutdown, /usr/sbin/rfkill, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, /usr/bin/systemctl suspend, /usr/bin/systemctl hibernate, ${LIBEXEC_DIR}/power-helper.sh, ${LIBEXEC_DIR}/network-helper.sh, ${LIBEXEC_DIR}/travel-router-helper.sh
 EOF
 chmod 0440 /etc/sudoers.d/streaming-kiosk
 
@@ -405,6 +410,18 @@ else
     sudo -u "${KIOSK_USER}" git clone --branch "${REPO_BRANCH}" "${REPO_URL}" "${APP_DIR}"
 fi
 chmod +x "${APP_DIR}/power-helper.sh" "${APP_DIR}/network-helper.sh" 2>/dev/null || true
+
+# Sync root-owned copies of privileged helper scripts into /usr/local/libexec/streaming-device
+for helper_name in power-helper.sh network-helper.sh; do
+    if [[ -f "${APP_DIR}/${helper_name}" ]]; then
+        install -o root -g root -m 0755 "${APP_DIR}/${helper_name}" "${LIBEXEC_DIR}/${helper_name}"
+    fi
+done
+TR_PLUGIN_HELPER="/home/${KIOSK_USER}/.config/streaming-device/plugins/travel-router/travel-router-helper.sh"
+if [[ -f "${TR_PLUGIN_HELPER}" ]]; then
+    install -o root -g root -m 0755 "${TR_PLUGIN_HELPER}" "${LIBEXEC_DIR}/travel-router-helper.sh"
+fi
+log_ok "Installed root-owned privileged helpers in ${LIBEXEC_DIR}"
 
 # Create untracked local package.json (preserved across OTA git updates)
 if [[ ! -f "${APP_DIR}/package.json" ]]; then

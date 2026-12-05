@@ -253,7 +253,12 @@
 
     <script>
         const urlParams = new URLSearchParams(window.location.search);
-        const targetUrl = urlParams.get('url');
+        const rawTargetUrl = String(urlParams.get('url') || '').trim();
+        const targetUrl = /^https?:\/\//i.test(rawTargetUrl) ? rawTargetUrl : '';
+        if (rawTargetUrl && !targetUrl) {
+            console.warn('Blocked non-HTTP(S) viewer URL:', rawTargetUrl);
+            window.location.href = 'index.html';
+        }
         const isTv = urlParams.get('ua') === 'tv';
         const viewer = document.getElementById('viewer-frame');
 

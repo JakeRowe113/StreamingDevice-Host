@@ -8,6 +8,7 @@ let pinTargetProfileId = null;
 let pinTargetReservationId = null;
 let pinModalMode = 'reservation'; // 'reservation' | 'login' | 'edit'
 let pinModalOpenedAt = 0;
+const pinFailTracker = {}; // { [profileId]: { count, lockedUntil } }
 
 function isControllerNavActive() {
     return document.body.classList.contains('gp-nav-active');
@@ -527,12 +528,23 @@ function submitPinUnlock() {
     const errEl = document.getElementById('pin-error');
     const dotsEl = document.getElementById('pin-dots');
 
+    const trackerKey = pinTargetProfileId || 'default';
+    const rec = pinFailTracker[trackerKey] || { count: 0, lockedUntil: 0 };
+    if (rec.lockedUntil > Date.now()) {
+        const waitSec = Math.ceil((rec.lockedUntil - Date.now()) / 1000);
+        pinEntryBuffer = '';
+        renderPinDots();
+        if (errEl) errEl.textContent = `Too many failed attempts. Try again in ${waitSec}s.`;
+        return;
+    }
+
     if (pinEntryBuffer.length < 4) {
         if (errEl) errEl.textContent = 'Enter at least 4 digits.';
         return;
     }
 
     if (pinTargetProfileId && window.ProfileStore.verifyPin(pinTargetProfileId, pinEntryBuffer)) {
+        delete pinFailTracker[trackerKey];
         const verifiedProfileId = pinTargetProfileId;
         const verifiedMode = pinModalMode;
         const verifiedResId = pinTargetReservationId;
@@ -556,9 +568,18 @@ function submitPinUnlock() {
         return;
     }
 
+    rec.count += 1;
+    let errMsg = 'Incorrect PIN. Please try again.';
+    if (rec.count >= 5) {
+        rec.lockedUntil = Date.now() + 30000;
+        rec.count = 0;
+        errMsg = 'Too many failed attempts. Locked for 30s.';
+    }
+    pinFailTracker[trackerKey] = rec;
+
     pinEntryBuffer = '';
     renderPinDots();
-    if (errEl) errEl.textContent = 'Incorrect PIN. Please try again.';
+    if (errEl) errEl.textContent = errMsg;
     if (dotsEl) {
         dotsEl.classList.remove('shake');
         void dotsEl.offsetWidth;
