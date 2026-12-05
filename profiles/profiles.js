@@ -618,6 +618,12 @@ async function refreshPhoneRemoteCornerCard() {
     }
 }
 
+window.addEventListener('storage', (e) => {
+    if (e && e.key === 'device_reservations_v1') {
+        renderProfiles();
+    }
+});
+
 document.addEventListener('DOMContentLoaded', () => {
     renderProfiles();
     playStartupSoundOnBoot();

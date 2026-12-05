@@ -87,9 +87,9 @@
         /* Segmented Mode Tabs */
         .mode-tabs {
             display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 6px;
-            margin: 0 18px 12px 18px;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 4px;
+            margin: 0 14px 12px 14px;
             padding: 4px;
             background: var(--surface);
             border: 1px solid var(--border);
@@ -101,14 +101,14 @@
             background: transparent;
             border: none;
             color: var(--muted);
-            font-size: 0.86rem;
+            font-size: 0.78rem;
             font-weight: 600;
-            padding: 9px 6px;
+            padding: 9px 4px;
             border-radius: 10px;
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 6px;
+            gap: 5px;
             cursor: pointer;
             transition: background-color 0.16s ease, color 0.16s ease;
         }
@@ -395,22 +395,35 @@
         }
 
         /* === MOUSE / TRACKPAD PANEL === */
+        .trackpad-shell {
+            flex: 1;
+            min-height: 280px;
+            display: flex;
+            flex-direction: column;
+            border-radius: 22px;
+            background: radial-gradient(circle at 46% 36%, #17171d 0%, #0b0b0f 100%);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 18px 44px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+            overflow: hidden;
+        }
+
+        .trackpad-top {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            position: relative;
+        }
+
         .trackpad {
             flex: 1;
-            min-height: 220px;
-            background: radial-gradient(circle at 50% 40%, #141419 0%, #0a0a0d 100%);
-            border: 1px solid var(--border);
-            border-radius: 22px;
+            min-width: 0;
             position: relative;
             touch-action: none;
             display: flex;
-            flex-direction: column;
             align-items: center;
             justify-content: center;
-            gap: 6px;
-            color: #52525b;
-            font-size: 0.84rem;
-            overflow: hidden;
+            color: #3f3f46;
+            font-size: 0.78rem;
         }
 
         .trackpad-hint {
@@ -418,22 +431,91 @@
             text-align: center;
             line-height: 1.5;
             padding: 0 20px;
+            opacity: 0.7;
         }
 
-        .mouse-buttons {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 10px;
-            margin-top: 10px;
+        .trackpad-scroll-rail {
+            width: 44px;
             flex-shrink: 0;
+            border-left: 1px solid rgba(255, 255, 255, 0.06);
+            background: rgba(255, 255, 255, 0.015);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 0;
+            touch-action: none;
         }
 
-        .scroll-buttons {
+        .scroll-arrow-btn {
+            width: 36px;
+            height: 44px;
+            border-radius: 10px;
+            background: transparent;
+            border: none;
+            color: #71717a;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            touch-action: none;
+            transition: color 0.12s ease, background-color 0.12s ease;
+        }
+
+        .scroll-arrow-btn svg {
+            width: 18px;
+            height: 18px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 2.1;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .scroll-arrow-btn:active,
+        .scroll-arrow-btn.pressed {
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .scroll-rail-dots {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            opacity: 0.25;
+            pointer-events: none;
+        }
+
+        .scroll-rail-dots span {
+            width: 3px;
+            height: 3px;
+            border-radius: 50%;
+            background: #a1a1aa;
+        }
+
+        .trackpad-click-bar {
+            height: 68px;
+            flex-shrink: 0;
             display: grid;
             grid-template-columns: 1fr 1fr;
-            gap: 10px;
-            margin-top: 10px;
-            flex-shrink: 0;
+            border-top: 1px solid rgba(255, 255, 255, 0.09);
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .trackpad-click-btn {
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            touch-action: manipulation;
+            transition: background-color 0.1s ease;
+        }
+
+        .trackpad-click-btn:first-child {
+            border-right: 1px solid rgba(255, 255, 255, 0.09);
+        }
+
+        .trackpad-click-btn:active {
+            background: rgba(255, 255, 255, 0.1);
         }
 
         /* === KEYBOARD PANEL === */
@@ -510,6 +592,427 @@
             grid-template-columns: repeat(4, 1fr);
             gap: 8px;
         }
+
+        /* === MORE & RESERVATIONS PANEL === */
+        .more-scroll {
+            flex: 1;
+            min-height: 0;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            padding-bottom: 16px;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .more-card-btn {
+            width: 100%;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 16px;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            cursor: pointer;
+            text-align: left;
+            transition: background-color 0.14s ease, border-color 0.14s ease;
+        }
+
+        .more-card-btn:active {
+            background: var(--surface-2);
+            border-color: rgba(255, 255, 255, 0.25);
+        }
+
+        .more-card-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 0;
+        }
+
+        .more-card-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 11px;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .more-card-icon svg {
+            width: 19px;
+            height: 19px;
+            stroke: #ffffff;
+            fill: none;
+            stroke-width: 1.8;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .more-card-title {
+            font-size: 0.96rem;
+            font-weight: 600;
+            color: #ffffff;
+        }
+
+        .more-card-sub {
+            font-size: 0.78rem;
+            color: var(--muted);
+            margin-top: 2px;
+        }
+
+        .sub-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-shrink: 0;
+            margin-bottom: 10px;
+        }
+
+        .sub-back-btn {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            color: #e4e4e7;
+            border-radius: 10px;
+            padding: 7px 12px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            cursor: pointer;
+        }
+
+        .sub-primary-btn {
+            background: #ffffff;
+            color: #000000;
+            border: none;
+            border-radius: 10px;
+            padding: 8px 14px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .res-form {
+            display: none;
+            flex-direction: column;
+            gap: 10px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 14px;
+            margin-bottom: 12px;
+            flex-shrink: 0;
+        }
+
+        .res-form.open {
+            display: flex;
+        }
+
+        .res-field {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .res-field label {
+            font-size: 0.74rem;
+            color: var(--muted);
+            font-weight: 500;
+        }
+
+        .res-input, .res-select {
+            width: 100%;
+            background: #000000;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: #ffffff;
+            border-radius: 10px;
+            padding: 10px 12px;
+            font-size: 0.9rem;
+            outline: none;
+            color-scheme: dark;
+            user-select: text;
+            -webkit-user-select: text;
+        }
+
+        .res-row-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .res-error {
+            font-size: 0.78rem;
+            color: #f87171;
+            display: none;
+        }
+
+        .res-error.visible {
+            display: block;
+        }
+
+        .res-item {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 13px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .res-item.active-now {
+            border-color: rgba(34, 197, 94, 0.45);
+        }
+
+        .res-item-top {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .res-item-title {
+            font-size: 0.94rem;
+            font-weight: 600;
+            color: #ffffff;
+        }
+
+        .res-item-meta {
+            font-size: 0.78rem;
+            color: var(--muted);
+            margin-top: 3px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .res-owner-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            display: inline-block;
+            flex-shrink: 0;
+        }
+
+        .res-item-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .res-mini-btn {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #e4e4e7;
+            border-radius: 8px;
+            padding: 6px 11px;
+            font-size: 0.76rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .res-mini-btn.danger {
+            color: #f87171;
+            border-color: rgba(239, 68, 68, 0.25);
+            background: rgba(239, 68, 68, 0.08);
+        }
+
+        .res-empty {
+            text-align: center;
+            color: #71717a;
+            font-size: 0.86rem;
+            padding: 36px 16px;
+        }
+
+        /* === APPS, ALARMS & SLEEP TIMER, POWER SUB-PAGES === */
+        .sub-section-title {
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: #71717a;
+            margin: 6px 2px 2px 2px;
+        }
+
+        .app-chip-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+        }
+
+        .app-chip {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 13px;
+            padding: 13px 12px;
+            color: #ffffff;
+            font-size: 0.88rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            cursor: pointer;
+            text-align: left;
+            overflow: hidden;
+            transition: background-color 0.12s ease, transform 0.1s ease;
+        }
+
+        .app-chip:active {
+            background: var(--surface-2);
+            transform: scale(0.97);
+        }
+
+        .app-chip-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        .app-chip-name {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .sleep-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .sleep-presets {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 6px;
+        }
+
+        .sleep-preset-btn {
+            background: #000000;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: #e4e4e7;
+            border-radius: 10px;
+            padding: 9px 4px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .sleep-preset-btn:active {
+            background: #ffffff;
+            color: #000000;
+        }
+
+        .sleep-active-bar {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 12px;
+            border-radius: 11px;
+            background: rgba(56, 189, 248, 0.1);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            color: #7dd3fc;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .sleep-active-bar.visible {
+            display: flex;
+        }
+
+        .alarm-row {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 12px 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .alarm-time {
+            font-size: 1.25rem;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+            color: #ffffff;
+        }
+
+        .alarm-row.disabled .alarm-time {
+            color: #71717a;
+        }
+
+        .alarm-controls {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .alarm-toggle {
+            width: 22px;
+            height: 22px;
+            accent-color: #ffffff;
+        }
+
+        .power-card-btn {
+            width: 100%;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 16px;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            cursor: pointer;
+            text-align: left;
+            transition: background-color 0.12s ease, border-color 0.12s ease;
+        }
+
+        .power-card-btn.primary {
+            background: #ffffff;
+            border-color: #ffffff;
+            color: #000000;
+        }
+
+        .power-card-btn.primary .more-card-title,
+        .power-card-btn.primary .more-card-sub {
+            color: #000000;
+        }
+
+        .power-card-btn.primary .more-card-sub {
+            opacity: 0.65;
+        }
+
+        .power-card-btn.danger {
+            background: rgba(239, 68, 68, 0.08);
+            border-color: rgba(239, 68, 68, 0.25);
+        }
+
+        .power-card-btn.danger .more-card-title {
+            color: #f87171;
+        }
+
+        .power-feedback {
+            font-size: 0.82rem;
+            color: #4ade80;
+            text-align: center;
+            min-height: 18px;
+        }
     </style>
 </head>
 <body>
@@ -539,7 +1042,11 @@
         </button>
         <button class="mode-tab" data-panel="panel-keyboard" onclick="setMode('panel-keyboard')">
             <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="6" y1="10" x2="6.01" y2="10"></line><line x1="10" y1="10" x2="10.01" y2="10"></line><line x1="14" y1="10" x2="14.01" y2="10"></line><line x1="18" y1="10" x2="18.01" y2="10"></line><line x1="7" y1="15" x2="17" y2="15"></line></svg>
-            Keyboard
+            Keys
+        </button>
+        <button class="mode-tab" data-panel="panel-more" onclick="setMode('panel-more')">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.2"></circle><circle cx="19" cy="12" r="1.2"></circle><circle cx="5" cy="12" r="1.2"></circle></svg>
+            More
         </button>
     </div>
 
@@ -612,21 +1119,27 @@
 
         <!-- MOUSE / TRACKPAD PANEL -->
         <section id="panel-mouse" class="panel">
-            <div class="trackpad" id="trackpad">
-                <div class="trackpad-hint">
-                    1-finger drag to move cursor<br>
-                    Tap to click &middot; 2-finger drag to scroll
+            <div class="trackpad-shell">
+                <div class="trackpad-top">
+                    <div class="trackpad" id="trackpad">
+                        <div class="trackpad-hint">Drag to move &middot; Tap to click</div>
+                    </div>
+                    <div class="trackpad-scroll-rail" aria-label="Scroll controls">
+                        <button class="scroll-arrow-btn" data-repeat-scroll="140" aria-label="Scroll Up">
+                            <svg viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"></polyline></svg>
+                        </button>
+                        <div class="scroll-rail-dots" aria-hidden="true">
+                            <span></span><span></span><span></span>
+                        </div>
+                        <button class="scroll-arrow-btn" data-repeat-scroll="-140" aria-label="Scroll Down">
+                            <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                        </button>
+                    </div>
                 </div>
-            </div>
-
-            <div class="mouse-buttons">
-                <button class="pill-btn" onclick="sendMouseClick('left')">Left Click</button>
-                <button class="pill-btn" onclick="sendMouseClick('right')">Right Click</button>
-            </div>
-
-            <div class="scroll-buttons">
-                <button class="pill-btn" onclick="sendMouseScroll(0, 140)">Scroll Up</button>
-                <button class="pill-btn" onclick="sendMouseScroll(0, -140)">Scroll Down</button>
+                <div class="trackpad-click-bar">
+                    <button class="trackpad-click-btn" onclick="sendMouseClick('left')" aria-label="Left Click"></button>
+                    <button class="trackpad-click-btn" onclick="sendMouseClick('right')" aria-label="Right Click"></button>
+                </div>
             </div>
         </section>
 
@@ -657,6 +1170,219 @@
                     <button class="pill-btn" onclick="sendNav('up')">&uarr;</button>
                     <button class="pill-btn" onclick="sendNav('down')">&darr;</button>
                     <button class="pill-btn" onclick="sendNav('right')">&rarr;</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- MORE PANEL -->
+        <section id="panel-more" class="panel">
+            <!-- More Menu -->
+            <div id="more-menu-view" class="more-scroll">
+                <button class="more-card-btn" onclick="openMoreSubView('more-apps-view')">
+                    <div class="more-card-left">
+                        <div class="more-card-icon">
+                            <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>
+                        </div>
+                        <div>
+                            <div class="more-card-title">Apps &amp; Send URL</div>
+                            <div class="more-card-sub">Launch apps or open any link on TV</div>
+                        </div>
+                    </div>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#71717a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                </button>
+
+                <button class="more-card-btn" onclick="openMoreSubView('more-clock-view')">
+                    <div class="more-card-left">
+                        <div class="more-card-icon">
+                            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15.5 14"></polyline></svg>
+                        </div>
+                        <div>
+                            <div class="more-card-title">Alarms &amp; Sleep Timer</div>
+                            <div class="more-card-sub" id="more-clock-summary">Set TV sleep countdown or alarms</div>
+                        </div>
+                    </div>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#71717a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                </button>
+
+                <button class="more-card-btn" onclick="openMoreSubView('more-res-view')">
+                    <div class="more-card-left">
+                        <div class="more-card-icon">
+                            <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                        </div>
+                        <div>
+                            <div class="more-card-title">Manage Reservations</div>
+                            <div class="more-card-sub" id="more-res-summary">View, add, or remove TV reservations</div>
+                        </div>
+                    </div>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#71717a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                </button>
+
+                <button class="more-card-btn" onclick="openMoreSubView('more-power-view')">
+                    <div class="more-card-left">
+                        <div class="more-card-icon">
+                            <svg viewBox="0 0 24 24"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path><line x1="12" y1="2" x2="12" y2="12"></line></svg>
+                        </div>
+                        <div>
+                            <div class="more-card-title">Power</div>
+                            <div class="more-card-sub">Sleep, reboot, shut down, or reload TV</div>
+                        </div>
+                    </div>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#71717a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                </button>
+            </div>
+
+            <!-- Apps & Send URL Sub-View -->
+            <div id="more-apps-view" class="more-subview" style="display: none; flex: 1; min-height: 0; flex-direction: column;">
+                <div class="sub-header">
+                    <button class="sub-back-btn" onclick="closeMoreSubViews()">&lsaquo; More</button>
+                    <span style="font-size: 0.9rem; font-weight: 600;">Apps &amp; Send URL</span>
+                    <span style="width: 56px;"></span>
+                </div>
+
+                <div class="more-scroll">
+                    <div class="sleep-card">
+                        <div class="sub-section-title" style="margin-top: 0;">Send URL to TV</div>
+                        <div class="kb-input-row">
+                            <input type="url" id="cast-url-input" class="res-input" placeholder="https://..." autocomplete="off" autocapitalize="none" spellcheck="false" onkeydown="if(event.key==='Enter') sendUrlToTv()">
+                            <button class="sub-primary-btn" style="border-radius: 10px; padding: 0 14px;" onclick="sendUrlToTv()">Open</button>
+                        </div>
+                        <div id="cast-url-status" style="font-size: 0.76rem; color: var(--muted); display: none;"></div>
+                    </div>
+
+                    <div id="phone-apps-list" style="display: flex; flex-direction: column; gap: 10px;"></div>
+                </div>
+            </div>
+
+            <!-- Alarms & Sleep Timer Sub-View -->
+            <div id="more-clock-view" class="more-subview" style="display: none; flex: 1; min-height: 0; flex-direction: column;">
+                <div class="sub-header">
+                    <button class="sub-back-btn" onclick="closeMoreSubViews()">&lsaquo; More</button>
+                    <span style="font-size: 0.9rem; font-weight: 600;">Alarms &amp; Sleep Timer</span>
+                    <span style="width: 56px;"></span>
+                </div>
+
+                <div class="more-scroll">
+                    <div class="sleep-card">
+                        <div class="sub-section-title" style="margin-top: 0;">TV Sleep Timer</div>
+                        <div id="sleep-active-bar" class="sleep-active-bar">
+                            <span id="sleep-countdown-text">Sleeping in --:--</span>
+                            <button class="res-mini-btn danger" onclick="setPhoneSleepTimer(0)">Cancel</button>
+                        </div>
+                        <div class="sleep-presets">
+                            <button class="sleep-preset-btn" onclick="setPhoneSleepTimer(15)">15m</button>
+                            <button class="sleep-preset-btn" onclick="setPhoneSleepTimer(30)">30m</button>
+                            <button class="sleep-preset-btn" onclick="setPhoneSleepTimer(45)">45m</button>
+                            <button class="sleep-preset-btn" onclick="setPhoneSleepTimer(60)">60m</button>
+                            <button class="sleep-preset-btn" onclick="setPhoneSleepTimer(90)">90m</button>
+                        </div>
+                    </div>
+
+                    <div class="sleep-card">
+                        <div class="sub-section-title" style="margin-top: 0;">Add Alarm</div>
+                        <div class="kb-input-row">
+                            <input type="time" id="phone-alarm-time" class="res-input" value="07:30">
+                            <button class="sub-primary-btn" style="border-radius: 10px; padding: 0 16px;" onclick="addPhoneAlarm()">Add</button>
+                        </div>
+                    </div>
+
+                    <div class="sub-section-title">Alarms</div>
+                    <div id="phone-alarms-list" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                </div>
+            </div>
+
+            <!-- Reservations Sub-View -->
+            <div id="more-res-view" class="more-subview" style="display: none; flex: 1; min-height: 0; flex-direction: column;">
+                <div class="sub-header">
+                    <button class="sub-back-btn" onclick="closeMoreSubViews()">&lsaquo; More</button>
+                    <button class="sub-primary-btn" id="res-toggle-form-btn" onclick="openReservationForm(null)">+ Reserve</button>
+                </div>
+
+                <div id="res-form" class="res-form">
+                    <div class="res-field">
+                        <label for="res-title-input">Title</label>
+                        <input type="text" id="res-title-input" class="res-input" placeholder="e.g. Movie Night, Big Game" maxlength="60">
+                    </div>
+
+                    <div class="res-row-2">
+                        <div class="res-field">
+                            <label for="res-owner-select">Profile</label>
+                            <select id="res-owner-select" class="res-select"></select>
+                        </div>
+                        <div class="res-field">
+                            <label for="res-date-input">Date</label>
+                            <input type="date" id="res-date-input" class="res-input">
+                        </div>
+                    </div>
+
+                    <label class="kb-toggle-row" style="padding: 9px 12px;">
+                        <span>All Day</span>
+                        <input type="checkbox" id="res-allday-toggle" onchange="toggleResAllDay(this.checked)">
+                    </label>
+
+                    <div id="res-time-row" class="res-row-2">
+                        <div class="res-field">
+                            <label for="res-start-input">Start</label>
+                            <input type="time" id="res-start-input" class="res-input">
+                        </div>
+                        <div class="res-field">
+                            <label for="res-end-input">End</label>
+                            <input type="time" id="res-end-input" class="res-input">
+                        </div>
+                    </div>
+
+                    <div id="res-error" class="res-error"></div>
+
+                    <div class="res-row-2" style="margin-top: 2px;">
+                        <button class="pill-btn" style="padding: 10px;" onclick="closeReservationForm()">Cancel</button>
+                        <button class="sub-primary-btn" style="padding: 10px; border-radius: 14px;" id="res-save-btn" onclick="savePhoneReservation()">Save</button>
+                    </div>
+                </div>
+
+                <div id="res-list" class="more-scroll"></div>
+            </div>
+
+            <!-- Power Controls Sub-View -->
+            <div id="more-power-view" class="more-subview" style="display: none; flex: 1; min-height: 0; flex-direction: column;">
+                <div class="sub-header">
+                    <button class="sub-back-btn" onclick="closeMoreSubViews()">&lsaquo; More</button>
+                    <span style="font-size: 0.9rem; font-weight: 600;">Power</span>
+                    <span style="width: 56px;"></span>
+                </div>
+
+                <div class="more-scroll">
+                    <button class="power-card-btn primary" onclick="triggerPhonePower('sleep')">
+                        <div>
+                            <div class="more-card-title">Sleep</div>
+                            <div class="more-card-sub">Put TV device to sleep</div>
+                        </div>
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+                    </button>
+
+                    <button class="power-card-btn" onclick="triggerPhonePower('reload')">
+                        <div>
+                            <div class="more-card-title">Reload TV Home</div>
+                            <div class="more-card-sub">Return to Home &amp; refresh UI</div>
+                        </div>
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+                    </button>
+
+                    <button class="power-card-btn" id="power-reboot-btn" onclick="triggerPhonePower('reboot')">
+                        <div>
+                            <div class="more-card-title" id="power-reboot-title">Reboot</div>
+                            <div class="more-card-sub">Restart the device</div>
+                        </div>
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
+                    </button>
+
+                    <button class="power-card-btn danger" id="power-shutdown-btn" onclick="triggerPhonePower('shutdown')">
+                        <div>
+                            <div class="more-card-title" id="power-shutdown-title">Shut Down</div>
+                            <div class="more-card-sub">Power off completely</div>
+                        </div>
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path><line x1="12" y1="2" x2="12" y2="12"></line></svg>
+                    </button>
+
+                    <div id="power-feedback" class="power-feedback"></div>
                 </div>
             </div>
         </section>
@@ -749,15 +1475,27 @@
                     const inp = document.getElementById('kb-input');
                     if (inp) inp.focus();
                 }, 80);
+            } else if (panelId === 'panel-more') {
+                loadPhoneReservations();
+                loadPhoneAlarmsAndSleep();
             }
         }
 
-        // Hold-to-repeat on D-pad directions and volume buttons
+        // Hold-to-repeat on D-pad directions, volume buttons, and trackpad scroll arrows
         function bindRepeatButtons() {
-            document.querySelectorAll('[data-repeat], [data-repeat-nav]').forEach(btn => {
+            document.querySelectorAll('[data-repeat], [data-repeat-nav], [data-repeat-scroll]').forEach(btn => {
                 const action = btn.dataset.repeat || btn.dataset.repeatNav;
+                const scrollDelta = btn.dataset.repeatScroll !== undefined ? Number(btn.dataset.repeatScroll) : null;
                 let delayTimer = null;
                 let repTimer = null;
+
+                const fire = () => {
+                    if (scrollDelta !== null) {
+                        sendMouseScroll(0, scrollDelta);
+                    } else if (action) {
+                        sendNav(action);
+                    }
+                };
 
                 const stop = () => {
                     clearTimeout(delayTimer);
@@ -767,13 +1505,14 @@
 
                 const start = (e) => {
                     e.preventDefault();
+                    e.stopPropagation();
                     btn.classList.add('pressed');
-                    sendNav(action);
+                    fire();
                     clearTimeout(delayTimer);
                     clearInterval(repTimer);
                     delayTimer = setTimeout(() => {
-                        repTimer = setInterval(() => sendNav(action), 115);
-                    }, 340);
+                        repTimer = setInterval(fire, 115);
+                    }, 300);
                 };
 
                 btn.addEventListener('pointerdown', start);
@@ -952,6 +1691,480 @@
                 sendKey('Return');
             }
             input.value = '';
+        }
+
+        // ==========================================
+        // MORE -> RESERVATIONS MANAGER
+        // ==========================================
+        let phoneResData = { reservations: [], profiles: [], activeProfileId: 'default', timeFormat: '12h' };
+        let editingPhoneResId = null;
+
+        function escapeHtml(s) {
+            return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+
+        function formatPhoneTime(timeStr) {
+            if (!timeStr) return '';
+            const [hhStr, mmStr] = String(timeStr).split(':');
+            const hh = parseInt(hhStr, 10), mm = parseInt(mmStr, 10);
+            if (isNaN(hh) || isNaN(mm)) return timeStr;
+            const pad = n => String(n).padStart(2, '0');
+            if ((phoneResData.timeFormat || '12h').startsWith('24h')) return `${pad(hh)}:${pad(mm)}`;
+            const ap = hh >= 12 ? 'PM' : 'AM';
+            return `${hh % 12 || 12}:${pad(mm)} ${ap}`;
+        }
+
+        function formatPhoneDate(dateStr) {
+            if (!dateStr) return '';
+            try {
+                const d = new Date(`${dateStr}T12:00:00`);
+                return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+            } catch (e) { return dateStr; }
+        }
+
+        function isResActiveNow(r) {
+            if (!r || !r.date) return false;
+            const allDay = Boolean(r.allDay || (r.startTime === '00:00' && r.endTime === '23:59'));
+            const s = new Date(`${r.date}T${allDay ? '00:00' : r.startTime}:00`).getTime();
+            const e = allDay ? new Date(`${r.date}T23:59:59.999`).getTime() : new Date(`${r.date}T${r.endTime}:00`).getTime();
+            const now = Date.now();
+            return !isNaN(s) && !isNaN(e) && now >= s && now < e;
+        }
+
+        function openMoreSubView(viewId) {
+            document.getElementById('more-menu-view').style.display = 'none';
+            document.querySelectorAll('.more-subview').forEach(v => { v.style.display = 'none'; });
+            const el = document.getElementById(viewId);
+            if (el) el.style.display = 'flex';
+            if (viewId === 'more-res-view') loadPhoneReservations();
+            if (viewId === 'more-apps-view') loadPhoneApps();
+            if (viewId === 'more-clock-view') loadPhoneAlarmsAndSleep();
+            if (viewId === 'more-power-view') resetPowerConfirm();
+        }
+
+        function closeMoreSubViews() {
+            closeReservationForm();
+            resetPowerConfirm();
+            document.querySelectorAll('.more-subview').forEach(v => { v.style.display = 'none'; });
+            document.getElementById('more-menu-view').style.display = 'flex';
+        }
+
+        // === APPS & SEND URL ===
+        async function loadPhoneApps() {
+            const listEl = document.getElementById('phone-apps-list');
+            if (!listEl) return;
+            try {
+                const res = await fetch('/api/apps', { cache: 'no-store' });
+                const data = await res.json();
+                if (!data || !data.ok) return;
+                listEl.innerHTML = (data.sections || []).filter(s => s.items && s.items.length).map(sec => `
+                    <div class="sub-section-title">${escapeHtml(sec.title)}</div>
+                    <div class="app-chip-grid">
+                        ${sec.items.map(app => {
+                            const safeUrl = encodeURIComponent(app.url || '');
+                            const safeName = encodeURIComponent(app.name || '');
+                            return `
+                                <button class="app-chip" onclick="launchPhoneApp('${safeUrl}', '${safeName}')">
+                                    <span class="app-chip-dot" style="background:${escapeHtml(app.brand || '#ffffff')};"></span>
+                                    <span class="app-chip-name">${escapeHtml(app.name)}</span>
+                                </button>
+                            `;
+                        }).join('')}
+                    </div>
+                `).join('');
+            } catch (e) {}
+        }
+
+        async function launchPhoneApp(encodedUrl, encodedName) {
+            haptic(12);
+            const url = decodeURIComponent(encodedUrl || '');
+            const name = decodeURIComponent(encodedName || '');
+            try {
+                await fetch('/api/launch', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url, name })
+                });
+            } catch (e) {}
+        }
+
+        async function sendUrlToTv() {
+            const input = document.getElementById('cast-url-input');
+            const statusEl = document.getElementById('cast-url-status');
+            const raw = (input && input.value || '').trim();
+            if (!raw) return;
+            haptic(12);
+            try {
+                const res = await fetch('/api/launch', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url: raw })
+                });
+                const data = await res.json();
+                if (statusEl) {
+                    statusEl.style.display = 'block';
+                    statusEl.style.color = data && data.ok ? '#4ade80' : '#f87171';
+                    statusEl.textContent = data && data.ok ? 'Opened on TV' : ((data && data.error) || 'Could not open URL');
+                    setTimeout(() => { statusEl.style.display = 'none'; }, 2500);
+                }
+                if (data && data.ok && input) input.value = '';
+            } catch (e) {}
+        }
+
+        // === ALARMS & SLEEP TIMER ===
+        let phoneClockData = { alarms: [], timeFormat: '12h', sleepTimer: { active: false, endTimeMs: 0 } };
+        let sleepCountdownInterval = null;
+
+        function updateSleepTimerUi() {
+            const bar = document.getElementById('sleep-active-bar');
+            const textEl = document.getElementById('sleep-countdown-text');
+            const summaryEl = document.getElementById('more-clock-summary');
+            const st = phoneClockData.sleepTimer || { active: false, endTimeMs: 0 };
+            const remMs = st.active ? Math.max(0, st.endTimeMs - Date.now()) : 0;
+
+            if (st.active && remMs > 0) {
+                const totalSec = Math.ceil(remMs / 1000);
+                const mins = Math.floor(totalSec / 60);
+                const secs = String(totalSec % 60).padStart(2, '0');
+                if (textEl) textEl.textContent = `Sleeping in ${mins}:${secs}`;
+                if (bar) bar.classList.add('visible');
+                if (summaryEl) summaryEl.textContent = `Sleep timer: ${mins}:${secs} remaining`;
+            } else {
+                if (bar) bar.classList.remove('visible');
+                const enabledCount = (phoneClockData.alarms || []).filter(a => a.enabled).length;
+                if (summaryEl) {
+                    summaryEl.textContent = enabledCount > 0
+                        ? `${enabledCount} active alarm${enabledCount === 1 ? '' : 's'}`
+                        : 'Set TV sleep countdown or alarms';
+                }
+            }
+        }
+
+        function renderPhoneAlarms() {
+            const listEl = document.getElementById('phone-alarms-list');
+            updateSleepTimerUi();
+            if (!listEl) return;
+            const list = phoneClockData.alarms || [];
+            if (list.length === 0) {
+                listEl.innerHTML = '<div class="res-empty" style="padding: 20px;">No alarms set.</div>';
+                return;
+            }
+            listEl.innerHTML = list.map(a => {
+                const safeId = escapeHtml(a.id);
+                return `
+                    <div class="alarm-row ${a.enabled ? '' : 'disabled'}">
+                        <span class="alarm-time">${escapeHtml(formatPhoneTime(a.time))}</span>
+                        <div class="alarm-controls">
+                            <input type="checkbox" class="alarm-toggle" ${a.enabled ? 'checked' : ''} onchange="togglePhoneAlarm('${safeId}', this.checked)">
+                            <button class="res-mini-btn danger" onclick="deletePhoneAlarm('${safeId}')">Delete</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function loadPhoneAlarmsAndSleep() {
+            try {
+                const res = await fetch('/api/alarms', { cache: 'no-store' });
+                const data = await res.json();
+                if (data && data.ok) {
+                    phoneClockData = data;
+                    phoneResData.timeFormat = data.timeFormat || phoneResData.timeFormat;
+                    renderPhoneAlarms();
+                    clearInterval(sleepCountdownInterval);
+                    sleepCountdownInterval = setInterval(updateSleepTimerUi, 1000);
+                }
+            } catch (e) {}
+        }
+
+        async function setPhoneSleepTimer(minutes) {
+            haptic(12);
+            try {
+                const res = await fetch('/api/sleep-timer', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(minutes <= 0 ? { cancel: true } : { minutes })
+                });
+                const data = await res.json();
+                if (data && data.ok) {
+                    phoneClockData.sleepTimer = data;
+                    updateSleepTimerUi();
+                }
+            } catch (e) {}
+        }
+
+        async function addPhoneAlarm() {
+            const inp = document.getElementById('phone-alarm-time');
+            const time = inp ? inp.value : '';
+            if (!time) return;
+            haptic(10);
+            try {
+                const res = await fetch('/api/alarms', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ time })
+                });
+                const data = await res.json();
+                if (data && data.ok) {
+                    phoneClockData.alarms = data.alarms || [];
+                    renderPhoneAlarms();
+                }
+            } catch (e) {}
+        }
+
+        async function togglePhoneAlarm(id, enabled) {
+            haptic(8);
+            try {
+                const res = await fetch(`/api/alarms/${encodeURIComponent(id)}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ enabled: Boolean(enabled) })
+                });
+                const data = await res.json();
+                if (data && data.ok) {
+                    phoneClockData.alarms = data.alarms || [];
+                    renderPhoneAlarms();
+                }
+            } catch (e) {}
+        }
+
+        async function deletePhoneAlarm(id) {
+            haptic(10);
+            try {
+                const res = await fetch(`/api/alarms/${encodeURIComponent(id)}`, { method: 'DELETE' });
+                const data = await res.json();
+                if (data && data.ok) {
+                    phoneClockData.alarms = data.alarms || [];
+                    renderPhoneAlarms();
+                }
+            } catch (e) {}
+        }
+
+        // === POWER CONTROLS ===
+        let pendingPowerConfirm = null;
+        let powerConfirmTimer = null;
+
+        function resetPowerConfirm() {
+            pendingPowerConfirm = null;
+            clearTimeout(powerConfirmTimer);
+            const rt = document.getElementById('power-reboot-title');
+            const st = document.getElementById('power-shutdown-title');
+            if (rt) rt.textContent = 'Reboot';
+            if (st) st.textContent = 'Shut Down';
+        }
+
+        async function triggerPhonePower(action) {
+            const fb = document.getElementById('power-feedback');
+            if ((action === 'reboot' || action === 'shutdown') && pendingPowerConfirm !== action) {
+                resetPowerConfirm();
+                pendingPowerConfirm = action;
+                haptic(10);
+                const el = document.getElementById(action === 'reboot' ? 'power-reboot-title' : 'power-shutdown-title');
+                if (el) el.textContent = action === 'reboot' ? 'Tap again to Reboot' : 'Tap again to Shut Down';
+                powerConfirmTimer = setTimeout(resetPowerConfirm, 4000);
+                return;
+            }
+            resetPowerConfirm();
+            haptic(18);
+            try {
+                const res = await fetch('/api/power', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action })
+                });
+                const data = await res.json();
+                if (fb) {
+                    fb.style.color = data && data.ok ? '#4ade80' : '#f87171';
+                    const labels = { sleep: 'Putting TV to sleep...', reboot: 'Rebooting device...', shutdown: 'Shutting down...', reload: 'Reloading TV Home...' };
+                    fb.textContent = data && data.ok ? (labels[action] || 'Done') : ((data && data.error) || 'Failed');
+                    setTimeout(() => { fb.textContent = ''; }, 3500);
+                }
+            } catch (e) {}
+        }
+
+        function openReservationsView() { openMoreSubView('more-res-view'); }
+        function closeReservationsView() { closeMoreSubViews(); }
+
+        function toggleResAllDay(checked) {
+            const row = document.getElementById('res-time-row');
+            if (row) row.style.display = checked ? 'none' : 'grid';
+        }
+
+        function populateOwnerSelect(selectedId) {
+            const sel = document.getElementById('res-owner-select');
+            if (!sel) return;
+            const profiles = phoneResData.profiles && phoneResData.profiles.length
+                ? phoneResData.profiles
+                : [{ id: 'default', name: 'Default', color: '#38bdf8' }];
+            sel.innerHTML = profiles.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('');
+            const target = selectedId || phoneResData.activeProfileId || profiles[0].id;
+            if (profiles.some(p => p.id === target)) sel.value = target;
+        }
+
+        function openReservationForm(resItem) {
+            const form = document.getElementById('res-form');
+            const errEl = document.getElementById('res-error');
+            if (errEl) { errEl.textContent = ''; errEl.classList.remove('visible'); }
+
+            const now = new Date();
+            const pad = n => String(n).padStart(2, '0');
+            const todayIso = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+            const startH = pad(now.getHours());
+            const endH = pad(Math.min(23, now.getHours() + 2));
+
+            if (resItem) {
+                editingPhoneResId = resItem.id;
+                document.getElementById('res-title-input').value = resItem.title || '';
+                document.getElementById('res-date-input').value = resItem.date || todayIso;
+                const allDay = Boolean(resItem.allDay || (resItem.startTime === '00:00' && resItem.endTime === '23:59'));
+                document.getElementById('res-allday-toggle').checked = allDay;
+                toggleResAllDay(allDay);
+                document.getElementById('res-start-input').value = resItem.startTime || `${startH}:00`;
+                document.getElementById('res-end-input').value = resItem.endTime || `${endH}:00`;
+                populateOwnerSelect(resItem.ownerId);
+                document.getElementById('res-save-btn').textContent = 'Update';
+            } else {
+                editingPhoneResId = null;
+                document.getElementById('res-title-input').value = '';
+                document.getElementById('res-date-input').value = todayIso;
+                document.getElementById('res-allday-toggle').checked = false;
+                toggleResAllDay(false);
+                document.getElementById('res-start-input').value = `${startH}:00`;
+                document.getElementById('res-end-input').value = `${endH}:00`;
+                populateOwnerSelect(null);
+                document.getElementById('res-save-btn').textContent = 'Save';
+            }
+
+            if (form) form.classList.add('open');
+        }
+
+        function closeReservationForm() {
+            editingPhoneResId = null;
+            const form = document.getElementById('res-form');
+            if (form) form.classList.remove('open');
+        }
+
+        function renderPhoneReservations() {
+            const listEl = document.getElementById('res-list');
+            const summaryEl = document.getElementById('more-res-summary');
+            const nowMs = Date.now();
+
+            const upcoming = (phoneResData.reservations || []).filter(r => {
+                if (!r || !r.date) return false;
+                const allDay = Boolean(r.allDay || (r.startTime === '00:00' && r.endTime === '23:59'));
+                const endMs = allDay ? new Date(`${r.date}T23:59:59.999`).getTime() : new Date(`${r.date}T${r.endTime}:00`).getTime();
+                return !isNaN(endMs) && endMs >= nowMs;
+            }).sort((a, b) => {
+                const aS = new Date(`${a.date}T${a.allDay ? '00:00' : a.startTime}:00`).getTime();
+                const bS = new Date(`${b.date}T${b.allDay ? '00:00' : b.startTime}:00`).getTime();
+                return aS - bS;
+            });
+
+            if (summaryEl) {
+                summaryEl.textContent = upcoming.length === 0
+                    ? 'No upcoming reservations'
+                    : `${upcoming.length} active / upcoming reservation${upcoming.length === 1 ? '' : 's'}`;
+            }
+
+            if (!listEl) return;
+            if (upcoming.length === 0) {
+                listEl.innerHTML = '<div class="res-empty">No upcoming reservations. Tap "+ Reserve" to add one.</div>';
+                return;
+            }
+
+            listEl.innerHTML = upcoming.map(r => {
+                const active = isResActiveNow(r);
+                const allDay = Boolean(r.allDay || (r.startTime === '00:00' && r.endTime === '23:59'));
+                const timeText = allDay ? 'All Day' : `${formatPhoneTime(r.startTime)} – ${formatPhoneTime(r.endTime)}`;
+                const safeId = escapeHtml(r.id);
+                return `
+                    <div class="res-item ${active ? 'active-now' : ''}">
+                        <div class="res-item-top">
+                            <div>
+                                <div class="res-item-title">${escapeHtml(r.title)}</div>
+                                <div class="res-item-meta">
+                                    <span class="res-owner-dot" style="background:${escapeHtml(r.ownerColor || '#38bdf8')};"></span>
+                                    <span>${escapeHtml(r.owner || 'Default')}</span>
+                                    <span>&middot;</span>
+                                    <span>${escapeHtml(formatPhoneDate(r.date))}</span>
+                                    <span>&middot;</span>
+                                    <span>${escapeHtml(timeText)}</span>
+                                    ${active ? '<span style="color:#4ade80;font-weight:700;">&middot; Active</span>' : ''}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="res-item-actions">
+                            <button class="res-mini-btn" onclick="editPhoneReservationById('${safeId}')">Edit</button>
+                            <button class="res-mini-btn danger" onclick="deletePhoneReservation('${safeId}')">Delete</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function editPhoneReservationById(id) {
+            const item = (phoneResData.reservations || []).find(r => r && r.id === id);
+            if (item) openReservationForm(item);
+        }
+
+        async function loadPhoneReservations() {
+            try {
+                const res = await fetch('/api/reservations', { cache: 'no-store' });
+                const data = await res.json();
+                if (data && data.ok) {
+                    phoneResData = data;
+                    renderPhoneReservations();
+                }
+            } catch (e) {}
+        }
+
+        async function savePhoneReservation() {
+            const errEl = document.getElementById('res-error');
+            const title = document.getElementById('res-title-input').value.trim();
+            const ownerId = document.getElementById('res-owner-select').value;
+            const date = document.getElementById('res-date-input').value;
+            const allDay = document.getElementById('res-allday-toggle').checked;
+            const startTime = document.getElementById('res-start-input').value;
+            const endTime = document.getElementById('res-end-input').value;
+
+            if (errEl) { errEl.textContent = ''; errEl.classList.remove('visible'); }
+
+            try {
+                const res = await fetch('/api/reservations', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id: editingPhoneResId, title, ownerId, date, allDay, startTime, endTime })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.ok) {
+                    if (errEl) {
+                        errEl.textContent = (data && data.error) || 'Could not save reservation.';
+                        errEl.classList.add('visible');
+                    }
+                    return;
+                }
+                haptic(12);
+                phoneResData.reservations = data.reservations || [];
+                closeReservationForm();
+                renderPhoneReservations();
+            } catch (e) {
+                if (errEl) {
+                    errEl.textContent = 'Connection error.';
+                    errEl.classList.add('visible');
+                }
+            }
+        }
+
+        async function deletePhoneReservation(id) {
+            try {
+                const res = await fetch(`/api/reservations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+                const data = await res.json();
+                if (data && data.ok) {
+                    haptic(10);
+                    phoneResData.reservations = data.reservations || [];
+                    renderPhoneReservations();
+                }
+            } catch (e) {}
         }
 
         bindRepeatButtons();

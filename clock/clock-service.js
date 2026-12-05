@@ -616,6 +616,13 @@
         syncRtcWake(false);
     }, 400);
 
+    window.addEventListener('storage', (e) => {
+        if (e && (e.key === KEYS.alarms || e.key === KEYS.timer)) {
+            emitUpdate();
+            syncRtcWake(false);
+        }
+    });
+
     window.ClockService = {
         getAlarms,
         addAlarm,

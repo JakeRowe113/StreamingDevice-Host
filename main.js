@@ -125,20 +125,32 @@ function configurePermissions(ses) {
 }
 
 let mainWindow = null;
+let activeGuestWebContents = null;
+let viewerFlyoutOpen = false;
 let phoneRemoteServer = null;
 const phoneCursor = { x: 640, y: 360, initialized: false };
+
+function getPhoneInputTarget(x) {
+  if (activeGuestWebContents && !activeGuestWebContents.isDestroyed()) {
+    if (viewerFlyoutOpen && typeof x === 'number' && x < 96) {
+      return mainWindow.webContents;
+    }
+    return activeGuestWebContents;
+  }
+  return mainWindow.webContents;
+}
 
 function handlePhoneRemoteInput(msg) {
   if (!msg || typeof msg !== 'object') return;
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  const wc = mainWindow.webContents;
-  if (!wc || wc.isDestroyed()) return;
+  const hostWc = mainWindow.webContents;
+  if (!hostWc || hostWc.isDestroyed()) return;
 
   try {
     if (msg.type === 'nav') {
       const action = String(msg.action || '');
       if (['home', 'back', 'volume-up', 'volume-down', 'volume-mute'].includes(action)) {
-        wc.send('remote-nav-action', action);
+        hostWc.send('remote-nav-action', action);
         return;
       }
       const keyMap = {
@@ -151,9 +163,10 @@ function handlePhoneRemoteInput(msg) {
       };
       const keyCode = keyMap[action];
       if (keyCode) {
-        wc.sendInputEvent({ type: 'keyDown', keyCode });
-        if (keyCode === 'Space') wc.sendInputEvent({ type: 'char', keyCode: ' ' });
-        wc.sendInputEvent({ type: 'keyUp', keyCode });
+        const targetWc = getPhoneInputTarget();
+        targetWc.sendInputEvent({ type: 'keyDown', keyCode });
+        if (keyCode === 'Space') targetWc.sendInputEvent({ type: 'char', keyCode: ' ' });
+        targetWc.sendInputEvent({ type: 'keyUp', keyCode });
       }
       return;
     }
@@ -170,29 +183,35 @@ function handlePhoneRemoteInput(msg) {
         const dy = Number(msg.dy) || 0;
         phoneCursor.x = Math.max(0, Math.min(w - 1, Math.round(phoneCursor.x + dx)));
         phoneCursor.y = Math.max(0, Math.min(h - 1, Math.round(phoneCursor.y + dy)));
-        wc.sendInputEvent({ type: 'mouseMove', x: phoneCursor.x, y: phoneCursor.y });
-        wc.send('phone-cursor-move', { x: phoneCursor.x, y: phoneCursor.y });
+        hostWc.sendInputEvent({ type: 'mouseMove', x: phoneCursor.x, y: phoneCursor.y });
+        if (activeGuestWebContents && !activeGuestWebContents.isDestroyed()) {
+          activeGuestWebContents.sendInputEvent({ type: 'mouseMove', x: phoneCursor.x, y: phoneCursor.y });
+        }
+        hostWc.send('phone-cursor-move', { x: phoneCursor.x, y: phoneCursor.y });
       } else if (msg.action === 'click') {
         const button = msg.button === 'right' ? 'right' : 'left';
         const cx = phoneCursor.x;
         const cy = phoneCursor.y;
+        const targetWc = getPhoneInputTarget(cx);
         try {
           if (!mainWindow.isFocused()) mainWindow.focus();
+          if (typeof targetWc.focus === 'function') targetWc.focus();
         } catch (e) {}
-        wc.sendInputEvent({ type: 'mouseMove', x: cx, y: cy });
-        wc.sendInputEvent({ type: 'mouseDown', x: cx, y: cy, button, clickCount: 1 });
-        wc.send('phone-cursor-move', { x: cx, y: cy, click: true });
+        targetWc.sendInputEvent({ type: 'mouseMove', x: cx, y: cy });
+        targetWc.sendInputEvent({ type: 'mouseDown', x: cx, y: cy, button, clickCount: 1 });
+        hostWc.send('phone-cursor-move', { x: cx, y: cy, click: true });
         setTimeout(() => {
           try {
-            if (!wc.isDestroyed()) {
-              wc.sendInputEvent({ type: 'mouseUp', x: cx, y: cy, button, clickCount: 1 });
+            if (!targetWc.isDestroyed()) {
+              targetWc.sendInputEvent({ type: 'mouseUp', x: cx, y: cy, button, clickCount: 1 });
             }
           } catch (e) {}
         }, 35);
       } else if (msg.action === 'scroll') {
         const deltaX = Math.round(Number(msg.dx) || 0);
         const deltaY = Math.round(Number(msg.dy) || 0);
-        wc.sendInputEvent({
+        const targetWc = getPhoneInputTarget(phoneCursor.x);
+        targetWc.sendInputEvent({
           type: 'mouseWheel',
           x: phoneCursor.x,
           y: phoneCursor.y,
@@ -207,26 +226,28 @@ function handlePhoneRemoteInput(msg) {
     if (msg.type === 'key') {
       const key = String(msg.key || '');
       if (!key) return;
-      wc.sendInputEvent({ type: 'keyDown', keyCode: key });
+      const targetWc = getPhoneInputTarget();
+      targetWc.sendInputEvent({ type: 'keyDown', keyCode: key });
       if (key === 'Space') {
-        wc.sendInputEvent({ type: 'char', keyCode: ' ' });
+        targetWc.sendInputEvent({ type: 'char', keyCode: ' ' });
       } else if (key.length === 1) {
-        wc.sendInputEvent({ type: 'char', keyCode: key });
+        targetWc.sendInputEvent({ type: 'char', keyCode: key });
       }
-      wc.sendInputEvent({ type: 'keyUp', keyCode: key });
+      targetWc.sendInputEvent({ type: 'keyUp', keyCode: key });
       return;
     }
 
     if (msg.type === 'text') {
       const text = String(msg.text || '').slice(0, 500);
+      const targetWc = getPhoneInputTarget();
       for (const ch of text) {
         if (ch === '\n' || ch === '\r') {
-          wc.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
-          wc.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
+          targetWc.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
+          targetWc.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
         } else {
-          wc.sendInputEvent({ type: 'keyDown', keyCode: ch });
-          wc.sendInputEvent({ type: 'char', keyCode: ch });
-          wc.sendInputEvent({ type: 'keyUp', keyCode: ch });
+          targetWc.sendInputEvent({ type: 'keyDown', keyCode: ch });
+          targetWc.sendInputEvent({ type: 'char', keyCode: ch });
+          targetWc.sendInputEvent({ type: 'keyUp', keyCode: ch });
         }
       }
     }
@@ -321,6 +342,10 @@ function createWindow () {
   });
 
   mainWindow.webContents.on('did-attach-webview', (_event, wc) => {
+    activeGuestWebContents = wc;
+    wc.once('destroyed', () => {
+      if (activeGuestWebContents === wc) activeGuestWebContents = null;
+    });
     configurePermissions(wc.session);
     const curUa = typeof wc.getUserAgent === 'function' ? wc.getUserAgent() : '';
     if (!curUa.includes('SMART-TV') && !curUa.includes('Windows NT 10.0')) {
@@ -330,6 +355,8 @@ function createWindow () {
   });
 
   mainWindow.on('closed', () => {
+    activeGuestWebContents = null;
+    viewerFlyoutOpen = false;
     mainWindow = null;
   });
 
@@ -771,6 +798,10 @@ app.whenReady().then(async () => {
 
   let phoneRemoteEnabled = isPhoneRemoteEnabledOnDisk();
 
+  ipcMain.on('viewer-flyout-state', (_event, isVisible) => {
+    viewerFlyoutOpen = Boolean(isVisible);
+  });
+
   ipcMain.handle('get-phone-remote-info', async () => {
     if (!phoneRemoteServer) return { ok: false, enabled: false, running: false, clients: 0 };
     if (!phoneRemoteEnabled) {
@@ -793,8 +824,151 @@ app.whenReady().then(async () => {
     }
   });
 
+  let tvSleepTimerHandle = null;
+  let tvSleepTimerEndMs = 0;
+
+  function getTvSleepTimerState() {
+    if (!tvSleepTimerHandle || tvSleepTimerEndMs <= Date.now()) {
+      tvSleepTimerHandle = null;
+      tvSleepTimerEndMs = 0;
+      return { active: false, endTimeMs: 0, remainingMs: 0 };
+    }
+    return {
+      active: true,
+      endTimeMs: tvSleepTimerEndMs,
+      remainingMs: Math.max(0, tvSleepTimerEndMs - Date.now())
+    };
+  }
+
+  async function executeTvPowerAction(action) {
+    if (action === 'reload') {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        await mainWindow.loadFile(path.join(__dirname, 'index.html'));
+        return { ok: true };
+      }
+      return { ok: false, error: 'No active window' };
+    }
+
+    const runPowerCmd = (bin, args) => new Promise((resolve) => {
+      execFile(bin, args, { timeout: 5000 }, (err, _out, stderr) => {
+        resolve({ ok: !err, stderr: (stderr || '').toString() });
+      });
+    });
+
+    if (action === 'sleep') {
+      let pref = 'suspend';
+      let usbWake = false;
+      try {
+        const settingsPath = path.join(os.homedir(), '.config', 'streaming-device', 'settings.json');
+        if (fs.existsSync(settingsPath)) {
+          const saved = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+          if (saved && saved.system_power_action === 'hibernate') pref = 'hibernate';
+          if (saved && saved.system_usb_wake_enabled === 'true') usbWake = true;
+        }
+      } catch (e) {}
+
+      if (usbWake) {
+        const helperPath = path.join(__dirname, 'power-helper.sh');
+        if (fs.existsSync(helperPath)) {
+          await runPowerCmd('sudo', ['-n', helperPath, 'set-usb-wake', 'enabled']);
+        }
+      }
+
+      setTimeout(async () => {
+        let res = await runPowerCmd('systemctl', [pref]);
+        if (!res.ok) await runPowerCmd('sudo', ['-n', 'systemctl', pref]);
+      }, 250);
+      return { ok: true, mode: pref };
+    }
+
+    if (action === 'reboot') {
+      setTimeout(async () => {
+        let res = await runPowerCmd('systemctl', ['reboot']);
+        if (!res.ok) res = await runPowerCmd('sudo', ['-n', 'systemctl', 'reboot']);
+        if (!res.ok) await runPowerCmd('shutdown', ['-r', 'now']);
+      }, 250);
+      return { ok: true };
+    }
+
+    if (action === 'shutdown') {
+      setTimeout(async () => {
+        let res = await runPowerCmd('systemctl', ['poweroff']);
+        if (!res.ok) res = await runPowerCmd('sudo', ['-n', 'systemctl', 'poweroff']);
+        if (!res.ok) await runPowerCmd('shutdown', ['-h', 'now']);
+      }, 250);
+      return { ok: true };
+    }
+
+    return { ok: false, error: 'Unknown power action' };
+  }
+
+  function setTvSleepTimer(minutes) {
+    if (tvSleepTimerHandle) {
+      clearTimeout(tvSleepTimerHandle);
+      tvSleepTimerHandle = null;
+      tvSleepTimerEndMs = 0;
+    }
+    const mins = Number(minutes) || 0;
+    if (mins <= 0) {
+      return { active: false, endTimeMs: 0, remainingMs: 0 };
+    }
+    const ms = Math.round(mins * 60 * 1000);
+    tvSleepTimerEndMs = Date.now() + ms;
+    tvSleepTimerHandle = setTimeout(() => {
+      tvSleepTimerHandle = null;
+      tvSleepTimerEndMs = 0;
+      executeTvPowerAction('sleep');
+    }, ms);
+    return getTvSleepTimerState();
+  }
+
+  async function launchUrlOnTv({ url }) {
+    if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, error: 'TV window unavailable' };
+    let target = String(url || '').trim();
+    if (!target) return { ok: false, error: 'Empty URL' };
+
+    if (target.startsWith('plugin://')) {
+      const pluginId = target.replace('plugin://', '').trim();
+      const res = await plugins.launchPlugin(pluginId);
+      return res && res.ok ? { ok: true } : { ok: false, error: (res && res.message) || 'Plugin launch failed' };
+    }
+
+    // Direct web URL (e.g. from Send URL input)
+    if (/^https?:\/\//i.test(target) || (!target.endsWith('.html') && !target.includes('.html?') && /^[a-z0-9.-]+\.[a-z]{2,}/i.test(target))) {
+      if (!/^https?:\/\//i.test(target)) target = 'https://' + target;
+      await mainWindow.loadFile(path.join(__dirname, 'viewer.html'), { query: { url: target } });
+      return { ok: true };
+    }
+
+    // Internal host page (e.g. viewer.html?url=...&ua=tv, stats/stats.html, settings.html)
+    const [relPath, queryStr] = target.split('?');
+    const resolved = path.resolve(__dirname, relPath);
+    if (!resolved.startsWith(__dirname + path.sep) || !fs.existsSync(resolved)) {
+      return { ok: false, error: 'App target not found' };
+    }
+    const query = {};
+    if (queryStr) {
+      const sp = new URLSearchParams(queryStr);
+      for (const [k, v] of sp.entries()) query[k] = v;
+    }
+    await mainWindow.loadFile(resolved, Object.keys(query).length ? { query } : undefined);
+    return { ok: true };
+  }
+
+  const pushStorageSync = (key, value) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('sync-storage-key', { key, value });
+    }
+  };
+
   phoneRemoteServer = createPhoneRemoteServer({
-    onInput: handlePhoneRemoteInput
+    onInput: handlePhoneRemoteInput,
+    onReservationsChanged: (serialized) => pushStorageSync('device_reservations_v1', serialized),
+    onStorageKeyChanged: pushStorageSync,
+    onLaunchUrl: launchUrlOnTv,
+    onPowerAction: executeTvPowerAction,
+    getSleepTimerState: getTvSleepTimerState,
+    setSleepTimer: setTvSleepTimer
   });
   if (phoneRemoteEnabled) {
     phoneRemoteServer.start().then((res) => {

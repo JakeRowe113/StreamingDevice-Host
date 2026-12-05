@@ -15,7 +15,9 @@ const qr = require('./qr');
 
 const DEFAULT_PORT = 8787;
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
-const TRAVEL_ROUTER_DIR = path.join(os.homedir(), '.config', 'streaming-device', 'plugins', 'travel-router');
+const CONFIG_DIR = path.join(os.homedir(), '.config', 'streaming-device');
+const SETTINGS_FILE = path.join(CONFIG_DIR, 'settings.json');
+const TRAVEL_ROUTER_DIR = path.join(CONFIG_DIR, 'plugins', 'travel-router');
 
 const VIRTUAL_OR_VPN_RE = /^(lo|docker\d*|veth|br-[0-9a-f]{12}|virbr|cni|flannel|podman|tun\d*|tap\d*|wg\d*|ppp\d*|tailscale\d*|zt|utun)/i;
 
@@ -375,9 +377,175 @@ function attachWebSocketClient(socket, clients, onMessage) {
     wsSendText(socket, { type: 'hello', ok: true });
 }
 
+function readSettingsDisk(settingsPathOverride) {
+    const file = settingsPathOverride || SETTINGS_FILE;
+    try {
+        if (fs.existsSync(file)) {
+            const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+            if (parsed && typeof parsed === 'object') return parsed;
+        }
+    } catch (e) {}
+    return {};
+}
+
+function writeSettingsKeyDisk(key, valStr, settingsPathOverride) {
+    const file = settingsPathOverride || SETTINGS_FILE;
+    const dir = path.dirname(file);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const data = readSettingsDisk(file);
+    data[key] = String(valStr);
+    const tmp = `${file}.tmp.${process.pid}.${Date.now()}`;
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2), { mode: 0o600 });
+    fs.renameSync(tmp, file);
+}
+
+function getReservationsBundle(settingsPathOverride) {
+    const disk = readSettingsDisk(settingsPathOverride);
+    let reservations = [];
+    try {
+        const parsed = JSON.parse(disk.device_reservations_v1 || '[]');
+        if (Array.isArray(parsed)) reservations = parsed;
+    } catch (e) {}
+
+    let profiles = [];
+    try {
+        const parsed = JSON.parse(disk.streaming_profiles_v1 || '[]');
+        if (Array.isArray(parsed)) {
+            profiles = parsed.map(p => ({ id: p.id, name: p.name, color: p.color || '#38bdf8' }));
+        }
+    } catch (e) {}
+
+    const activeProfileId = disk.streaming_active_profile_v1 || (profiles[0] && profiles[0].id) || 'default';
+    const timeFormat = disk.system_time_format || '12h';
+    return { reservations, profiles, activeProfileId, timeFormat };
+}
+
+function parseResRangeMs(dateStr, startStr, endStr, allDay) {
+    if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+    const isAllDay = Boolean(allDay || (startStr === '00:00' && endStr === '23:59'));
+    const sStr = isAllDay ? '00:00' : String(startStr || '').slice(0, 5);
+    const eStr = isAllDay ? '23:59' : String(endStr || '').slice(0, 5);
+    if (!/^\d{2}:\d{2}$/.test(sStr) || !/^\d{2}:\d{2}$/.test(eStr)) return null;
+    const startMs = new Date(`${dateStr}T${sStr}:00`).getTime();
+    const endMs = isAllDay
+        ? new Date(`${dateStr}T23:59:59.999`).getTime()
+        : new Date(`${dateStr}T${eStr}:00`).getTime();
+    if (isNaN(startMs) || isNaN(endMs) || endMs <= startMs) return null;
+    return { startMs, endMs, startTime: sStr, endTime: eStr, allDay: isAllDay };
+}
+
+function readJsonBody(req, maxBytes = 32768) {
+    return new Promise((resolve, reject) => {
+        let body = '';
+        req.on('data', chunk => {
+            body += chunk.toString('utf8');
+            if (body.length > maxBytes) {
+                req.destroy();
+                reject(new Error('Payload too large'));
+            }
+        });
+        req.on('end', () => {
+            try {
+                resolve(JSON.parse(body || '{}'));
+            } catch (e) {
+                reject(new Error('Invalid JSON'));
+            }
+        });
+        req.on('error', reject);
+    });
+}
+
+const DEFAULT_APPS_FALLBACK = {
+    movies_tv: [
+        { id: 'jellyfin', name: 'Jellyfin', url: 'viewer.html?url=https://library.rowenetwork.com', brand: '#8B51A5' },
+        { id: 'youtube', name: 'YouTube', url: 'viewer.html?url=https://www.youtube.com/tv&ua=tv', brand: '#FF0000' },
+        { id: 'netflix', name: 'Netflix', url: 'viewer.html?url=https://www.netflix.com', brand: '#E50914' },
+        { id: 'hulu', name: 'Hulu', url: 'viewer.html?url=https://www.hulu.com', brand: '#1CE783' },
+        { id: 'max', name: 'Max', url: 'viewer.html?url=https://www.max.com', brand: '#022CE7' },
+        { id: 'disneyplus', name: 'Disney+', url: 'viewer.html?url=https://www.disneyplus.com', brand: '#113CCF' },
+        { id: 'primevideo', name: 'Prime Video', url: 'viewer.html?url=https://www.primevideo.com', brand: '#00A8E1' },
+        { id: 'appletv', name: 'Apple TV+', url: 'viewer.html?url=https://tv.apple.com', brand: '#FFFFFF' },
+        { id: 'peacock', name: 'Peacock', url: 'viewer.html?url=https://www.peacocktv.com', brand: '#FFFFFF' },
+        { id: 'paramountplus', name: 'Paramount+', url: 'viewer.html?url=https://www.paramountplus.com', brand: '#0064FF' }
+    ],
+    live: [
+        { id: 'youtubetv', name: 'YouTube TV', url: 'viewer.html?url=https://tv.youtube.com', brand: '#FF0000' },
+        { id: 'plutotv_live', name: 'Pluto TV', url: 'viewer.html?url=https://pluto.tv', brand: '#F5D211' },
+        { id: 'tubi_live', name: 'Tubi', url: 'viewer.html?url=https://tubitv.com/live', brand: '#FA382F' },
+        { id: 'espn_live', name: 'ESPN', url: 'viewer.html?url=https://www.espn.com/watch/', brand: '#CC0000' },
+        { id: 'twitch_live', name: 'Twitch', url: 'viewer.html?url=https://www.twitch.tv', brand: '#9146FF' }
+    ],
+    music: [
+        { id: 'spotify', name: 'Spotify', url: 'viewer.html?url=https://open.spotify.com', brand: '#1DB954' },
+        { id: 'ytmusic', name: 'YouTube Music', url: 'viewer.html?url=https://music.youtube.com', brand: '#FF0000' },
+        { id: 'applemusic', name: 'Apple Music', url: 'viewer.html?url=https://music.apple.com', brand: '#FA243C' }
+    ],
+    gaming: [
+        { id: 'xcloud', name: 'Xbox Cloud', url: 'viewer.html?url=https://www.xbox.com/play', brand: '#107C10' },
+        { id: 'geforcenow', name: 'GeForce NOW', url: 'viewer.html?url=https://play.geforcenow.com', brand: '#76B900' }
+    ],
+    utilities: [
+        { id: 'chrome', name: 'Web Browser', url: 'viewer.html?url=https://www.google.com', brand: '#38BDF8' },
+        { id: 'stats', name: 'Live Sports', url: 'stats/stats.html', brand: '#EF4444' },
+        { id: 'lists', name: 'Lists', url: 'lists/lists.html', brand: '#34D399' },
+        { id: 'clock', name: 'Clock', url: 'clock/clock.html', brand: '#A78BFA' },
+        { id: 'settings', name: 'Settings', url: 'settings.html', brand: '#FFFFFF' }
+    ]
+};
+
+function getAppsBundle(settingsPathOverride) {
+    const disk = readSettingsDisk(settingsPathOverride);
+    const activeId = disk.streaming_active_profile_v1 || 'default';
+    const key = activeId === 'default' ? 'streaming_pc_apps_v3' : `streaming_pc_apps_v3_${activeId}`;
+    let appData = null;
+    try {
+        if (disk[key]) appData = JSON.parse(disk[key]);
+    } catch (e) {}
+    if (!appData || typeof appData !== 'object') {
+        appData = DEFAULT_APPS_FALLBACK;
+    }
+    const sections = [
+        { key: 'movies_tv', title: 'Movies & TV', items: Array.isArray(appData.movies_tv) ? appData.movies_tv : DEFAULT_APPS_FALLBACK.movies_tv },
+        { key: 'live', title: 'Live TV', items: Array.isArray(appData.live) ? appData.live : DEFAULT_APPS_FALLBACK.live },
+        { key: 'music', title: 'Music & Audio', items: Array.isArray(appData.music) ? appData.music : DEFAULT_APPS_FALLBACK.music },
+        { key: 'gaming', title: 'Cloud Gaming', items: Array.isArray(appData.gaming) ? appData.gaming : DEFAULT_APPS_FALLBACK.gaming },
+        { key: 'utilities', title: 'Utilities', items: Array.isArray(appData.utilities) ? appData.utilities : DEFAULT_APPS_FALLBACK.utilities }
+    ].map(sec => ({
+        key: sec.key,
+        title: sec.title,
+        items: sec.items.map(a => ({ id: a.id, name: a.name, url: a.url, brand: a.brand || '#ffffff' }))
+    }));
+    return { activeProfileId: activeId, sections };
+}
+
+function getAlarmsBundle(settingsPathOverride) {
+    const disk = readSettingsDisk(settingsPathOverride);
+    let alarms = [];
+    try {
+        const parsed = JSON.parse(disk.clock_alarms_v1 || '[]');
+        if (Array.isArray(parsed)) {
+            alarms = parsed.filter(a => a && typeof a.time === 'string' && /^\d{2}:\d{2}$/.test(a.time)).map(a => ({
+                id: String(a.id || `alm_${Math.random().toString(36).slice(2, 8)}`),
+                time: a.time,
+                enabled: a.enabled !== false,
+                lastFiredKey: String(a.lastFiredKey || '')
+            })).sort((a, b) => a.time.localeCompare(b.time));
+        }
+    } catch (e) {}
+    const timeFormat = disk.system_time_format || '12h';
+    return { alarms, timeFormat };
+}
+
 function createPhoneRemoteServer(options = {}) {
     const port = Number(options.port) || DEFAULT_PORT;
     const onInput = typeof options.onInput === 'function' ? options.onInput : () => {};
+    const onReservationsChanged = typeof options.onReservationsChanged === 'function' ? options.onReservationsChanged : () => {};
+    const onStorageKeyChanged = typeof options.onStorageKeyChanged === 'function' ? options.onStorageKeyChanged : () => {};
+    const onLaunchUrl = typeof options.onLaunchUrl === 'function' ? options.onLaunchUrl : async () => ({ ok: false, error: 'Unsupported' });
+    const onPowerAction = typeof options.onPowerAction === 'function' ? options.onPowerAction : async () => ({ ok: false, error: 'Unsupported' });
+    const getSleepTimerState = typeof options.getSleepTimerState === 'function' ? options.getSleepTimerState : () => ({ active: false, endTimeMs: 0, remainingMs: 0 });
+    const setSleepTimer = typeof options.setSleepTimer === 'function' ? options.setSleepTimer : () => ({ active: false, endTimeMs: 0, remainingMs: 0 });
+    const settingsFile = options.settingsFile || SETTINGS_FILE;
     const htmlPath = path.join(__dirname, 'remote.html');
     const clients = new Set();
     let actualPort = port;
@@ -411,6 +579,286 @@ function createPhoneRemoteServer(options = {}) {
             }).catch(() => {
                 res.writeHead(500, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ ok: false }));
+            });
+            return;
+        }
+
+        if (req.method === 'GET' && urlPath === '/api/reservations') {
+            try {
+                const bundle = getReservationsBundle(settingsFile);
+                res.writeHead(200, {
+                    'Content-Type': 'application/json',
+                    'Cache-Control': 'no-store'
+                });
+                res.end(JSON.stringify(Object.assign({ ok: true }, bundle)));
+            } catch (e) {
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: false, error: 'Failed to load reservations' }));
+            }
+            return;
+        }
+
+        if (req.method === 'POST' && urlPath === '/api/reservations') {
+            readJsonBody(req).then((body) => {
+                const bundle = getReservationsBundle(settingsFile);
+                const list = bundle.reservations;
+                const title = String(body.title || '').trim().slice(0, 60);
+                const date = String(body.date || '').trim();
+                const allDay = Boolean(body.allDay);
+                const notes = String(body.notes || '').trim().slice(0, 200);
+                const editId = body.id ? String(body.id).trim() : null;
+
+                if (!title) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ ok: false, error: 'Please enter a title.' }));
+                    return;
+                }
+
+                const range = parseResRangeMs(date, body.startTime, body.endTime, allDay);
+                if (!range) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ ok: false, error: 'End time must be after start time.' }));
+                    return;
+                }
+
+                const conflict = list.find(r => {
+                    if (!r || (editId && r.id === editId)) return false;
+                    const rr = parseResRangeMs(r.date, r.startTime, r.endTime, r.allDay);
+                    return rr && range.startMs < rr.endMs && range.endMs > rr.startMs;
+                });
+                if (conflict) {
+                    res.writeHead(409, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ ok: false, error: `Conflicts with "${conflict.title}" (${conflict.owner || 'Reserved'}).` }));
+                    return;
+                }
+
+                const requestedOwnerId = String(body.ownerId || '').trim();
+                const matchedProfile = bundle.profiles.find(p => p.id === requestedOwnerId)
+                    || bundle.profiles.find(p => p.id === bundle.activeProfileId)
+                    || bundle.profiles[0]
+                    || null;
+                const ownerName = String(body.owner || (matchedProfile && matchedProfile.name) || 'Default').trim().slice(0, 24);
+                const ownerId = (matchedProfile && matchedProfile.id) || requestedOwnerId || 'default';
+                const ownerColor = (matchedProfile && matchedProfile.color) || String(body.ownerColor || '#38bdf8');
+
+                let savedItem = null;
+                if (editId) {
+                    const idx = list.findIndex(r => r && r.id === editId);
+                    if (idx >= 0) {
+                        savedItem = Object.assign({}, list[idx], {
+                            title,
+                            owner: ownerName,
+                            ownerId,
+                            ownerColor,
+                            date,
+                            startTime: range.startTime,
+                            endTime: range.endTime,
+                            allDay: range.allDay,
+                            notes
+                        });
+                        list[idx] = savedItem;
+                    }
+                }
+                if (!savedItem) {
+                    savedItem = {
+                        id: 'res_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                        title,
+                        owner: ownerName,
+                        ownerId,
+                        ownerColor,
+                        date,
+                        startTime: range.startTime,
+                        endTime: range.endTime,
+                        allDay: range.allDay,
+                        notes,
+                        createdAt: Date.now()
+                    };
+                    list.push(savedItem);
+                }
+
+                const serialized = JSON.stringify(list);
+                writeSettingsKeyDisk('device_reservations_v1', serialized, settingsFile);
+                onReservationsChanged(serialized);
+
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: true, reservation: savedItem, reservations: list }));
+            }).catch((err) => {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: false, error: err.message || 'Invalid request' }));
+            });
+            return;
+        }
+
+        if (req.method === 'DELETE' && urlPath.startsWith('/api/reservations/')) {
+            try {
+                const targetId = decodeURIComponent(urlPath.slice('/api/reservations/'.length)).trim();
+                const bundle = getReservationsBundle(settingsFile);
+                const nextList = bundle.reservations.filter(r => r && r.id !== targetId);
+                const serialized = JSON.stringify(nextList);
+                writeSettingsKeyDisk('device_reservations_v1', serialized, settingsFile);
+                onReservationsChanged(serialized);
+
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: true, reservations: nextList }));
+            } catch (e) {
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: false, error: 'Failed to delete reservation' }));
+            }
+            return;
+        }
+
+        if (req.method === 'GET' && urlPath === '/api/apps') {
+            try {
+                const bundle = getAppsBundle(settingsFile);
+                res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                res.end(JSON.stringify(Object.assign({ ok: true }, bundle)));
+            } catch (e) {
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: false, error: 'Failed to load apps' }));
+            }
+            return;
+        }
+
+        if (req.method === 'POST' && urlPath === '/api/launch') {
+            readJsonBody(req).then(async (body) => {
+                const rawUrl = String(body.url || '').trim();
+                if (!rawUrl) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ ok: false, error: 'Missing URL' }));
+                    return;
+                }
+                const result = await onLaunchUrl({ url: rawUrl, name: String(body.name || '').trim() });
+                res.writeHead(result && result.ok ? 200 : 400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify(result || { ok: false }));
+            }).catch((err) => {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: false, error: err.message || 'Invalid request' }));
+            });
+            return;
+        }
+
+        if (req.method === 'GET' && urlPath === '/api/alarms') {
+            try {
+                const bundle = getAlarmsBundle(settingsFile);
+                const sleepTimer = getSleepTimerState();
+                res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+                res.end(JSON.stringify(Object.assign({ ok: true, sleepTimer }, bundle)));
+            } catch (e) {
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: false, error: 'Failed to load alarms' }));
+            }
+            return;
+        }
+
+        if (req.method === 'POST' && urlPath === '/api/alarms') {
+            readJsonBody(req).then((body) => {
+                const time = String(body.time || '').trim().slice(0, 5);
+                if (!/^\d{2}:\d{2}$/.test(time)) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ ok: false, error: 'Invalid time format (HH:MM).' }));
+                    return;
+                }
+                const bundle = getAlarmsBundle(settingsFile);
+                const list = bundle.alarms;
+                const existing = list.find(a => a.time === time);
+                if (existing) {
+                    existing.enabled = true;
+                    existing.lastFiredKey = '';
+                } else {
+                    list.push({
+                        id: `alm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                        time,
+                        enabled: true,
+                        lastFiredKey: ''
+                    });
+                    list.sort((a, b) => a.time.localeCompare(b.time));
+                }
+                const serialized = JSON.stringify(list);
+                writeSettingsKeyDisk('clock_alarms_v1', serialized, settingsFile);
+                onStorageKeyChanged('clock_alarms_v1', serialized);
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: true, alarms: list }));
+            }).catch((err) => {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: false, error: err.message || 'Invalid request' }));
+            });
+            return;
+        }
+
+        if (req.method === 'PATCH' && urlPath.startsWith('/api/alarms/')) {
+            const targetId = decodeURIComponent(urlPath.slice('/api/alarms/'.length)).trim();
+            readJsonBody(req).then((body) => {
+                const bundle = getAlarmsBundle(settingsFile);
+                const item = bundle.alarms.find(a => a.id === targetId);
+                if (!item) {
+                    res.writeHead(404, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ ok: false, error: 'Alarm not found' }));
+                    return;
+                }
+                item.enabled = Boolean(body.enabled);
+                if (item.enabled) item.lastFiredKey = '';
+                const serialized = JSON.stringify(bundle.alarms);
+                writeSettingsKeyDisk('clock_alarms_v1', serialized, settingsFile);
+                onStorageKeyChanged('clock_alarms_v1', serialized);
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: true, alarms: bundle.alarms }));
+            }).catch((err) => {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: false, error: err.message || 'Invalid request' }));
+            });
+            return;
+        }
+
+        if (req.method === 'DELETE' && urlPath.startsWith('/api/alarms/')) {
+            try {
+                const targetId = decodeURIComponent(urlPath.slice('/api/alarms/'.length)).trim();
+                const bundle = getAlarmsBundle(settingsFile);
+                const nextList = bundle.alarms.filter(a => a.id !== targetId);
+                const serialized = JSON.stringify(nextList);
+                writeSettingsKeyDisk('clock_alarms_v1', serialized, settingsFile);
+                onStorageKeyChanged('clock_alarms_v1', serialized);
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: true, alarms: nextList }));
+            } catch (e) {
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: false, error: 'Failed to delete alarm' }));
+            }
+            return;
+        }
+
+        if (req.method === 'GET' && urlPath === '/api/sleep-timer') {
+            res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+            res.end(JSON.stringify(Object.assign({ ok: true }, getSleepTimerState())));
+            return;
+        }
+
+        if (req.method === 'POST' && urlPath === '/api/sleep-timer') {
+            readJsonBody(req).then((body) => {
+                const minutes = body.cancel ? 0 : Math.max(0, Math.min(480, Number(body.minutes) || 0));
+                const state = setSleepTimer(minutes);
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify(Object.assign({ ok: true }, state)));
+            }).catch((err) => {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: false, error: err.message || 'Invalid request' }));
+            });
+            return;
+        }
+
+        if (req.method === 'POST' && urlPath === '/api/power') {
+            readJsonBody(req).then(async (body) => {
+                const action = String(body.action || '').trim().toLowerCase();
+                if (!['sleep', 'reboot', 'shutdown', 'reload'].includes(action)) {
+                    res.writeHead(400, { 'Content-Type': 'application/json' });
+                    res.end(JSON.stringify({ ok: false, error: 'Invalid power action' }));
+                    return;
+                }
+                const result = await onPowerAction(action);
+                res.writeHead(result && result.ok ? 200 : 500, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify(result || { ok: false }));
+            }).catch((err) => {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: false, error: err.message || 'Invalid request' }));
             });
             return;
         }

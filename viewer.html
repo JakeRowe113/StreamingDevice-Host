@@ -91,7 +91,7 @@
 
         .flyout-wrapper:hover,
         .flyout-wrapper.active {
-            height: 332px;
+            height: 286px;
         }
 
         .flyout-wrapper.dragging {
@@ -248,17 +248,6 @@
                     <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
                 </svg>
             </button>
-
-            <!-- Open in Native Google Chrome (DRM fallback) -->
-            <button onclick="event.stopPropagation(); openInChromeKiosk()" class="nav-btn" title="Open in Google Chrome (DRM Mode)">
-                <svg viewBox="0 0 24 24">
-                    <circle cx="12" cy="12" r="10"></circle>
-                    <circle cx="12" cy="12" r="4"></circle>
-                    <line x1="21.17" y1="8" x2="12" y2="8"></line>
-                    <line x1="3.95" y1="6.06" x2="8.54" y2="14"></line>
-                    <line x1="10.88" y1="21.94" x2="15.46" y2="14"></line>
-                </svg>
-            </button>
         </div>
     </div>
 
@@ -393,15 +382,24 @@
         const flyout = document.getElementById('flyoutMenu');
         const hoverTrigger = document.getElementById('hover-trigger');
 
+        function reportFlyoutState(visible) {
+            try {
+                const { ipcRenderer } = require('electron');
+                ipcRenderer.send('viewer-flyout-state', Boolean(visible));
+            } catch (e) {}
+        }
+
         function resetHideTimer() {
             clearTimeout(hideTimeout);
             flyout.classList.remove('hidden'); 
+            reportFlyoutState(true);
             
             hideTimeout = setTimeout(() => {
                 // Do not hide if hovering or currently dragging
                 if (!flyout.matches(':hover') && !isDragging) {
                     flyout.classList.add('hidden');
                     flyout.classList.remove('active'); 
+                    reportFlyoutState(false);
                 }
             }, 3000); 
         }

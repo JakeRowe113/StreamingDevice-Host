@@ -173,6 +173,19 @@
         }
     };
 
+    // 3. Receive live disk-store updates pushed from main process (e.g. Phone Remote reservations)
+    try {
+        const { ipcRenderer } = require('electron');
+        ipcRenderer.on('sync-storage-key', (_event, payload) => {
+            if (!payload || !payload.key) return;
+            const valStr = String(payload.value !== undefined ? payload.value : '');
+            nativeSetItem.call(window.localStorage, payload.key, valStr);
+            try {
+                window.dispatchEvent(new StorageEvent('storage', { key: payload.key, newValue: valStr }));
+            } catch (e) {}
+        });
+    } catch (e) {}
+
     window.PersistentSettings = {
         backedByDisk: true,
         filePath: SETTINGS_FILE,
