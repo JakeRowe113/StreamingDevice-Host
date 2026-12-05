@@ -1773,17 +1773,6 @@
                     </div>
                 </div>
 
-                <div class="setting-row" id="installer-reboot-row" style="padding: 4px 0;">
-                    <div>
-                        <span class="setting-label" style="font-size: 0.88rem;">Reboot When Finished</span>
-                        <span class="setting-sub" style="font-size: 0.78rem;">Automatically reboot the device after installation succeeds</span>
-                    </div>
-                    <label class="toggle-switch">
-                        <input type="checkbox" id="installer-auth-reboot">
-                        <span class="toggle-slider"></span>
-                    </label>
-                </div>
-
                 <div id="installer-auth-error" style="display: none; font-size: 0.82rem; color: #f87171;"></div>
 
                 <div style="display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px;">
@@ -2104,8 +2093,6 @@
             const passInput = document.getElementById('installer-auth-pass');
             const errEl = document.getElementById('installer-auth-error');
             const descEl = document.getElementById('installer-auth-desc');
-            const rebootRow = document.getElementById('installer-reboot-row');
-            const rebootEl = document.getElementById('installer-auth-reboot');
             const submitBtn = document.getElementById('installer-auth-submit');
             const toggleBtn = document.getElementById('installer-pass-toggle-btn');
             if (!modal) return;
@@ -2120,15 +2107,13 @@
                 if (descEl) {
                     descEl.innerHTML = `This update includes privileged helper script changes${fileList ? ` (${fileList})` : ''}. Authenticate once to sync them to <code style="color:#e4e4e7;">/usr/local/libexec/streaming-device/</code> (~1 second).`;
                 }
-                if (rebootRow) rebootRow.style.display = 'none';
                 if (submitBtn) submitBtn.textContent = 'Sync Helpers';
             } else {
                 if (titleEl) titleEl.textContent = 'Admin Password Required — System Update';
                 if (descEl) {
-                    descEl.innerHTML = `This update includes system installer changes (<code style="color:#e4e4e7;">install.sh</code> on <strong style="color:#fff;">${escapeUiText(cfg.branch || 'main')}</strong>). Authenticate to apply system packages, sudoers, and helper updates.`;
+                    descEl.innerHTML = `This update includes system installer changes (<code style="color:#e4e4e7;">install.sh</code> on <strong style="color:#fff;">${escapeUiText(cfg.branch || 'main')}</strong>). The device will reboot automatically when finished.`;
                 }
-                if (rebootRow) rebootRow.style.display = 'flex';
-                if (submitBtn) submitBtn.textContent = 'Run System Update';
+                if (submitBtn) submitBtn.textContent = 'Run System Update & Reboot';
             }
 
             if (passInput) {
@@ -2136,7 +2121,6 @@
                 passInput.type = 'password';
             }
             if (toggleBtn) toggleBtn.innerText = 'Show';
-            if (rebootEl) rebootEl.checked = false;
             if (errEl) {
                 errEl.style.display = 'none';
                 errEl.textContent = '';
@@ -2185,7 +2169,6 @@
             if (installerRunningUi || !ipcRenderer) return;
             const userInput = document.getElementById('installer-auth-user');
             const passInput = document.getElementById('installer-auth-pass');
-            const rebootEl = document.getElementById('installer-auth-reboot');
             const errEl = document.getElementById('installer-auth-error');
             const btn = document.getElementById('btn-install-update');
             const sub = document.getElementById('sys-update-sub');
@@ -2193,7 +2176,6 @@
 
             const username = userInput ? userInput.value.trim() : '';
             const password = passInput ? passInput.value : '';
-            const reboot = Boolean(rebootEl && rebootEl.checked);
             const mode = pendingAuthMode;
             const shouldRestart = pendingRestartAfterSync;
             const mainChanged = pendingMainProcessChanged;
@@ -2261,7 +2243,7 @@
                 password,
                 repoUrl: cfg.repoUrl,
                 branch: cfg.branch,
-                reboot
+                reboot: true
             });
 
             installerRunningUi = false;
@@ -2272,19 +2254,8 @@
 
             if (res && res.ok) {
                 lastUpdateCheckResult = null;
-                setApiBadge('sys-update-badge', 'Updated ✓', null);
-                if (sub) sub.innerText = 'System update finished successfully.';
-                refreshGithubUpdaterUi();
-                if (!reboot) {
-                    const confirmRestart = await showThemedConfirm({
-                        title: 'System Update Complete',
-                        message: 'System packages, permissions, and helpers are up to date. Restart the app now?',
-                        confirmText: 'Restart App'
-                    });
-                    if (confirmRestart) {
-                        await ipcRenderer.invoke('restart-app', { relaunchProcess: true });
-                    }
-                }
+                setApiBadge('sys-update-badge', 'Rebooting...', null);
+                if (sub) sub.innerText = 'System update complete. Rebooting device...';
             } else {
                 setApiBadge('sys-update-badge', res && res.authFailed ? 'Auth Failed' : 'Update Failed', 'error');
                 if (sub) sub.innerText = (res && res.message) || 'System update failed.';

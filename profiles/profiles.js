@@ -259,6 +259,17 @@ function toggleManageMode() {
     btn.innerText = isManageMode ? 'Done' : 'Manage Profiles';
     btn.classList.toggle('primary', isManageMode);
     renderProfiles();
+    if (window.ControllerManager && typeof window.ControllerManager.focusFirst === 'function') {
+        setTimeout(() => {
+            if (isManageMode) {
+                const firstProfile = document.querySelector('#profiles-grid .profile-card');
+                if (firstProfile) window.ControllerManager.setFocus(firstProfile);
+                else window.ControllerManager.focusFirst();
+            } else if (isControllerNavActive()) {
+                window.ControllerManager.focusFirst();
+            }
+        }, 30);
+    }
 }
 
 function renderColorSwatches() {
@@ -342,15 +353,16 @@ function openProfileModal(profileId) {
     delBtn.style.display = existing ? 'inline-block' : 'none';
 
     document.getElementById('profile-modal').style.display = 'flex';
-    if (isControllerNavActive()) {
-        // Avoid native input.focus() so TV remote / controller arrows navigate modal fields cleanly
-        if (document.activeElement && typeof document.activeElement.blur === 'function') {
-            document.activeElement.blur();
-        }
-        setTimeout(() => focusElementSmart(input), 30);
-    } else {
-        setTimeout(() => input.focus(), 40);
+    // Never trap native DOM focus inside <input> on open — use ControllerManager focus so
+    // D-pad / TV remote / Phone Remote can navigate freely and press A/Enter to open OSK.
+    if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
     }
+    setTimeout(() => {
+        if (window.ControllerManager && typeof window.ControllerManager.setFocus === 'function') {
+            window.ControllerManager.setFocus(input);
+        }
+    }, 35);
 }
 
 function closeProfileModal() {
@@ -732,9 +744,15 @@ window.addEventListener('keydown', (e) => {
             backspacePinDigit();
             return;
         }
-        if (e.key === 'Enter' && !(document.activeElement && pinModal.contains(document.activeElement) && document.activeElement.tagName === 'BUTTON')) {
-            // Ignore the same Enter keypress that just opened the PIN modal
-            if (e.repeat || (Date.now() - pinModalOpenedAt) < 250) return;
+        if (e.key === 'Enter') {
+            if (e.defaultPrevented || e.repeat || (Date.now() - pinModalOpenedAt) < 250) return;
+            // If any button inside pin-modal has native focus OR controller spatial focus (.gp-focused),
+            // Enter is selecting that button — never hijack it to submit the PIN.
+            const hasFocusedBtn = Boolean(
+                (document.activeElement && pinModal.contains(document.activeElement) && document.activeElement.tagName === 'BUTTON') ||
+                pinModal.querySelector('.gp-focused')
+            );
+            if (hasFocusedBtn) return;
             e.preventDefault();
             submitPinUnlock();
             return;

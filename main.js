@@ -1148,7 +1148,7 @@ app.whenReady().then(async () => {
     const cfg = updater.loadConfig();
     const repoUrl = String(payload.repoUrl || cfg.repoUrl || updater.DEFAULT_REPO_URL).trim();
     const branch = String(payload.branch || cfg.branch || 'main').trim();
-    const autoReboot = Boolean(payload.reboot);
+    const autoReboot = payload.reboot !== false;
     const hint = detectSudoAdminHint();
     const kioskUser = hint.currentUser || 'kiosk';
     const adminUser = String(payload.username || hint.suggestedAdmin || kioskUser).trim();

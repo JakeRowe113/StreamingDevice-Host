@@ -331,7 +331,26 @@
 
         .text-input.gp-focused {
             border-color: #ffffff;
-            background: rgba(255, 255, 255, 0.1);
+            background: rgba(255, 255, 255, 0.12);
+            box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25);
+        }
+
+        .modal-box .btn.gp-focused {
+            border-color: #ffffff;
+            box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
+            transform: scale(1.03);
+        }
+
+        .modal-controller-hint {
+            display: none;
+            font-size: 0.74rem;
+            color: #71717a;
+            text-align: center;
+            padding-top: 4px;
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+        }
+        body.gp-nav-active .modal-controller-hint {
+            display: block;
         }
 
         .modal-footer {
@@ -762,6 +781,7 @@
                     <button class="btn primary" onclick="saveProfileModal()">Save</button>
                 </div>
             </div>
+            <div class="modal-controller-hint">D-Pad: Move &nbsp;·&nbsp; Select: Type / Choose &nbsp;·&nbsp; Back: Cancel</div>
         </div>
     </div>
 

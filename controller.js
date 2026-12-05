@@ -2527,6 +2527,12 @@
             return;
         }
 
+        // Exit Manage Profiles mode cleanly on Back button
+        if (document.body.classList.contains('manage-mode') && typeof window.toggleManageMode === 'function') {
+            window.toggleManageMode();
+            return;
+        }
+
         const statsModal = document.getElementById('stats-modal');
         if (statsModal && statsModal.classList.contains('active')) {
             statsModal.classList.remove('active');
@@ -3155,12 +3161,21 @@
 
         if (settings.remoteEnabled === false) return;
 
-        // Don't hijack typing inside text inputs (except Escape to exit input)
+        // Don't hijack typing inside text inputs (except Escape to exit input, or Up/Down on single-line inputs to escape focus trap)
         if (isEditableElementFocused()) {
+            const active = document.activeElement;
             if (key === 'Escape') {
                 e.preventDefault();
-                if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+                if (active && active.blur) active.blur();
                 handleBack();
+                return;
+            }
+            if (active && active.tagName === 'INPUT' && (key === 'ArrowUp' || key === 'ArrowDown')) {
+                e.preventDefault();
+                if (active.blur) active.blur();
+                setFocus(active);
+                moveFocus(key === 'ArrowUp' ? 'up' : 'down');
+                return;
             }
             return;
         }
@@ -3188,7 +3203,14 @@
         }
 
         if (matchesRemoteKey(e, rmap.confirm, ['NumpadEnter', 'Select'])) {
+            // If the login PIN modal is open and user typed digits on a physical keyboard (not using D-pad/arrows),
+            // let Enter submit the PIN instead of activating keypad button "1".
+            const pinModal = document.getElementById('pin-modal');
+            if (!navActive && pinModal && window.getComputedStyle(pinModal).display !== 'none') {
+                return;
+            }
             e.preventDefault();
+            e.stopPropagation();
             if (!navActive) {
                 injectControllerUI();
                 setNavActive(true);
