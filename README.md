@@ -72,14 +72,28 @@ On a fresh **Ubuntu Server 22.04 LTS** or **24.04 LTS+** machine, run the automa
 curl -fsSL https://raw.githubusercontent.com/JakeRowe113/StreamingDevice-Host/main/install.sh | sudo bash -s -- --reboot
 ```
 
+### Install Alongside Ubuntu Desktop (Dedicated TTY8)
+
+Keep your existing **Ubuntu Desktop (GNOME/GDM3)** and background processes running untouched, and run StreamingDevice-Host on its own dedicated TTY (`tty8`, `Ctrl+Alt+F8`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/JakeRowe113/StreamingDevice-Host/main/install.sh | sudo bash -s -- --alongside-desktop
+```
+
+- **Switch to Streaming Hub:** Press `Ctrl+Alt+F8` (or launch **Streaming Hub (TTY8)** from Ubuntu Applications / run `sudo streaming-kiosk-start`)
+- **Switch back to Ubuntu Desktop:** Press `Ctrl+Alt+F2` (or `Ctrl+Alt+F1`)
+- **Stop Streaming Hub completely:** Run `sudo streaming-kiosk-stop`
+
 #### Installer Options
 
 | Flag | Default | Description |
 | :--- | :--- | :--- |
-| `--user <username>` | `kiosk` | Dedicated Linux user created for the autologin kiosk session |
+| `--user <username>` | `kiosk` | Dedicated Linux user created for the kiosk session |
 | `--repo <git-url>` | `https://github.com/JakeRowe113/StreamingDevice-Host.git` | Git repository URL to clone and track for OTA updates |
 | `--branch <branch>` | `main` | Git branch to deploy and track |
-| `--reboot` | *off* | Automatically reboot straight into kiosk mode upon completion |
+| `--alongside-desktop` | *off* | Install on a dedicated TTY alongside Ubuntu Desktop without modifying GDM3/GNOME |
+| `--tty <number>` | `8` | Virtual terminal number (`3`–`12`) used with `--alongside-desktop` |
+| `--reboot` | *off* | Automatically reboot upon completion |
 
 <details>
 <summary><strong>What <code>install.sh</code> configures under the hood</strong></summary>

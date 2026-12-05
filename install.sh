@@ -20,6 +20,8 @@
 #   --user <username>     Kiosk Linux username (default: kiosk)
 #   --repo <git-url>      Git repository URL
 #   --branch <branch>     Git branch to track (default: main)
+#   --alongside-desktop   Install alongside Ubuntu Desktop on a dedicated TTY (leaves GDM3/GNOME untouched)
+#   --tty <number>        TTY number for --alongside-desktop mode (default: 8, i.e. Ctrl+Alt+F8)
 #   --reboot              Automatically reboot when installation finishes
 # ==============================================================================
 
@@ -32,6 +34,8 @@ if [[ -n "${REPO_BRANCH:-}" ]]; then
     BRANCH_EXPLICIT=true
 fi
 REPO_BRANCH="${REPO_BRANCH:-main}"
+ALONGSIDE_DESKTOP=false
+KIOSK_TTY=8
 AUTO_REBOOT=false
 
 while [[ $# -gt 0 ]]; do
@@ -49,12 +53,21 @@ while [[ $# -gt 0 ]]; do
             BRANCH_EXPLICIT=true
             shift 2
             ;;
+        --alongside-desktop|--tty8)
+            ALONGSIDE_DESKTOP=true
+            shift
+            ;;
+        --tty)
+            ALONGSIDE_DESKTOP=true
+            KIOSK_TTY="$2"
+            shift 2
+            ;;
         --reboot)
             AUTO_REBOOT=true
             shift
             ;;
         -h|--help)
-            sed -n '2,23p' "$0" | sed 's/^# \?//'
+            sed -n '2,25p' "$0" | sed 's/^# \?//'
             exit 0
             ;;
         *)
@@ -63,6 +76,11 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
+
+if [[ ! "${KIOSK_TTY}" =~ ^[0-9]+$ || "${KIOSK_TTY}" -lt 3 || "${KIOSK_TTY}" -gt 12 ]]; then
+    echo "Invalid --tty value '${KIOSK_TTY}' (choose a TTY between 3 and 12, e.g. 8)." >&2
+    exit 1
+fi
 
 APP_DIR="/home/${KIOSK_USER}/StreamingDevice-Host"
 
@@ -137,9 +155,11 @@ export DEBIAN_FRONTEND=noninteractive
 
 apt-get update -y
 
-# Preseed LightDM as the default display manager so apt never prompts interactively
-apt-get install -y debconf-utils
-echo "lightdm shared/default-x-display-manager select lightdm" | debconf-set-selections
+if [[ "${ALONGSIDE_DESKTOP}" != true ]]; then
+    # Preseed LightDM as the default display manager so apt never prompts interactively
+    apt-get install -y debconf-utils
+    echo "lightdm shared/default-x-display-manager select lightdm" | debconf-set-selections
+fi
 
 PKG_ASOUND="$(pick_pkg libasound2t64 libasound2 || true)"
 PKG_GTK3="$(pick_pkg libgtk-3-0t64 libgtk-3-0 || true)"
@@ -159,6 +179,7 @@ PACKAGES=(
     gnupg
     git
     jq
+    unzip
     sudo
     dbus-x11
     dbus-user-session
@@ -166,7 +187,7 @@ PACKAGES=(
     pciutils
     usbutils
     iproute2
-    # X11, LightDM & Openbox window manager
+    # X11 & Openbox window manager
     xorg
     xserver-xorg-video-all
     xserver-xorg-input-all
@@ -174,8 +195,6 @@ PACKAGES=(
     xdotool
     xinit
     openbox
-    lightdm
-    lightdm-gtk-greeter
     # GPU / VA-API / Mesa hardware acceleration
     libgl1-mesa-dri
     mesa-va-drivers
@@ -218,6 +237,10 @@ PACKAGES=(
     joystick
     flatpak
 )
+
+if [[ "${ALONGSIDE_DESKTOP}" != true ]]; then
+    PACKAGES+=(lightdm lightdm-gtk-greeter)
+fi
 
 for opt_pkg in "$PKG_ASOUND" "$PKG_GTK3" "$PKG_ATK" "$PKG_ATK_BRIDGE" "$PKG_CUPS" "$PKG_POLKIT" "$PKG_UNCLUTTER" "$PKG_XCVT" "$PKG_YARU_SOUND"; do
     if [[ -n "$opt_pkg" ]]; then
@@ -293,10 +316,11 @@ log_ok "Added '${KIOSK_USER}' to hardware, audio, input, and autologin groups"
 # ==============================================================================
 log_step "Configuring NetworkManager, Bluetooth, udev controller rules, and Polkit"
 
-# Allow NetworkManager to manage Wi-Fi and Ethernet interfaces on Ubuntu Server
-mkdir -p /etc/NetworkManager/conf.d
-touch /etc/NetworkManager/conf.d/10-globally-managed-devices.conf
-cat > /etc/NetworkManager/conf.d/99-streaming-kiosk.conf <<'EOF'
+if [[ "${ALONGSIDE_DESKTOP}" != true ]]; then
+    # Allow NetworkManager to manage Wi-Fi and Ethernet interfaces on Ubuntu Server
+    mkdir -p /etc/NetworkManager/conf.d
+    touch /etc/NetworkManager/conf.d/10-globally-managed-devices.conf
+    cat > /etc/NetworkManager/conf.d/99-streaming-kiosk.conf <<'EOF'
 [main]
 plugins=ifupdown,keyfile
 
@@ -307,14 +331,17 @@ managed=true
 wifi.scan-rand-mac-address=no
 EOF
 
-systemctl enable NetworkManager.service >/dev/null 2>&1 || true
-systemctl start NetworkManager.service >/dev/null 2>&1 || true
+    systemctl enable NetworkManager.service >/dev/null 2>&1 || true
+    systemctl start NetworkManager.service >/dev/null 2>&1 || true
 
-# Remove 2-minute boot hang waiting for network connectivity
-systemctl disable --now systemd-networkd-wait-online.service >/dev/null 2>&1 || true
-systemctl mask systemd-networkd-wait-online.service >/dev/null 2>&1 || true
-systemctl disable --now NetworkManager-wait-online.service >/dev/null 2>&1 || true
-systemctl mask NetworkManager-wait-online.service >/dev/null 2>&1 || true
+    # Remove 2-minute boot hang waiting for network connectivity
+    systemctl disable --now systemd-networkd-wait-online.service >/dev/null 2>&1 || true
+    systemctl mask systemd-networkd-wait-online.service >/dev/null 2>&1 || true
+    systemctl disable --now NetworkManager-wait-online.service >/dev/null 2>&1 || true
+    systemctl mask NetworkManager-wait-online.service >/dev/null 2>&1 || true
+else
+    log_ok "Alongside-desktop mode: keeping existing Ubuntu Desktop NetworkManager & display manager intact"
+fi
 
 systemctl enable bluetooth.service >/dev/null 2>&1 || true
 systemctl start bluetooth.service >/dev/null 2>&1 || true
@@ -517,9 +544,13 @@ fi
 log_ok "StreamingDevice-Host and Electron installed successfully"
 
 # ==============================================================================
-# 6. Configure PipeWire, Openbox, Kiosk Session & LightDM Autologin
+# 6. Configure PipeWire, Openbox, Kiosk Session & LightDM / Dedicated TTY
 # ==============================================================================
-log_step "Configuring X11 kiosk session and LightDM autologin"
+if [[ "${ALONGSIDE_DESKTOP}" == true ]]; then
+    log_step "Configuring dedicated TTY${KIOSK_TTY} X11 kiosk session (alongside Ubuntu Desktop)"
+else
+    log_step "Configuring X11 kiosk session and LightDM autologin"
+fi
 
 # Enable PipeWire user sockets globally and linger for kiosk user so audio is always ready on boot
 systemctl --global enable pipewire.socket pipewire-pulse.socket wireplumber.service >/dev/null 2>&1 || true
@@ -612,9 +643,108 @@ done
 EOF
 chmod 0755 /usr/local/bin/streaming-kiosk-session
 
-# Register XSession entry for LightDM
-mkdir -p /usr/share/xsessions
-cat > /usr/share/xsessions/streaming-kiosk.desktop <<'EOF'
+if [[ "${ALONGSIDE_DESKTOP}" == true ]]; then
+    # Allow Xorg to start on dedicated TTY without taking over GDM3 / Ubuntu Desktop
+    mkdir -p /etc/X11
+    cat > /etc/X11/Xwrapper.config <<'EOF'
+allowed_users=anybody
+needs_root_rights=yes
+EOF
+
+    # Helper that picks the first free X11 display (:1..:9) and launches Openbox + Electron on TTY${KIOSK_TTY}
+    cat > /usr/local/bin/streaming-kiosk-tty-launch <<EOF
+#!/usr/bin/env bash
+set -euo pipefail
+DISP=""
+for n in 1 2 3 4 5 6 7 8 9; do
+    if [[ ! -S "/tmp/.X11-unix/X\${n}" ]]; then
+        DISP=":\${n}"
+        break
+    fi
+done
+DISP="\${DISP:-:8}"
+exec /usr/bin/xinit /usr/local/bin/streaming-kiosk-session -- "\${DISP}" "vt${KIOSK_TTY}" -keeptty -nolisten tcp
+EOF
+    chmod 0755 /usr/local/bin/streaming-kiosk-tty-launch
+
+    # Dedicated systemd service bound to /dev/tty${KIOSK_TTY} (does not steal focus on boot)
+    cat > /etc/systemd/system/streaming-kiosk-tty.service <<EOF
+[Unit]
+Description=StreamingDevice-Host Kiosk on TTY${KIOSK_TTY}
+After=systemd-user-sessions.service network.target sound.target bluetooth.service
+Conflicts=getty@tty${KIOSK_TTY}.service
+
+[Service]
+User=${KIOSK_USER}
+PAMName=login
+TTYPath=/dev/tty${KIOSK_TTY}
+StandardInput=tty
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty${KIOSK_TTY}
+TTYReset=no
+TTYVHangup=no
+ExecStart=/usr/local/bin/streaming-kiosk-tty-launch
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical.target
+EOF
+
+    # Convenience commands to jump into or stop TV Mode from Ubuntu Desktop
+    cat > /usr/local/bin/streaming-kiosk-start <<EOF
+#!/usr/bin/env bash
+systemctl start streaming-kiosk-tty.service
+chvt ${KIOSK_TTY}
+EOF
+    chmod 0755 /usr/local/bin/streaming-kiosk-start
+
+    cat > /usr/local/bin/streaming-kiosk-stop <<'EOF'
+#!/usr/bin/env bash
+chvt 2 2>/dev/null || chvt 1 2>/dev/null || true
+systemctl stop streaming-kiosk-tty.service
+EOF
+    chmod 0755 /usr/local/bin/streaming-kiosk-stop
+
+    # Register an Ubuntu Applications menu entry to launch/switch to TV Mode
+    mkdir -p /usr/share/applications
+    cat > /usr/share/applications/streaming-kiosk-tty.desktop <<EOF
+[Desktop Entry]
+Name=Streaming Hub (TTY${KIOSK_TTY})
+Comment=Switch to StreamingDevice-Host on TTY${KIOSK_TTY} (Ctrl+Alt+F${KIOSK_TTY})
+Exec=pkexec /usr/local/bin/streaming-kiosk-start
+Icon=video-display
+Terminal=false
+Type=Application
+Categories=AudioVideo;Video;
+EOF
+
+    systemctl daemon-reload
+    systemctl enable streaming-kiosk-tty.service >/dev/null 2>&1 || true
+
+    log_ok "Configured dedicated TTY${KIOSK_TTY} kiosk service (Ubuntu Desktop & GDM3 untouched)"
+
+    printf '\n\033[1;32m======================================================================\033[0m\n'
+    printf '\033[1;32m  StreamingDevice-Host (Alongside Desktop — TTY%s) Complete!\033[0m\n' "${KIOSK_TTY}"
+    printf '\033[1;32m======================================================================\033[0m\n'
+    printf '  Kiosk User      : %s\n' "${KIOSK_USER}"
+    printf '  App Folder      : %s\n' "${APP_DIR}"
+    printf '  Log File        : /home/%s/.config/streaming-device/kiosk.log\n' "${KIOSK_USER}"
+    printf '  Switch to Hub   : Ctrl+Alt+F%s  (or run: sudo streaming-kiosk-start)\n' "${KIOSK_TTY}"
+    printf '  Back to Desktop : Ctrl+Alt+F2   (or Ctrl+Alt+F1)\n'
+    printf '  Stop Hub        : sudo streaming-kiosk-stop\n\n'
+
+    if [[ "${AUTO_REBOOT}" == true ]]; then
+        log_step "Rebooting now..."
+        reboot
+    else
+        printf 'Run \033[1;33msudo streaming-kiosk-start\033[0m now to jump straight into TTY%s (or press Ctrl+Alt+F%s after reboot)!\n\n' "${KIOSK_TTY}" "${KIOSK_TTY}"
+    fi
+else
+    # Register XSession entry for LightDM
+    mkdir -p /usr/share/xsessions
+    cat > /usr/share/xsessions/streaming-kiosk.desktop <<'EOF'
 [Desktop Entry]
 Name=Streaming Device Kiosk
 Comment=Fullscreen Electron Streaming Hub
@@ -622,19 +752,19 @@ Exec=/usr/local/bin/streaming-kiosk-session
 Type=Application
 EOF
 
-# Pin AccountsService session for the kiosk user
-mkdir -p /var/lib/AccountsService/users
-cat > "/var/lib/AccountsService/users/${KIOSK_USER}" <<'EOF'
+    # Pin AccountsService session for the kiosk user
+    mkdir -p /var/lib/AccountsService/users
+    cat > "/var/lib/AccountsService/users/${KIOSK_USER}" <<'EOF'
 [User]
 Session=streaming-kiosk
 XSession=streaming-kiosk
 SystemAccount=false
 EOF
 
-# Configure LightDM autologin
-echo "/usr/sbin/lightdm" > /etc/X11/default-display-manager
-mkdir -p /etc/lightdm/lightdm.conf.d
-cat > /etc/lightdm/lightdm.conf.d/50-streaming-kiosk.conf <<EOF
+    # Configure LightDM autologin
+    echo "/usr/sbin/lightdm" > /etc/X11/default-display-manager
+    mkdir -p /etc/lightdm/lightdm.conf.d
+    cat > /etc/lightdm/lightdm.conf.d/50-streaming-kiosk.conf <<EOF
 [Seat:*]
 autologin-guest=false
 autologin-user=${KIOSK_USER}
@@ -644,22 +774,23 @@ user-session=streaming-kiosk
 xserver-command=X -bs -core
 EOF
 
-systemctl set-default graphical.target
-systemctl enable lightdm.service
+    systemctl set-default graphical.target
+    systemctl enable lightdm.service
 
-log_ok "Configured LightDM autologin and streaming-kiosk X11 session"
+    log_ok "Configured LightDM autologin and streaming-kiosk X11 session"
 
-printf '\n\033[1;32m======================================================================\033[0m\n'
-printf '\033[1;32m  StreamingDevice-Host Kiosk Setup Complete!\033[0m\n'
-printf '\033[1;32m======================================================================\033[0m\n'
-printf '  Kiosk User : %s\n' "${KIOSK_USER}"
-printf '  App Folder : %s\n' "${APP_DIR}"
-printf '  Log File   : /home/%s/.config/streaming-device/kiosk.log\n' "${KIOSK_USER}"
-printf '  Session    : LightDM -> Openbox -> Electron Kiosk (auto-respawn)\n\n'
+    printf '\n\033[1;32m======================================================================\033[0m\n'
+    printf '\033[1;32m  StreamingDevice-Host Kiosk Setup Complete!\033[0m\n'
+    printf '\033[1;32m======================================================================\033[0m\n'
+    printf '  Kiosk User : %s\n' "${KIOSK_USER}"
+    printf '  App Folder : %s\n' "${APP_DIR}"
+    printf '  Log File   : /home/%s/.config/streaming-device/kiosk.log\n' "${KIOSK_USER}"
+    printf '  Session    : LightDM -> Openbox -> Electron Kiosk (auto-respawn)\n\n'
 
-if [[ "${AUTO_REBOOT}" == true ]]; then
-    log_step "Rebooting into kiosk mode now..."
-    reboot
-else
-    printf 'Run \033[1;33msudo reboot\033[0m (or \033[1;33msudo systemctl start lightdm\033[0m) to launch the kiosk!\n\n'
+    if [[ "${AUTO_REBOOT}" == true ]]; then
+        log_step "Rebooting into kiosk mode now..."
+        reboot
+    else
+        printf 'Run \033[1;33msudo reboot\033[0m (or \033[1;33msudo systemctl start lightdm\033[0m) to launch the kiosk!\n\n'
+    fi
 fi
