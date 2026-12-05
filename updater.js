@@ -8,10 +8,14 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const crypto = require('crypto');
 const { execFile } = require('child_process');
 
 const REPO_DIR = __dirname;
 const CONFIG_DIR = path.join(os.homedir(), '.config', 'streaming-device');
+const PLUGINS_DIR = path.join(CONFIG_DIR, 'plugins');
+const ROOT_LIBEXEC_DIR = '/usr/local/libexec/streaming-device';
+const HOST_HELPER_FILES = ['power-helper.sh', 'network-helper.sh'];
 const CONFIG_FILE = path.join(CONFIG_DIR, 'updater.json');
 const DEFAULT_REPO_URL = 'https://github.com/JakeRowe113/StreamingDevice-Host.git';
 
@@ -122,6 +126,63 @@ function formatGitError(stderr) {
         return `App folder (${REPO_DIR}) is not writable by the current user. Check folder permissions.`;
     }
     return msg || 'Failed to communicate with GitHub.';
+}
+
+function sha256FileSync(filePath) {
+    try {
+        if (!fs.existsSync(filePath)) return '';
+        return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+    } catch (e) {
+        return '';
+    }
+}
+
+/**
+ * Checks whether local privileged helper scripts (host + installed plugins) match the
+ * root-owned copies in /usr/local/libexec/streaming-device/.
+ */
+function getPrivilegedSyncStatus() {
+    if (process.platform !== 'linux') {
+        return { needsHelperSync: false, outOfSyncHelpers: [] };
+    }
+    const candidates = [];
+    for (const name of HOST_HELPER_FILES) {
+        const srcPath = path.join(REPO_DIR, name);
+        if (fs.existsSync(srcPath)) {
+            candidates.push({ name, srcPath, destPath: path.join(ROOT_LIBEXEC_DIR, name), source: 'host' });
+        }
+    }
+    try {
+        if (fs.existsSync(PLUGINS_DIR)) {
+            for (const dirName of fs.readdirSync(PLUGINS_DIR)) {
+                const pDir = path.join(PLUGINS_DIR, dirName);
+                if (!fs.statSync(pDir).isDirectory()) continue;
+                for (const fname of fs.readdirSync(pDir)) {
+                    if (/^[a-z0-9._-]+-helper\.sh$/i.test(fname)) {
+                        candidates.push({
+                            name: fname,
+                            srcPath: path.join(pDir, fname),
+                            destPath: path.join(ROOT_LIBEXEC_DIR, fname),
+                            source: dirName
+                        });
+                    }
+                }
+            }
+        }
+    } catch (e) {}
+
+    const outOfSyncHelpers = [];
+    for (const item of candidates) {
+        const srcHash = sha256FileSync(item.srcPath);
+        const destHash = sha256FileSync(item.destPath);
+        if (srcHash && srcHash !== destHash) {
+            outOfSyncHelpers.push(item);
+        }
+    }
+    return {
+        needsHelperSync: outOfSyncHelpers.length > 0,
+        outOfSyncHelpers
+    };
 }
 
 function hasLocalGitDir() {
@@ -284,11 +345,12 @@ async function checkForUpdates(cfgOverride = null) {
 
     saveConfig({ lastCheckedAt: new Date().toISOString() });
 
-    const [countsRes, incomingRes, remoteHeadRes, branchesRes] = await Promise.all([
+    const [countsRes, incomingRes, remoteHeadRes, branchesRes, diffFilesRes] = await Promise.all([
         execGit(['rev-list', '--left-right', '--count', `HEAD...refs/remotes/origin/${branch}`], ctx),
         execGit(['log', `HEAD..refs/remotes/origin/${branch}`, '--format=%h — %s (%cr)', '-n', '8'], ctx),
         execGit(['log', '-1', '--format=%h|%s|%cr', `refs/remotes/origin/${branch}`], ctx),
-        listRemoteBranches(ctx.cfg)
+        listRemoteBranches(ctx.cfg),
+        execGit(['diff', '--name-only', `HEAD..refs/remotes/origin/${branch}`], ctx)
     ]);
 
     let aheadCount = 0;
@@ -304,6 +366,22 @@ async function checkForUpdates(cfgOverride = null) {
         : [];
     const rParts = (remoteHeadRes.stdout || '').trim().split('|');
 
+    const changedFiles = diffFilesRes.ok
+        ? diffFilesRes.stdout.trim().split('\n').map(s => s.trim()).filter(Boolean)
+        : [];
+    const changedInstaller = changedFiles.includes('install.sh');
+    const changedHelpers = changedFiles.filter(f => HOST_HELPER_FILES.includes(f));
+    const syncStatus = getPrivilegedSyncStatus();
+    const needsFullInstaller = changedInstaller;
+    const needsHelperSync = changedHelpers.length > 0 || syncStatus.needsHelperSync;
+    const needsRoot = needsFullInstaller || needsHelperSync;
+    const rootReason = needsFullInstaller ? 'installer' : (needsHelperSync ? 'helpers' : '');
+    const changedRootFiles = Array.from(new Set([
+        ...(changedInstaller ? ['install.sh'] : []),
+        ...changedHelpers,
+        ...syncStatus.outOfSyncHelpers.map(h => h.name)
+    ]));
+
     return {
         ok: true,
         branch,
@@ -311,7 +389,11 @@ async function checkForUpdates(cfgOverride = null) {
         localInfo,
         aheadCount,
         behindCount,
-        updateAvailable: behindCount > 0 || localInfo.branch !== branch,
+        updateAvailable: behindCount > 0 || localInfo.branch !== branch || syncStatus.needsHelperSync,
+        needsRoot,
+        rootReason,
+        changedRootFiles,
+        outOfSyncHelpers: syncStatus.outOfSyncHelpers,
         incomingCommits,
         remoteHead: {
             hash: rParts[0] || '',
@@ -428,11 +510,13 @@ async function installUpdate(options = {}) {
 module.exports = {
     REPO_DIR,
     CONFIG_FILE,
+    ROOT_LIBEXEC_DIR,
     DEFAULT_REPO_URL,
     loadConfig,
     saveConfig,
     parseGithubRepo,
     getLocalRepoStatus,
+    getPrivilegedSyncStatus,
     listRemoteBranches,
     checkForUpdates,
     installUpdate

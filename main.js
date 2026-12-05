@@ -934,6 +934,178 @@ app.whenReady().then(async () => {
     return detectSudoAdminHint();
   });
 
+  function runElevatedCmd({ adminUser, kioskUser, password, cmdArgs, emitLog, timeoutMs = 900000 }) {
+    return new Promise((resolve) => {
+      let stderrTail = '';
+      let authFailed = false;
+      let child;
+
+      const handleData = (chunk, isErr) => {
+        const text = chunk.toString('utf8');
+        if (/sorry, try again|incorrect password|authentication failure|is not in the sudoers file/i.test(text)) {
+          authFailed = true;
+        }
+        const lines = text.split(/[\r\n]+/);
+        for (const l of lines) {
+          const cleaned = l.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '').trim();
+          if (!cleaned) continue;
+          if (isErr) stderrTail = cleaned;
+          if (typeof emitLog === 'function') emitLog(cleaned);
+        }
+      };
+
+      const useDirectSudo = (adminUser === kioskUser);
+      try {
+        if (useDirectSudo) {
+          child = spawn('sudo', ['-S', '-k', '-p', '', ...cmdArgs], {
+            env: Object.assign({}, process.env, { LC_ALL: 'C', DEBIAN_FRONTEND: 'noninteractive' })
+          });
+          child.stdin.write(password + '\n');
+          child.stdin.end();
+        } else {
+          const pyRunner = [
+            'import os, pty, select, subprocess, sys',
+            'admin = sys.argv[1]',
+            'pw = sys.stdin.readline().rstrip("\\r\\n")',
+            'cmd_args = sys.argv[2:]',
+            'sh_quote = lambda s: "\'" + s.replace("\'", "\'\\"\'\\"\'") + "\'"',
+            'inner = " ".join(sh_quote(a) for a in cmd_args)',
+            'if admin == "root":',
+            '    su_cmd = ["su", "-", "root", "-c", inner]',
+            'else:',
+            '    su_cmd = ["su", "-", admin, "-c", "sudo -S -k -p \'[SUDO_PW]\' " + inner]',
+            'pid, fd = pty.fork()',
+            'if pid == 0:',
+            '    os.environ["DEBIAN_FRONTEND"] = "noninteractive"',
+            '    os.environ["LC_ALL"] = "C"',
+            '    os.execvp(su_cmd[0], su_cmd)',
+            'sent_su = False',
+            'sent_sudo = False',
+            'buf = b""',
+            'while True:',
+            '    r, _, _ = select.select([fd], [], [], 0.2)',
+            '    if fd in r:',
+            '        try:',
+            '            data = os.read(fd, 4096)',
+            '        except OSError:',
+            '            break',
+            '        if not data:',
+            '            break',
+            '        buf = (buf + data)[-512:]',
+            '        low = buf.lower()',
+            '        if (not sent_su) and (b"password:" in low):',
+            '            os.write(fd, (pw + "\\n").encode("utf-8"))',
+            '            sent_su = True',
+            '            buf = b""',
+            '            continue',
+            '        if (not sent_sudo) and (b"[sudo_pw]" in low):',
+            '            os.write(fd, (pw + "\\n").encode("utf-8"))',
+            '            sent_sudo = True',
+            '            buf = b""',
+            '            continue',
+            '        sys.stdout.buffer.write(data.replace(b"[SUDO_PW]", b""))',
+            '        sys.stdout.buffer.flush()',
+            '    else:',
+            '        wpid, status = os.waitpid(pid, os.WNOHANG)',
+            '        if wpid == pid:',
+            '            sys.exit(os.waitstatus_to_exitcode(status))',
+            '_, status = os.waitpid(pid, 0)',
+            'sys.exit(os.waitstatus_to_exitcode(status))'
+          ].join('\n');
+
+          child = spawn('python3', ['-u', '-c', pyRunner, adminUser, ...cmdArgs], {
+            env: Object.assign({}, process.env, { LC_ALL: 'C', DEBIAN_FRONTEND: 'noninteractive' })
+          });
+          child.stdin.write(password + '\n');
+          child.stdin.end();
+        }
+      } catch (err) {
+        resolve({ ok: false, code: -1, message: err.message || 'Failed to start elevated process.' });
+        return;
+      }
+
+      const timeout = setTimeout(() => {
+        try { child.kill('SIGTERM'); } catch (e) {}
+        resolve({ ok: false, code: -1, message: 'Operation timed out.' });
+      }, timeoutMs);
+
+      child.stdout.on('data', (d) => handleData(d, false));
+      child.stderr.on('data', (d) => handleData(d, true));
+      child.on('error', (err) => {
+        clearTimeout(timeout);
+        resolve({ ok: false, code: -1, message: err.message || 'Elevated process error.' });
+      });
+      child.on('close', (code) => {
+        clearTimeout(timeout);
+        if (code === 0) {
+          resolve({ ok: true, code: 0, message: 'Completed successfully.' });
+        } else if (authFailed) {
+          resolve({ ok: false, code, authFailed: true, message: `Authentication failed for '${adminUser}'. Check username/password and sudo privileges.` });
+        } else {
+          resolve({ ok: false, code, message: stderrTail || `Command exited with code ${code}.` });
+        }
+      });
+    });
+  }
+
+  ipcMain.handle('sync-root-helpers', async (_event, payload = {}) => {
+    if (process.platform !== 'linux') {
+      return { ok: false, message: 'Root helper sync is only supported on Linux.' };
+    }
+    const hint = detectSudoAdminHint();
+    const kioskUser = hint.currentUser || 'kiosk';
+    const adminUser = String(payload.username || hint.suggestedAdmin || kioskUser).trim();
+    const password = String(payload.password || '');
+    if (!/^[a-z_][a-z0-9_-]*[$]?$/i.test(adminUser)) {
+      return { ok: false, message: 'Invalid Linux username.' };
+    }
+
+    const syncStatus = updater.getPrivilegedSyncStatus();
+    const targets = syncStatus.outOfSyncHelpers || [];
+    if (targets.length === 0) {
+      return { ok: true, message: 'All root-owned helpers are already up to date.' };
+    }
+
+    const hostRoot = path.resolve(__dirname);
+    const pluginsRoot = path.resolve(plugins.PLUGINS_DIR);
+    const shellLines = [
+      'set -euo pipefail',
+      `mkdir -p '${ROOT_LIBEXEC_DIR}'`,
+      `chown root:root '${ROOT_LIBEXEC_DIR}'`,
+      `chmod 0755 '${ROOT_LIBEXEC_DIR}'`
+    ];
+    for (const h of targets) {
+      if (!/^[a-z0-9._-]+-helper\.sh$/i.test(h.name)) continue;
+      const resolvedSrc = path.resolve(h.srcPath);
+      const allowed = resolvedSrc.startsWith(hostRoot + path.sep) || resolvedSrc.startsWith(pluginsRoot + path.sep);
+      if (!allowed || !fs.existsSync(resolvedSrc)) continue;
+      const safeSrc = resolvedSrc.replace(/'/g, "'\"'\"'");
+      const safeDst = path.join(ROOT_LIBEXEC_DIR, h.name);
+      shellLines.push(`install -o root -g root -m 0755 '${safeSrc}' '${safeDst}'`);
+      shellLines.push(`echo "Synced ${h.name}"`);
+    }
+
+    const res = await runElevatedCmd({
+      adminUser,
+      kioskUser,
+      password,
+      cmdArgs: ['bash', '-c', shellLines.join('\n')],
+      emitLog: (line) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('installer-log', { line });
+        }
+      },
+      timeoutMs: 30000
+    });
+
+    if (res.ok && typeof triggerNetworkSync === 'function') {
+      lastWanFirewallFailAt = 0;
+      lastWanFirewallKey = null;
+      triggerNetworkSync();
+    }
+    return res;
+  });
+
   ipcMain.handle('run-system-installer', async (_event, payload = {}) => {
     if (process.platform !== 'linux') {
       return { ok: false, message: 'System installer is only supported on Linux.' };
@@ -1171,13 +1343,18 @@ app.whenReady().then(async () => {
     return { ok: true, mode: 'relaunch' };
   });
 
-  // Optional automatic GitHub fast-forward update on boot (only if enabled & working tree is clean)
+  // Optional automatic GitHub fast-forward update on boot (only if enabled, clean, and requires no root changes)
   try {
     const cfg = updater.loadConfig();
     if (cfg.autoUpdateOnBoot) {
       const local = await updater.getLocalRepoStatus();
       if (local.isClean) {
-        await updater.installUpdate({ forceStashLocal: false });
+        const check = await updater.checkForUpdates(cfg);
+        if (check.ok && check.updateAvailable && !check.needsRoot) {
+          await updater.installUpdate({ forceStashLocal: false });
+        } else if (check.ok && check.needsRoot) {
+          console.log('Boot auto-update skipped: system/helper update requires admin authentication.');
+        }
       }
     }
   } catch (e) {

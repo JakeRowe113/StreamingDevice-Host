@@ -924,7 +924,6 @@
                 <div style="display: flex; gap: 8px; flex-wrap: wrap; padding-top: 2px;">
                     <button class="btn-mini" id="btn-check-updates" onclick="checkForSystemUpdates()">Check for Updates</button>
                     <button class="btn-mini primary" id="btn-install-update" onclick="installGithubUpdate()">Update &amp; Restart</button>
-                    <button class="btn-mini" id="btn-rerun-installer" onclick="openInstallerAuthModal()">Re-run Installer (install.sh)</button>
                 </div>
             </div>
 
@@ -1774,7 +1773,7 @@
                     </div>
                 </div>
 
-                <div class="setting-row" style="padding: 4px 0;">
+                <div class="setting-row" id="installer-reboot-row" style="padding: 4px 0;">
                     <div>
                         <span class="setting-label" style="font-size: 0.88rem;">Reboot When Finished</span>
                         <span class="setting-sub" style="font-size: 0.78rem;">Automatically reboot the device after installation succeeds</span>
@@ -1966,6 +1965,15 @@
                 const msg = localInfo.commitSubject ? `"${localInfo.commitSubject}" (${localInfo.commitRelativeTime})` : 'Git repository active';
                 subEl.innerText = localInfo.isClean ? msg : `${msg} • ${localInfo.dirtyCount} local modified file(s)`;
             }
+
+            // Immediately surface if local privileged helpers need a quick root sync
+            const syncStatus = updater.getPrivilegedSyncStatus();
+            if (syncStatus && syncStatus.needsHelperSync) {
+                const names = syncStatus.outOfSyncHelpers.map(h => h.name).join(', ');
+                setApiBadge('sys-update-badge', 'Admin Sync Needed', 'warn');
+                const updSub = document.getElementById('sys-update-sub');
+                if (updSub) updSub.innerText = `Privileged helper update pending (${names}) — click Update & Restart (admin password required)`;
+            }
         }
 
         function onGithubConfigChange() {
@@ -2010,19 +2018,37 @@
             }
 
             await refreshGithubUpdaterUi();
+            lastUpdateCheckResult = res;
 
-            if (res.behindCount > 0) {
-                setApiBadge('sys-update-badge', `${res.behindCount} Update(s) Ready`, 'warn');
-                if (sub) sub.innerText = `${res.behindCount} new commit(s) available on origin/${res.branch}`;
-                if (logBox) {
+            if (res.behindCount > 0 || res.needsRoot) {
+                const rootFiles = (res.changedRootFiles || []).join(', ');
+                if (res.needsRoot) {
+                    setApiBadge('sys-update-badge', res.rootReason === 'installer' ? 'System Update · Admin' : 'Helper Sync · Admin', 'warn');
+                    if (sub) {
+                        sub.innerText = res.rootReason === 'installer'
+                            ? `Includes system installer changes (${rootFiles}) — click Update & Restart (admin password required)`
+                            : `Includes privileged helper updates (${rootFiles}) — click Update & Restart (admin password required, ~1s sync)`;
+                    }
+                } else {
+                    setApiBadge('sys-update-badge', `${res.behindCount} Update(s) Ready`, 'warn');
+                    if (sub) sub.innerText = `${res.behindCount} new commit(s) available on origin/${res.branch}`;
+                }
+                if (logBox && res.incomingCommits && res.incomingCommits.length > 0) {
                     logBox.style.display = 'block';
                     logBox.innerHTML = `<div style="color: var(--accent-color); font-weight: 700; margin-bottom: 6px;">Incoming Commits on ${escapeUiText(res.branch)}:</div>` +
                         res.incomingCommits.map(c => `<div>&bull; ${escapeUiText(c)}</div>`).join('');
+                } else if (logBox) {
+                    logBox.style.display = 'none';
                 }
-                notifySettingToast('Update Available', `${res.behindCount} commit(s) ready to install from ${res.branch}.`);
+                notifySettingToast(
+                    res.needsRoot ? 'System Update Available' : 'Update Available',
+                    res.needsRoot
+                        ? `Requires admin password (${rootFiles}).`
+                        : `${res.behindCount} commit(s) ready to install from ${res.branch}.`
+                );
             } else if (res.localInfo.branch !== res.branch) {
                 setApiBadge('sys-update-badge', `Switch to ${res.branch}`, 'warn');
-                if (sub) sub.innerText = `Currently on ${res.localInfo.branch}; click "Pull Latest & Restart App" to switch to ${res.branch} (${res.remoteHead.hash})`;
+                if (sub) sub.innerText = `Currently on ${res.localInfo.branch}; click "Update & Restart" to switch to ${res.branch} (${res.remoteHead.hash})`;
                 if (logBox) logBox.style.display = 'none';
             } else {
                 setApiBadge('sys-update-badge', 'Up to Date ✓', null);
@@ -2033,10 +2059,14 @@
         }
 
         // ==========================================
-        // RE-RUN LATEST install.sh VIA GUI
+        // UNIFIED ELEVATED UPDATE / HELPER SYNC MODAL
         // ==========================================
+        let lastUpdateCheckResult = null;
         let installerRunningUi = false;
         let installerLogLines = [];
+        let pendingAuthMode = 'installer'; // 'installer' | 'helpers' | 'plugin-helpers'
+        let pendingRestartAfterSync = false;
+        let pendingMainProcessChanged = false;
 
         if (ipcRenderer) {
             ipcRenderer.on('installer-log', (_event, payload) => {
@@ -2061,22 +2091,46 @@
             btn.innerText = showing ? 'Show' : 'Hide';
         }
 
-        async function openInstallerAuthModal() {
+        async function openInstallerAuthModal(options = {}) {
             if (installerRunningUi) return;
             onGithubConfigChange();
+            pendingAuthMode = options.mode || 'installer';
+            pendingRestartAfterSync = Boolean(options.restartAfter);
+            pendingMainProcessChanged = Boolean(options.mainProcessChanged);
+
             const modal = document.getElementById('installer-auth-modal');
+            const titleEl = modal ? modal.querySelector('h3') : null;
             const userInput = document.getElementById('installer-auth-user');
             const passInput = document.getElementById('installer-auth-pass');
             const errEl = document.getElementById('installer-auth-error');
             const descEl = document.getElementById('installer-auth-desc');
+            const rebootRow = document.getElementById('installer-reboot-row');
             const rebootEl = document.getElementById('installer-auth-reboot');
+            const submitBtn = document.getElementById('installer-auth-submit');
             const toggleBtn = document.getElementById('installer-pass-toggle-btn');
             if (!modal) return;
 
             const cfg = updater.loadConfig();
-            if (descEl) {
-                descEl.innerHTML = `Downloads and runs the latest <code style="color:#e4e4e7;">install.sh</code> from branch <strong style="color:#fff;">${escapeUiText(cfg.branch || 'main')}</strong> to refresh system packages, sudoers, Polkit, and kiosk configuration.`;
+            const fileList = Array.isArray(options.files) && options.files.length > 0
+                ? options.files.map(f => `<code style="color:#e4e4e7;">${escapeUiText(f)}</code>`).join(', ')
+                : '';
+
+            if (pendingAuthMode === 'helpers' || pendingAuthMode === 'plugin-helpers') {
+                if (titleEl) titleEl.textContent = 'Admin Password Required — Sync Helpers';
+                if (descEl) {
+                    descEl.innerHTML = `This update includes privileged helper script changes${fileList ? ` (${fileList})` : ''}. Authenticate once to sync them to <code style="color:#e4e4e7;">/usr/local/libexec/streaming-device/</code> (~1 second).`;
+                }
+                if (rebootRow) rebootRow.style.display = 'none';
+                if (submitBtn) submitBtn.textContent = 'Sync Helpers';
+            } else {
+                if (titleEl) titleEl.textContent = 'Admin Password Required — System Update';
+                if (descEl) {
+                    descEl.innerHTML = `This update includes system installer changes (<code style="color:#e4e4e7;">install.sh</code> on <strong style="color:#fff;">${escapeUiText(cfg.branch || 'main')}</strong>). Authenticate to apply system packages, sudoers, and helper updates.`;
+                }
+                if (rebootRow) rebootRow.style.display = 'flex';
+                if (submitBtn) submitBtn.textContent = 'Run System Update';
             }
+
             if (passInput) {
                 passInput.value = '';
                 passInput.type = 'password';
@@ -2119,7 +2173,7 @@
             const passInput = document.getElementById('installer-auth-pass');
             if (passInput) passInput.value = '';
             if (document.body.classList.contains('gp-nav-active') && window.ControllerManager) {
-                const triggerBtn = document.getElementById('btn-rerun-installer');
+                const triggerBtn = document.getElementById('btn-install-update');
                 setTimeout(() => {
                     if (triggerBtn) window.ControllerManager.setFocus(triggerBtn);
                     else window.ControllerManager.focusFirst();
@@ -2133,13 +2187,16 @@
             const passInput = document.getElementById('installer-auth-pass');
             const rebootEl = document.getElementById('installer-auth-reboot');
             const errEl = document.getElementById('installer-auth-error');
-            const btn = document.getElementById('btn-rerun-installer');
+            const btn = document.getElementById('btn-install-update');
             const sub = document.getElementById('sys-update-sub');
             const logBox = document.getElementById('gh-installer-log-box');
 
             const username = userInput ? userInput.value.trim() : '';
             const password = passInput ? passInput.value : '';
             const reboot = Boolean(rebootEl && rebootEl.checked);
+            const mode = pendingAuthMode;
+            const shouldRestart = pendingRestartAfterSync;
+            const mainChanged = pendingMainProcessChanged;
 
             if (!username) {
                 if (errEl) {
@@ -2161,13 +2218,40 @@
 
             installerRunningUi = true;
             installerLogLines = [];
+
+            if (mode === 'helpers' || mode === 'plugin-helpers') {
+                if (btn) { btn.disabled = true; btn.innerText = 'Syncing Helpers...'; }
+                setApiBadge('sys-update-badge', 'Syncing Helpers...', 'warn');
+                const res = await ipcRenderer.invoke('sync-root-helpers', { username, password });
+                installerRunningUi = false;
+                if (btn) { btn.disabled = false; btn.innerText = 'Update & Restart'; }
+
+                if (res && res.ok) {
+                    lastUpdateCheckResult = null;
+                    setApiBadge('sys-update-badge', 'Up to Date ✓', null);
+                    if (sub) sub.innerText = 'Root-owned helper scripts synced successfully.';
+                    notifySettingToast('Helpers Synced', 'Privileged helpers updated in /usr/local/libexec/streaming-device/.');
+                    if (shouldRestart) {
+                        setTimeout(() => {
+                            ipcRenderer.invoke('restart-app', { relaunchProcess: !!mainChanged })
+                                .catch(() => { window.location.href = 'index.html'; });
+                        }, 900);
+                    }
+                } else {
+                    setApiBadge('sys-update-badge', res && res.authFailed ? 'Auth Failed' : 'Sync Failed', 'error');
+                    if (sub) sub.innerText = (res && res.message) || 'Helper sync failed.';
+                    notifySettingToast('Helper Sync Failed', (res && res.message) || 'Check credentials and try again.');
+                }
+                return;
+            }
+
             if (logBox) {
                 logBox.style.display = 'block';
-                logBox.textContent = 'Starting system installer...';
+                logBox.textContent = 'Starting system update (install.sh)...';
             }
             if (btn) {
                 btn.disabled = true;
-                btn.innerText = 'Running Installer...';
+                btn.innerText = 'Updating System...';
             }
             setApiBadge('sys-update-badge', 'Installing...', 'warn');
             if (sub) sub.innerText = `Running latest install.sh (${cfg.branch || 'main'})...`;
@@ -2183,33 +2267,55 @@
             installerRunningUi = false;
             if (btn) {
                 btn.disabled = false;
-                btn.innerText = 'Re-run Installer (install.sh)';
+                btn.innerText = 'Update & Restart';
             }
 
             if (res && res.ok) {
-                setApiBadge('sys-update-badge', 'Installer Complete', null);
-                if (sub) sub.innerText = 'System installer finished successfully.';
+                lastUpdateCheckResult = null;
+                setApiBadge('sys-update-badge', 'Updated ✓', null);
+                if (sub) sub.innerText = 'System update finished successfully.';
                 refreshGithubUpdaterUi();
                 if (!reboot) {
-                    const shouldRestart = await showThemedConfirm({
-                        title: 'System Installer Complete',
-                        message: 'install.sh finished updating system packages, permissions, and kiosk settings. Restart the app now to apply changes?',
+                    const confirmRestart = await showThemedConfirm({
+                        title: 'System Update Complete',
+                        message: 'System packages, permissions, and helpers are up to date. Restart the app now?',
                         confirmText: 'Restart App'
                     });
-                    if (shouldRestart) {
+                    if (confirmRestart) {
                         await ipcRenderer.invoke('restart-app', { relaunchProcess: true });
                     }
                 }
             } else {
-                setApiBadge('sys-update-badge', res && res.authFailed ? 'Auth Failed' : 'Installer Failed', 'error');
-                if (sub) sub.innerText = (res && res.message) || 'System installer failed.';
-                notifySettingToast('System Installer Failed', (res && res.message) || 'Check the installer log for details.');
+                setApiBadge('sys-update-badge', res && res.authFailed ? 'Auth Failed' : 'Update Failed', 'error');
+                if (sub) sub.innerText = (res && res.message) || 'System update failed.';
+                notifySettingToast('System Update Failed', (res && res.message) || 'Check the log for details.');
             }
         }
 
         async function installGithubUpdate(forceStashLocal = false) {
             onGithubConfigChange();
             const btn = document.getElementById('btn-install-update');
+            if (btn) { btn.disabled = true; btn.innerText = 'Checking...'; }
+            setApiBadge('sys-update-badge', 'Checking...', 'warn');
+
+            // Automatically detect whether this update needs full install.sh or helper sync
+            const check = (!forceStashLocal && lastUpdateCheckResult)
+                ? lastUpdateCheckResult
+                : await updater.checkForUpdates();
+
+            if (check && check.ok && check.needsRoot && check.rootReason === 'installer') {
+                if (btn) { btn.disabled = false; btn.innerText = 'Update & Restart'; }
+                await openInstallerAuthModal({ mode: 'installer', files: check.changedRootFiles || ['install.sh'] });
+                return;
+            }
+
+            // If already on latest git commit and only root helpers are out of sync, jump straight to fast helper sync
+            if (check && check.ok && check.behindCount === 0 && check.localInfo.branch === check.branch && check.needsRoot && check.rootReason === 'helpers') {
+                if (btn) { btn.disabled = false; btn.innerText = 'Update & Restart'; }
+                await openInstallerAuthModal({ mode: 'helpers', files: check.changedRootFiles || [], restartAfter: false });
+                return;
+            }
+
             if (btn) { btn.disabled = true; btn.innerText = 'Updating...'; }
             setApiBadge('sys-update-badge', 'Updating...', 'warn');
 
@@ -2236,6 +2342,19 @@
                 return;
             }
 
+            // After git pull, check if any root helper scripts now need a 1-second authenticated sync
+            const postSync = updater.getPrivilegedSyncStatus();
+            if (postSync && postSync.needsHelperSync) {
+                await openInstallerAuthModal({
+                    mode: 'helpers',
+                    files: postSync.outOfSyncHelpers.map(h => h.name),
+                    restartAfter: true,
+                    mainProcessChanged: !!res.mainProcessChanged
+                });
+                return;
+            }
+
+            lastUpdateCheckResult = null;
             setApiBadge('sys-update-badge', 'Updated ✓', null);
             const restartVerb = res.mainProcessChanged ? 'Restarting application...' : 'Reloading application...';
             document.getElementById('sys-update-sub').innerText = `${res.message} — ${restartVerb}`;
@@ -5576,6 +5695,16 @@
                 notifySettingToast('Install Failed', res.message);
             } else {
                 notifySettingToast(`${pluginName} Installed`, res.message);
+                // If this plugin includes an updated privileged helper script, prompt for a quick 1s root sync
+                const syncStatus = updater.getPrivilegedSyncStatus();
+                const pluginHelpers = (syncStatus && syncStatus.outOfSyncHelpers || []).filter(h => h.source === pluginId);
+                if (pluginHelpers.length > 0) {
+                    await openInstallerAuthModal({
+                        mode: 'plugin-helpers',
+                        files: pluginHelpers.map(h => h.name),
+                        restartAfter: false
+                    });
+                }
             }
             await refreshPluginsUi();
         }
