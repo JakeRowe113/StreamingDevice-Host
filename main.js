@@ -378,7 +378,12 @@ function createWindow () {
       const key = input.key || '';
       const code = input.code || '';
 
+      const isWinKey =
+        (key === 'Meta' || key === 'OS' || code === 'MetaLeft' || code === 'MetaRight' || code === 'OSLeft' || code === 'OSRight') &&
+        !input.control && !input.alt && !input.shift;
+
       const isHomeKey =
+        isWinKey ||
         key === 'BrowserHome' || code === 'BrowserHome' ||
         key === 'GoHome' || key === 'XF86HomePage' || key === 'ACHome' ||
         (key === 'Home' && (input.alt || isGuestWebview));
@@ -390,7 +395,7 @@ function createWindow () {
 
       if (isHomeKey) {
         event.preventDefault();
-        if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow && !mainWindow.isDestroyed() && !isOnLoginScreen()) {
           mainWindow.webContents.send('remote-nav-action', 'home');
         }
         return;

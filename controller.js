@@ -3175,7 +3175,7 @@
             return;
         }
 
-        if (matchesRemoteKey(e, rmap.home, ['Home', 'GoHome', 'BrowserHome', 'XF86HomePage', 'ACHome'])) {
+        if (matchesRemoteKey(e, rmap.home, ['Home', 'GoHome', 'BrowserHome', 'XF86HomePage', 'ACHome', 'Meta', 'OS', 'MetaLeft', 'MetaRight'])) {
             e.preventDefault();
             triggerDebouncedRemoteAction('home');
             return;
@@ -3369,7 +3369,7 @@
     function handleRawEvdevKey(code) {
         if (nativePluginSuspended) {
             // While a native plugin (like Steam Link) is running fullscreen, keep physical TV remote Home & Volume active!
-            if (code === 172 || code === 102) {
+            if (code === 172 || code === 102 || code === 125 || code === 126) {
                 try {
                     const { ipcRenderer } = require('electron');
                     ipcRenderer.invoke('stop-active-plugin');
@@ -3410,7 +3410,7 @@
         if (rmap.right === keyName) { dispatchDirection('right'); return; }
 
         // Built-in handling for Linux TV Remote special evdev keys that X11/Chromium often drops
-        if (code === 172 || code === 102) { // KEY_HOMEPAGE, KEY_HOME
+        if (code === 172 || code === 102 || code === 125 || code === 126) { // KEY_HOMEPAGE, KEY_HOME, KEY_LEFTMETA, KEY_RIGHTMETA
             triggerDebouncedRemoteAction('home');
         } else if (code === 158 || code === 174) { // KEY_BACK, KEY_EXIT
             triggerDebouncedRemoteAction('back');
