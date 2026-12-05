@@ -300,23 +300,38 @@
 
         .color-row {
             display: flex;
-            gap: 10px;
+            gap: 12px;
             flex-wrap: wrap;
+            padding: 4px 2px;
         }
 
         .color-swatch {
-            width: 30px;
-            height: 30px;
+            width: 34px;
+            height: 34px;
             border-radius: 50%;
             border: 2px solid transparent;
             cursor: pointer;
-            transition: transform 0.15s ease, border-color 0.15s ease;
+            position: relative;
+            transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
         }
 
-        .color-swatch.selected,
-        .color-swatch:hover {
-            transform: scale(1.15);
+        .color-swatch.selected {
             border-color: #ffffff;
+            box-shadow: 0 0 0 2px #0f0f12, 0 0 0 4px rgba(255, 255, 255, 0.85);
+            transform: scale(1.1);
+        }
+
+        .color-swatch:hover,
+        .color-swatch.gp-focused,
+        .color-swatch:focus-visible {
+            transform: scale(1.18);
+            border-color: #ffffff;
+            outline: none;
+        }
+
+        .text-input.gp-focused {
+            border-color: #ffffff;
+            background: rgba(255, 255, 255, 0.1);
         }
 
         .modal-footer {
@@ -444,18 +459,22 @@
         }
 
         .pin-clear-btn {
-            background: none;
-            border: none;
+            background: rgba(248, 113, 113, 0.08);
+            border: 1px solid rgba(248, 113, 113, 0.25);
+            border-radius: 999px;
             color: #f87171;
             font-size: 0.76rem;
             font-weight: 600;
             cursor: pointer;
-            padding: 2px 4px;
+            padding: 4px 10px;
+            transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
         }
 
-        .pin-clear-btn:hover {
-            text-decoration: underline;
-            color: #fca5a5;
+        .pin-clear-btn:hover,
+        .pin-clear-btn.gp-focused {
+            background: rgba(248, 113, 113, 0.2);
+            border-color: #f87171;
+            color: #fecaca;
         }
 
         .field-hint {
@@ -771,7 +790,7 @@
     <aside id="phone-remote-card" class="phone-remote-card NoFocus" aria-label="Phone Remote">
         <div class="phone-remote-popover">
             <div id="phone-remote-qr" class="phone-remote-qr"></div>
-            <span id="phone-remote-badge" class="phone-remote-badge">Travel Router LAN</span>
+            <span id="phone-remote-badge" class="phone-remote-badge">Router LAN</span>
         </div>
         <span id="phone-remote-url" class="phone-remote-url"></span>
     </aside>

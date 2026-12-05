@@ -3,251 +3,30 @@
  * Zero-dependency HTTP + WebSocket Phone Remote server for StreamingDevice-Host.
  * - Serves the mobile remote UI (remote/remote.html)
  * - Accepts low-latency WebSocket (/ws) and HTTP POST (/api/input) control messages
- * - Smartly resolves the LAN IP (preferring Travel Router AP/LAN interface over WAN when installed/running)
+ * - Uses host network-context.js to bind strictly to the LAN/AP IP when a router/hotspot
+ *   plugin is active so the server is completely unreachable via WAN.
  */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
-const { execFile } = require('child_process');
 const qr = require('./qr');
+const networkContext = require('../network-context');
 
 const DEFAULT_PORT = 8787;
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const CONFIG_DIR = path.join(os.homedir(), '.config', 'streaming-device');
 const SETTINGS_FILE = path.join(CONFIG_DIR, 'settings.json');
-const TRAVEL_ROUTER_DIR = path.join(CONFIG_DIR, 'plugins', 'travel-router');
-
-const VIRTUAL_OR_VPN_RE = /^(lo|docker\d*|veth|br-[0-9a-f]{12}|virbr|cni|flannel|podman|tun\d*|tap\d*|wg\d*|ppp\d*|tailscale\d*|zt|utun)/i;
-
-function isPrivateIPv4(ip) {
-    if (!ip || typeof ip !== 'string') return false;
-    const parts = ip.split('.').map(Number);
-    if (parts.length !== 4 || parts.some(n => isNaN(n) || n < 0 || n > 255)) return false;
-    if (parts[0] === 10) return true;
-    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
-    if (parts[0] === 192 && parts[1] === 168) return true;
-    return false;
-}
-
-function isUsableIPv4(ip) {
-    if (!ip || typeof ip !== 'string') return false;
-    if (ip.startsWith('127.') || ip.startsWith('169.254.') || ip === '0.0.0.0') return false;
-    return /^\d{1,3}(\.\d{1,3}){3}$/.test(ip);
-}
-
-function execCmd(bin, args, timeout = 2500) {
-    return new Promise((resolve) => {
-        execFile(bin, args, { timeout }, (err, stdout) => {
-            resolve({ ok: !err, stdout: (stdout || '').toString() });
-        });
-    });
-}
-
-function getAllIPv4Interfaces() {
-    const raw = os.networkInterfaces();
-    const list = [];
-    for (const [name, addrs] of Object.entries(raw)) {
-        if (VIRTUAL_OR_VPN_RE.test(name)) continue;
-        for (const a of (addrs || [])) {
-            if ((a.family === 'IPv4' || a.family === 4) && !a.internal && isUsableIPv4(a.address)) {
-                list.push({ iface: name, ip: a.address, isPrivate: isPrivateIPv4(a.address) });
-            }
-        }
-    }
-    return list;
-}
-
-function isTravelRouterInstalled() {
-    try {
-        return fs.existsSync(TRAVEL_ROUTER_DIR) && (
-            fs.existsSync(path.join(TRAVEL_ROUTER_DIR, 'installed.json')) ||
-            fs.existsSync(path.join(TRAVEL_ROUTER_DIR, 'travel-router-helper.sh')) ||
-            fs.readdirSync(TRAVEL_ROUTER_DIR).length > 0
-        );
-    } catch (e) {
-        return false;
-    }
-}
-
-function readTravelRouterConfigHints() {
-    const hints = { iface: null, ip: null };
-    const jsonCandidates = [
-        path.join(TRAVEL_ROUTER_DIR, 'config.json'),
-        path.join(TRAVEL_ROUTER_DIR, 'settings.json'),
-        path.join(TRAVEL_ROUTER_DIR, 'state.json'),
-        path.join(os.homedir(), '.config', 'streaming-device', 'travel-router.json')
-    ];
-    for (const p of jsonCandidates) {
-        try {
-            if (!fs.existsSync(p)) continue;
-            const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
-            if (!parsed || typeof parsed !== 'object') continue;
-            const ifaceVal = parsed.lanInterface || parsed.lan_interface || parsed.apInterface || parsed.ap_interface || parsed.hotspotInterface || parsed.hotspot_interface;
-            const ipVal = parsed.lanIp || parsed.lan_ip || parsed.apIp || parsed.ap_ip || parsed.gatewayIp || parsed.gateway || parsed.hotspotIp;
-            if (!hints.iface && typeof ifaceVal === 'string' && ifaceVal.trim()) hints.iface = ifaceVal.trim();
-            if (!hints.ip && typeof ipVal === 'string' && isUsableIPv4(ipVal.trim())) hints.ip = ipVal.trim();
-        } catch (e) {}
-    }
-
-    const confCandidates = [
-        path.join(TRAVEL_ROUTER_DIR, 'hostapd.conf'),
-        path.join(TRAVEL_ROUTER_DIR, 'dnsmasq.conf'),
-        '/etc/hostapd/hostapd.conf',
-        '/etc/dnsmasq.d/travel-router.conf',
-        '/tmp/travel-router-hostapd.conf',
-        '/tmp/travel-router-dnsmasq.conf'
-    ];
-    for (const p of confCandidates) {
-        try {
-            if (!fs.existsSync(p)) continue;
-            const txt = fs.readFileSync(p, 'utf8');
-            if (!hints.iface) {
-                const m = txt.match(/^\s*interface\s*=\s*([a-zA-Z0-9._-]+)/m);
-                if (m) hints.iface = m[1].trim();
-            }
-            if (!hints.ip) {
-                const m = txt.match(/^\s*listen-address\s*=\s*([0-9.]+)/m);
-                if (m && isUsableIPv4(m[1])) hints.ip = m[1].trim();
-            }
-        } catch (e) {}
-    }
-    return hints;
-}
-
-async function detectDefaultWanInterface() {
-    if (process.platform !== 'linux') return null;
-    const res = await execCmd('ip', ['route', 'show', 'default']);
-    if (!res.ok) return null;
-    const m = res.stdout.match(/\bdev\s+(\S+)/);
-    return m ? m[1] : null;
-}
-
-async function detectApInterfaces() {
-    const apIfaces = [];
-    if (process.platform !== 'linux') return apIfaces;
-
-    // 1. Check `iw dev` for interfaces in AP mode
-    const iw = await execCmd('iw', ['dev']);
-    if (iw.ok && iw.stdout) {
-        let curIface = null;
-        for (const line of iw.stdout.split('\n')) {
-            const im = line.match(/^\s*Interface\s+(\S+)/);
-            if (im) curIface = im[1];
-            const tm = line.match(/^\s*type\s+(\S+)/);
-            if (tm && curIface && tm[1].toUpperCase() === 'AP') {
-                if (!apIfaces.includes(curIface)) apIfaces.push(curIface);
-            }
-        }
-    }
-
-    // 2. Check NetworkManager for active `ipv4.method=shared` hotspot/LAN connections
-    const nm = await execCmd('nmcli', ['-t', '-f', 'NAME,DEVICE', 'connection', 'show', '--active']);
-    if (nm.ok && nm.stdout) {
-        const lines = nm.stdout.split('\n').map(l => l.trim()).filter(Boolean);
-        for (const line of lines) {
-            const idx = line.lastIndexOf(':');
-            if (idx <= 0) continue;
-            const connName = line.slice(0, idx).replace(/\\:/g, ':');
-            const dev = line.slice(idx + 1).trim();
-            if (!dev || dev === '--' || VIRTUAL_OR_VPN_RE.test(dev)) continue;
-            const meth = await execCmd('nmcli', ['-g', 'ipv4.method', 'connection', 'show', connName]);
-            if (meth.ok && meth.stdout.trim().toLowerCase() === 'shared') {
-                if (!apIfaces.includes(dev)) apIfaces.push(dev);
-            }
-        }
-    }
-
-    return apIfaces;
-}
-
-async function isRouterDaemonRunning() {
-    if (process.platform !== 'linux') return false;
-    const res = await execCmd('pgrep', ['-x', 'hostapd']);
-    if (res.ok && res.stdout.trim()) return true;
-    const dm = await execCmd('pgrep', ['-f', 'dnsmasq.*(travel|hotspot|ap0|uap0|wlan|br0)']);
-    return !!(dm.ok && dm.stdout.trim());
-}
 
 /**
- * Resolves the best LAN IP for phones to connect to.
- * When Travel Router is installed/running, strictly prefers the LAN/AP interface over WAN.
+ * Resolves the best LAN IP for phones to connect to using the shared host network context.
+ * When a router/hotspot plugin is active, strictly targets the LAN/AP interface and isolates WAN.
  */
 async function resolveNetworkInfo(port) {
-    const ifaces = getAllIPv4Interfaces();
-    const travelRouterInstalled = isTravelRouterInstalled();
-    const [wanIface, apIfaces, daemonRunning] = await Promise.all([
-        detectDefaultWanInterface(),
-        detectApInterfaces(),
-        isRouterDaemonRunning()
-    ]);
-
-    const hints = travelRouterInstalled ? readTravelRouterConfigHints() : { iface: null, ip: null };
-    const travelRouterActive = daemonRunning || apIfaces.length > 0;
-
-    let chosen = null;
-    let mode = 'lan';
-
-    // Priority 1: Active AP / NetworkManager shared hotspot interface (guaranteed Travel Router LAN)
-    for (const apDev of apIfaces) {
-        const match = ifaces.find(x => x.iface === apDev);
-        if (match) {
-            chosen = match;
-            mode = 'travel-router-lan';
-            break;
-        }
-    }
-
-    // Priority 2: Explicit Travel Router config/hostapd/dnsmasq hint
-    if (!chosen && (travelRouterInstalled || travelRouterActive)) {
-        if (hints.iface) {
-            const byIface = ifaces.find(x => x.iface === hints.iface);
-            if (byIface) {
-                chosen = byIface;
-                mode = 'travel-router-lan';
-            }
-        }
-        if (!chosen && hints.ip) {
-            const byIp = ifaces.find(x => x.ip === hints.ip);
-            if (byIp) {
-                chosen = byIp;
-                mode = 'travel-router-lan';
-            }
-        }
-    }
-
-    // Priority 3: Travel Router installed/running -> pick non-WAN private LAN interface (ap*, uap*, br*, lan*, secondary wlan/eth)
-    if (!chosen && (travelRouterInstalled || travelRouterActive)) {
-        const nonWan = ifaces.filter(x => x.isPrivate && x.iface !== wanIface);
-        if (nonWan.length > 0) {
-            const lanScore = (name) => {
-                if (/^(ap|uap|hotspot)/i.test(name)) return 100;
-                if (/^(br0|lan)/i.test(name)) return 90;
-                if (/^(wl|wlan)/i.test(name)) return 80;
-                if (/^(eth|en)/i.test(name)) return 70;
-                return 50;
-            };
-            nonWan.sort((a, b) => lanScore(b.iface) - lanScore(a.iface));
-            chosen = nonWan[0];
-            mode = 'travel-router-lan';
-        }
-    }
-
-    // Priority 4: Standard home network -> default route interface if private, else best private IPv4
-    if (!chosen) {
-        if (wanIface) {
-            const defMatch = ifaces.find(x => x.iface === wanIface && x.isPrivate);
-            if (defMatch) chosen = defMatch;
-        }
-        if (!chosen) {
-            chosen = ifaces.find(x => x.isPrivate) || ifaces[0] || null;
-        }
-        mode = 'lan';
-    }
-
-    const ip = chosen ? chosen.ip : '127.0.0.1';
-    const iface = chosen ? chosen.iface : '';
+    const ctx = await networkContext.getNetworkContext();
+    const ip = ctx.remoteIp || '127.0.0.1';
+    const iface = ctx.remoteIface || '';
     const url = `http://${ip}:${port}`;
 
     return {
@@ -255,11 +34,14 @@ async function resolveNetworkInfo(port) {
         iface,
         port,
         url,
-        mode,
-        wanIface: wanIface || '',
-        travelRouterInstalled,
-        travelRouterActive: travelRouterActive || mode === 'travel-router-lan',
-        hasNetwork: !!chosen
+        mode: ctx.mode,
+        wanIface: ctx.wanIface || '',
+        wanIp: ctx.wanIp || '',
+        routerActive: ctx.routerActive,
+        routerName: ctx.routerPluginName || 'Router / Hotspot',
+        isolateWan: ctx.isolateWan,
+        hasNetwork: ctx.hasRemoteNetwork,
+        context: ctx
     };
 }
 
@@ -546,13 +328,117 @@ function createPhoneRemoteServer(options = {}) {
     const getSleepTimerState = typeof options.getSleepTimerState === 'function' ? options.getSleepTimerState : () => ({ active: false, endTimeMs: 0, remainingMs: 0 });
     const setSleepTimer = typeof options.setSleepTimer === 'function' ? options.setSleepTimer : () => ({ active: false, endTimeMs: 0, remainingMs: 0 });
     const isLoggedIn = typeof options.isLoggedIn === 'function' ? options.isLoggedIn : () => true;
+    const onNetworkContextUpdate = typeof options.onNetworkContextUpdate === 'function' ? options.onNetworkContextUpdate : () => {};
     const settingsFile = options.settingsFile || SETTINGS_FILE;
     const htmlPath = path.join(__dirname, 'remote.html');
     const clients = new Set();
+    const openSockets = new Set();
     let actualPort = port;
     let started = false;
+    let currentBindHost = null;
+    let rebinding = false;
+    let cachedNetInfo = null;
+    let netRefreshTimer = null;
+
+    function normalizeIp(addr) {
+        if (!addr) return '';
+        return String(addr).replace(/^::ffff:/i, '');
+    }
+
+    function getDesiredBindHost(netInfo) {
+        if (netInfo && netInfo.isolateWan) {
+            // Strictly bind to the router LAN IP (or fail-closed to loopback until LAN IP is up)
+            return (netInfo.hasNetwork && netInfo.ip && netInfo.ip !== '127.0.0.1')
+                ? netInfo.ip
+                : '127.0.0.1';
+        }
+        return '0.0.0.0';
+    }
+
+    function isSocketAllowed(socket) {
+        if (!cachedNetInfo || !cachedNetInfo.isolateWan) {
+            return true;
+        }
+        const localIp = normalizeIp(socket && socket.localAddress);
+        if (!localIp) return false;
+        if (cachedNetInfo.wanIp && localIp === cachedNetInfo.wanIp) return false;
+        if (localIp === '127.0.0.1' || localIp === '::1') return true;
+        return Boolean(cachedNetInfo.hasNetwork && cachedNetInfo.ip && localIp === cachedNetInfo.ip);
+    }
+
+    function listenOnHost(targetPort, bindHost, retriesLeft = 0) {
+        return new Promise((resolve) => {
+            const onErr = (err) => {
+                if (err && err.code === 'EADDRINUSE' && retriesLeft > 0) {
+                    listenOnHost(targetPort + 1, bindHost, retriesLeft - 1).then(resolve);
+                } else if (err && err.code === 'EADDRNOTAVAIL' && bindHost !== '127.0.0.1' && bindHost !== '0.0.0.0') {
+                    // Fail-closed to loopback if LAN IP disappeared mid-rebind
+                    listenOnHost(targetPort, '127.0.0.1', 0).then(resolve);
+                } else {
+                    console.warn(`Phone remote server listen error (${bindHost}:${targetPort}):`, err && err.message);
+                    resolve({ ok: false, error: err && err.message });
+                }
+            };
+            server.once('error', onErr);
+            server.listen(targetPort, bindHost, () => {
+                server.removeListener('error', onErr);
+                actualPort = targetPort;
+                currentBindHost = bindHost;
+                resolve({ ok: true, port: actualPort, bindHost });
+            });
+        });
+    }
+
+    async function rebindIfNeeded(netInfo) {
+        if (!started || rebinding) return;
+        const desiredHost = getDesiredBindHost(netInfo);
+        if (desiredHost === currentBindHost) return;
+
+        rebinding = true;
+        try {
+            for (const s of openSockets) {
+                try { s.destroy(); } catch (e) {}
+            }
+            openSockets.clear();
+            clients.clear();
+
+            await new Promise((resolve) => {
+                try {
+                    server.close(() => resolve());
+                } catch (e) {
+                    resolve();
+                }
+            });
+
+            if (started) {
+                await listenOnHost(actualPort, desiredHost, 0);
+            }
+        } finally {
+            rebinding = false;
+        }
+    }
+
+    async function refreshCachedNetInfo() {
+        try {
+            cachedNetInfo = await resolveNetworkInfo(actualPort);
+            try { onNetworkContextUpdate(cachedNetInfo.context); } catch (e) {}
+            if (cachedNetInfo && cachedNetInfo.isolateWan) {
+                for (const s of clients) {
+                    if (!isSocketAllowed(s)) {
+                        try { s.destroy(); } catch (e) {}
+                    }
+                }
+            }
+            await rebindIfNeeded(cachedNetInfo);
+        } catch (e) {}
+        return cachedNetInfo;
+    }
 
     const server = http.createServer((req, res) => {
+        if (!isSocketAllowed(req.socket)) {
+            try { req.socket.destroy(); } catch (e) {}
+            return;
+        }
         const urlPath = (req.url || '/').split('?')[0];
 
         if (req.method === 'GET' && (urlPath === '/' || urlPath === '/index.html' || urlPath === '/remote')) {
@@ -895,6 +781,10 @@ function createPhoneRemoteServer(options = {}) {
     });
 
     server.on('upgrade', (req, socket) => {
+        if (!isSocketAllowed(socket)) {
+            socket.destroy();
+            return;
+        }
         const urlPath = (req.url || '/').split('?')[0];
         if (urlPath !== '/ws') {
             socket.destroy();
@@ -916,52 +806,57 @@ function createPhoneRemoteServer(options = {}) {
         attachWebSocketClient(socket, clients, (msg) => onInput(msg));
     });
 
-    function start() {
-        return new Promise((resolve) => {
-            if (started) {
-                resolve({ ok: true, port: actualPort });
-                return;
-            }
-            const tryListen = (p, retriesLeft) => {
-                const onErr = (err) => {
-                    if (err && err.code === 'EADDRINUSE' && retriesLeft > 0) {
-                        tryListen(p + 1, retriesLeft - 1);
-                    } else {
-                        console.warn('Phone remote server listen error:', err && err.message);
-                        resolve({ ok: false, error: err && err.message });
-                    }
-                };
-                server.once('error', onErr);
-                server.listen(p, '0.0.0.0', () => {
-                    server.removeListener('error', onErr);
-                    actualPort = p;
-                    started = true;
-                    resolve({ ok: true, port: actualPort });
-                });
-            };
-            tryListen(port, 5);
-        });
+    server.on('connection', (socket) => {
+        openSockets.add(socket);
+        socket.on('close', () => openSockets.delete(socket));
+    });
+
+    async function start() {
+        if (started) {
+            return { ok: true, port: actualPort, bindHost: currentBindHost };
+        }
+        // Resolve network context BEFORE listening so WAN is never exposed even briefly
+        cachedNetInfo = await resolveNetworkInfo(port);
+        try { onNetworkContextUpdate(cachedNetInfo.context); } catch (e) {}
+        const initialHost = getDesiredBindHost(cachedNetInfo);
+
+        const res = await listenOnHost(port, initialHost, 5);
+        if (res.ok) {
+            started = true;
+            clearInterval(netRefreshTimer);
+            netRefreshTimer = setInterval(refreshCachedNetInfo, 5000);
+        }
+        return res;
     }
 
     function stop() {
+        clearInterval(netRefreshTimer);
+        netRefreshTimer = null;
+        started = false;
+        currentBindHost = null;
+        for (const s of openSockets) {
+            try { s.destroy(); } catch (e) {}
+        }
+        openSockets.clear();
         for (const s of clients) {
             try { s.destroy(); } catch (e) {}
         }
         clients.clear();
         try { server.close(); } catch (e) {}
-        started = false;
     }
 
     async function getInfo() {
-        const net = await resolveNetworkInfo(actualPort);
+        const net = (await refreshCachedNetInfo()) || (await resolveNetworkInfo(actualPort));
         let qrSvg = '';
         try {
             qrSvg = qr.toSvg(net.url, { quietZone: 2, fg: '#000000', bg: '#ffffff' });
         } catch (e) {}
-        return Object.assign({ ok: true, running: started, clients: clients.size, qrSvg }, net);
+        const cleanNet = Object.assign({}, net);
+        delete cleanNet.context;
+        return Object.assign({ ok: true, running: started, bindHost: currentBindHost, clients: clients.size, qrSvg }, cleanNet);
     }
 
-    return { start, stop, getInfo, getClientCount: () => clients.size };
+    return { start, stop, getInfo, refreshNetwork: refreshCachedNetInfo, getClientCount: () => clients.size };
 }
 
 module.exports = {

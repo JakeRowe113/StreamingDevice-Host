@@ -2828,16 +2828,32 @@
 
         function hasActiveNetworkInterface() {
             try {
+                const fs = require('fs');
                 const os = require('os');
+                const path = require('path');
+                let ignoredLanIface = '';
+                let ignoredLanIp = '';
+                try {
+                    const statePath = path.join(os.homedir(), '.config', 'streaming-device', 'network-state.json');
+                    if (fs.existsSync(statePath)) {
+                        const st = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+                        if (st && st.active) {
+                            ignoredLanIface = String(st.lanIface || '').trim();
+                            ignoredLanIp = String(st.lanIp || '').trim();
+                        }
+                    }
+                } catch (e) {}
+
                 const ifaces = os.networkInterfaces();
                 for (const name of Object.keys(ifaces)) {
                     if (/^(lo|docker|br-|veth|virbr)/i.test(name)) continue;
+                    if (ignoredLanIface && name === ignoredLanIface) continue;
                     for (const addr of (ifaces[name] || [])) {
                         if (addr.internal) continue;
                         if (addr.family === 'IPv4' || addr.family === 4) {
                             const ip = addr.address || '';
-                            // Ignore link-local 169.254.x.x and local Travel Router AP gateway 10.42.0.1
-                            if (ip && !ip.startsWith('169.254.') && ip !== '10.42.0.1') {
+                            // Ignore link-local 169.254.x.x, active router LAN IP, and default NM shared hotspot gateway 10.42.0.1
+                            if (ip && !ip.startsWith('169.254.') && ip !== '10.42.0.1' && ip !== ignoredLanIp) {
                                 return true;
                             }
                         }

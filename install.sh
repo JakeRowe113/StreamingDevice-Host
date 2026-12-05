@@ -207,15 +207,12 @@ PACKAGES=(
     alsa-utils
     sound-theme-freedesktop
     rtkit
-    # Networking (nmcli Wi-Fi management + Travel Router OpenVPN/Hotspot support)
+    # Networking (nmcli Wi-Fi management + host WAN lockdown firewall)
     network-manager
     wpasupplicant
     iw
     rfkill
-    openvpn
     iptables
-    dnsmasq-base
-    unzip
     # Bluetooth, Gamepad & Plugin (Flatpak) support
     bluez
     joystick
@@ -368,9 +365,9 @@ ResultInactive=yes
 ResultActive=yes
 EOF
 
-# Sudoers fallback for shutdown/suspend/hibernate/rfkill/power-helper/on-demand plugin helper commands
+# Sudoers fallback for shutdown/suspend/hibernate/rfkill/power-helper/network-helper/on-demand plugin helper commands
 cat > /etc/sudoers.d/streaming-kiosk <<EOF
-${KIOSK_USER} ALL=(root) NOPASSWD: /sbin/shutdown, /usr/sbin/rfkill, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, /usr/bin/systemctl suspend, /usr/bin/systemctl hibernate, ${APP_DIR}/power-helper.sh, /home/${KIOSK_USER}/.config/streaming-device/plugins/travel-router/travel-router-helper.sh
+${KIOSK_USER} ALL=(root) NOPASSWD: /sbin/shutdown, /usr/sbin/rfkill, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, /usr/bin/systemctl suspend, /usr/bin/systemctl hibernate, ${APP_DIR}/power-helper.sh, ${APP_DIR}/network-helper.sh, /home/${KIOSK_USER}/.config/streaming-device/plugins/*/*-helper.sh
 EOF
 chmod 0440 /etc/sudoers.d/streaming-kiosk
 
@@ -407,7 +404,7 @@ else
     rm -rf "${APP_DIR}"
     sudo -u "${KIOSK_USER}" git clone --branch "${REPO_BRANCH}" "${REPO_URL}" "${APP_DIR}"
 fi
-chmod +x "${APP_DIR}/power-helper.sh" 2>/dev/null || true
+chmod +x "${APP_DIR}/power-helper.sh" "${APP_DIR}/network-helper.sh" 2>/dev/null || true
 
 # Create untracked local package.json (preserved across OTA git updates)
 if [[ ! -f "${APP_DIR}/package.json" ]]; then

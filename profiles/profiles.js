@@ -7,6 +7,29 @@ let pinEntryBuffer = '';
 let pinTargetProfileId = null;
 let pinTargetReservationId = null;
 let pinModalMode = 'reservation'; // 'reservation' | 'login' | 'edit'
+let pinModalOpenedAt = 0;
+
+function isControllerNavActive() {
+    return document.body.classList.contains('gp-nav-active');
+}
+
+function focusElementSmart(el) {
+    if (!el) return;
+    if (isControllerNavActive() && window.ControllerManager && typeof window.ControllerManager.setFocus === 'function') {
+        if (document.activeElement && document.activeElement !== document.body && typeof document.activeElement.blur === 'function') {
+            document.activeElement.blur();
+        }
+        window.ControllerManager.setFocus(el);
+    } else if (typeof el.focus === 'function') {
+        el.focus();
+    }
+}
+
+function restoreGridFocusIfController() {
+    if (isControllerNavActive() && window.ControllerManager && typeof window.ControllerManager.focusFirst === 'function') {
+        setTimeout(() => window.ControllerManager.focusFirst(), 30);
+    }
+}
 
 function formatResTime(timeStr) {
     if (!timeStr) return '';
@@ -241,15 +264,29 @@ function renderColorSwatches() {
     const wrap = document.getElementById('color-swatches');
     wrap.innerHTML = window.ProfileStore.COLORS.map(hex => `
         <button type="button" class="color-swatch ${hex.toLowerCase() === selectedColor.toLowerCase() ? 'selected' : ''}"
+                data-color="${hex}"
                 style="background: ${hex};"
                 onclick="selectColor('${hex}')"
-                aria-label="Color ${hex}"></button>
+                aria-label="Color ${hex}"
+                aria-pressed="${hex.toLowerCase() === selectedColor.toLowerCase() ? 'true' : 'false'}"></button>
     `).join('');
 }
 
 function selectColor(hex) {
     selectedColor = hex;
-    renderColorSwatches();
+    const wrap = document.getElementById('color-swatches');
+    if (!wrap) return;
+    const buttons = wrap.querySelectorAll('.color-swatch[data-color]');
+    if (buttons.length === 0) {
+        renderColorSwatches();
+        return;
+    }
+    const targetLower = String(hex || '').toLowerCase();
+    buttons.forEach(btn => {
+        const isSel = String(btn.getAttribute('data-color') || '').toLowerCase() === targetLower;
+        btn.classList.toggle('selected', isSel);
+        btn.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+    });
 }
 
 function onProfilePinInput(inputEl) {
@@ -304,26 +341,44 @@ function openProfileModal(profileId) {
     delBtn.style.display = existing ? 'inline-block' : 'none';
 
     document.getElementById('profile-modal').style.display = 'flex';
-    setTimeout(() => input.focus(), 40);
+    if (isControllerNavActive()) {
+        // Avoid native input.focus() so TV remote / controller arrows navigate modal fields cleanly
+        if (document.activeElement && typeof document.activeElement.blur === 'function') {
+            document.activeElement.blur();
+        }
+        setTimeout(() => focusElementSmart(input), 30);
+    } else {
+        setTimeout(() => input.focus(), 40);
+    }
 }
 
 function closeProfileModal() {
-    document.getElementById('profile-modal').style.display = 'none';
+    const modal = document.getElementById('profile-modal');
+    if (modal && document.activeElement && modal.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+    }
+    if (modal) modal.style.display = 'none';
     editingProfileId = null;
     clearPinPending = false;
+    restoreGridFocusIfController();
 }
 
 function saveProfileModal() {
-    const name = document.getElementById('profile-name-input').value.trim();
-    if (!name) return;
-
+    const nameInput = document.getElementById('profile-name-input');
+    const name = nameInput ? nameInput.value.trim() : '';
     const pinInput = document.getElementById('profile-pin-input');
     const rawPin = pinInput ? String(pinInput.value || '').replace(/\D/g, '').slice(0, 8) : '';
     const pinError = document.getElementById('profile-pin-error');
 
+    if (!name) {
+        if (pinError) pinError.textContent = 'Please enter a profile name.';
+        focusElementSmart(nameInput);
+        return;
+    }
+
     if (rawPin.length > 0 && rawPin.length < 4) {
         if (pinError) pinError.textContent = 'PIN must be 4–8 digits, or leave blank.';
-        if (pinInput) pinInput.focus();
+        focusElementSmart(pinInput);
         return;
     }
 
@@ -378,11 +433,18 @@ function openProfilePinChallenge(profile, mode) {
     if (errEl) errEl.textContent = '';
 
     renderPinDots();
+    pinModalOpenedAt = Date.now();
     const modal = document.getElementById('pin-modal');
     if (modal) {
+        if (document.activeElement && typeof document.activeElement.blur === 'function') {
+            document.activeElement.blur();
+        }
         modal.style.display = 'flex';
         const firstKey = modal.querySelector('.pin-key');
-        if (firstKey) setTimeout(() => firstKey.focus(), 40);
+        if (firstKey) {
+            focusElementSmart(firstKey);
+            setTimeout(() => focusElementSmart(firstKey), 40);
+        }
     }
 }
 
@@ -411,15 +473,22 @@ function openPinModal() {
     if (errEl) errEl.textContent = '';
 
     renderPinDots();
+    pinModalOpenedAt = Date.now();
     const modal = document.getElementById('pin-modal');
     if (modal) {
+        if (document.activeElement && typeof document.activeElement.blur === 'function') {
+            document.activeElement.blur();
+        }
         modal.style.display = 'flex';
         const firstKey = modal.querySelector('.pin-key');
-        if (firstKey) setTimeout(() => firstKey.focus(), 40);
+        if (firstKey) {
+            focusElementSmart(firstKey);
+            setTimeout(() => focusElementSmart(firstKey), 40);
+        }
     }
 }
 
-function closePinModal() {
+function closePinModal(skipRestoreFocus = false) {
     const modal = document.getElementById('pin-modal');
     if (modal) modal.style.display = 'none';
     pinEntryBuffer = '';
@@ -428,6 +497,7 @@ function closePinModal() {
     pinModalMode = 'reservation';
     const errEl = document.getElementById('pin-error');
     if (errEl) errEl.textContent = '';
+    if (!skipRestoreFocus) restoreGridFocusIfController();
 }
 
 function appendPinDigit(digit) {
@@ -466,7 +536,7 @@ function submitPinUnlock() {
         const verifiedProfileId = pinTargetProfileId;
         const verifiedMode = pinModalMode;
         const verifiedResId = pinTargetReservationId;
-        closePinModal();
+        closePinModal(verifiedMode === 'edit' || verifiedMode === 'login');
 
         if (verifiedMode === 'login') {
             window.ProfileStore.setActiveProfile(verifiedProfileId);
@@ -564,7 +634,7 @@ window.addEventListener('keydown', (e) => {
     if (pinModalOpen) {
         if (e.key === 'Escape') {
             e.preventDefault();
-            closePinModal();
+            closePinModal(verifiedMode === 'edit' || verifiedMode === 'login');
             return;
         }
         if (/^[0-9]$/.test(e.key)) {
@@ -578,6 +648,8 @@ window.addEventListener('keydown', (e) => {
             return;
         }
         if (e.key === 'Enter' && !(document.activeElement && pinModal.contains(document.activeElement) && document.activeElement.tagName === 'BUTTON')) {
+            // Ignore the same Enter keypress that just opened the PIN modal
+            if (e.repeat || (Date.now() - pinModalOpenedAt) < 250) return;
             e.preventDefault();
             submitPinUnlock();
             return;
@@ -605,8 +677,9 @@ async function refreshPhoneRemoteCornerCard() {
         qrEl.innerHTML = info.qrSvg;
         urlEl.textContent = `${info.ip}:${info.port}`;
         if (badgeEl) {
-            if (info.mode === 'travel-router-lan') {
-                badgeEl.textContent = info.iface ? `Travel Router LAN (${info.iface})` : 'Travel Router LAN';
+            if (info.mode === 'router-lan') {
+                const label = info.routerName ? `${info.routerName} LAN` : 'Router LAN';
+                badgeEl.textContent = info.iface ? `${label} (${info.iface})` : label;
                 badgeEl.classList.add('visible');
             } else {
                 badgeEl.classList.remove('visible');

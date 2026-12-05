@@ -15,6 +15,7 @@ const CONFIG_DIR = path.join(os.homedir(), '.config', 'streaming-device');
 const PLUGINS_DIR = path.join(CONFIG_DIR, 'plugins');
 const PLUGINS_CONFIG_FILE = path.join(CONFIG_DIR, 'plugins-config.json');
 const REGISTRY_CACHE_FILE = path.join(CONFIG_DIR, 'plugins-registry-cache.json');
+const NETWORK_STATE_FILE = path.join(CONFIG_DIR, 'network-state.json');
 const FLATHUB_URL = 'https://dl.flathub.org/repo/flathub.flatpakrepo';
 
 const DEFAULT_PLUGINS_REPO = 'https://github.com/JakeRowe113/StreamingDevice-Plugins';
@@ -239,6 +240,99 @@ function listInstalledRecordsSync() {
         });
     } catch (e) {}
     return records;
+}
+
+function getPluginPageUrl(recOrManifest, pluginIdOverride = null) {
+    const m = (recOrManifest && recOrManifest.manifest) ? recOrManifest.manifest : recOrManifest;
+    const id = pluginIdOverride || (recOrManifest && recOrManifest.id) || (m && m.id);
+    if (!m || !id || m.type !== 'page' || !m.entryPage) return '';
+    const pageFile = path.join(getPluginDir(id), m.entryPage);
+    if (!fs.existsSync(pageFile)) return '';
+    const appDirParam = encodeURIComponent(__dirname);
+    const homeUrlParam = encodeURIComponent(`file://${encodeURI(path.join(__dirname, 'index.html'))}`);
+    return `file://${encodeURI(pageFile)}?appDir=${appDirParam}&home=${homeUrlParam}`;
+}
+
+/**
+ * Finds an installed plugin that provides router/hotspot networking capabilities.
+ * Plugin-agnostic: matches manifest.capabilities ('network-router'), manifest.networkRouter,
+ * or a router homeApp icon, or a specific pluginId from network-state.json.
+ */
+function getNetworkRouterPlugin(preferredPluginId = null) {
+    const records = listInstalledRecordsSync();
+    if (preferredPluginId) {
+        const direct = records.find(r => r && (r.id === preferredPluginId || (r.manifest && r.manifest.id === preferredPluginId)));
+        if (direct && direct.manifest) {
+            return {
+                id: direct.id || direct.manifest.id,
+                name: direct.manifest.name || direct.id,
+                pageUrl: getPluginPageUrl(direct),
+                pluginDir: getPluginDir(direct.id || direct.manifest.id),
+                manifest: direct.manifest
+            };
+        }
+    }
+    const match = records.find(r => {
+        const m = r && r.manifest;
+        if (!m) return false;
+        if (m.networkRouter === true) return true;
+        if (Array.isArray(m.capabilities) && m.capabilities.includes('network-router')) return true;
+        if (m.homeApp && m.homeApp.svgIcon === 'router') return true;
+        return false;
+    });
+    if (!match || !match.manifest) return null;
+    const id = match.id || match.manifest.id;
+    return {
+        id,
+        name: match.manifest.name || id,
+        pageUrl: getPluginPageUrl(match),
+        pluginDir: getPluginDir(id),
+        manifest: match.manifest
+    };
+}
+
+/**
+ * Reads optional standardized runtime network state published by an installed router/hotspot plugin.
+ * Plugins can write ~/.config/streaming-device/network-state.json and/or export getNetworkState()
+ * from their lifecycleScript.
+ */
+function readNetworkStateFileSync() {
+    try {
+        if (!fs.existsSync(NETWORK_STATE_FILE)) return null;
+        const parsed = JSON.parse(fs.readFileSync(NETWORK_STATE_FILE, 'utf8'));
+        if (parsed && typeof parsed === 'object') return parsed;
+    } catch (e) {}
+    return null;
+}
+
+async function getPluginNetworkState() {
+    const fileState = readNetworkStateFileSync();
+    const records = listInstalledRecordsSync();
+    for (const rec of records) {
+        const m = rec && rec.manifest;
+        if (!m || !m.lifecycleScript) continue;
+        const pluginDir = getPluginDir(rec.id);
+        const hookPath = path.join(pluginDir, m.lifecycleScript);
+        if (!fs.existsSync(hookPath)) continue;
+        try {
+            const hookMod = require(hookPath);
+            if (typeof hookMod.getNetworkState === 'function') {
+                const hookState = await Promise.resolve(hookMod.getNetworkState({
+                    pluginDir,
+                    appDir: __dirname,
+                    execCmd
+                }));
+                if (hookState && typeof hookState === 'object') {
+                    return Object.assign(
+                        { pluginId: rec.id, pluginName: m.name || rec.id },
+                        fileState || {},
+                        hookState
+                    );
+                }
+            }
+        } catch (e) {}
+    }
+    return fileState;
 }
 
 /**
@@ -532,6 +626,14 @@ async function uninstallPlugin(pluginId, onLog = null) {
         }
     } catch (e) {}
 
+    // Clean up standardized network state file if it belonged to this uninstalled plugin
+    try {
+        const netState = readNetworkStateFileSync();
+        if (netState && netState.pluginId === pluginId && fs.existsSync(NETWORK_STATE_FILE)) {
+            fs.unlinkSync(NETWORK_STATE_FILE);
+        }
+    } catch (e) {}
+
     log(`${manifest.name || pluginId} uninstalled cleanly.`);
     return {
         ok: true,
@@ -582,12 +684,18 @@ function runInstalledPluginBootHooks() {
 }
 
 module.exports = {
+    CONFIG_DIR,
     PLUGINS_DIR,
+    NETWORK_STATE_FILE,
     DEFAULT_PLUGINS_REPO,
     DEFAULT_PLUGINS_BRANCH,
     loadPluginsConfig,
     savePluginsConfig,
     getInstalledHomeApps,
+    getPluginPageUrl,
+    getNetworkRouterPlugin,
+    readNetworkStateFileSync,
+    getPluginNetworkState,
     getPluginStatuses,
     installPlugin,
     uninstallPlugin,

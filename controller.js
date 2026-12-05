@@ -1720,8 +1720,12 @@
     function renderOsk() {
         if (!activeOskInput) return;
         const inputType = String(activeOskInput.type || 'text').toLowerCase();
+        const inputMode = String(
+            (typeof activeOskInput.getAttribute === 'function' ? activeOskInput.getAttribute('inputmode') : activeOskInput.inputMode) || ''
+        ).toLowerCase();
         const isDate = inputType === 'date';
         const isTime = inputType === 'time';
+        const isNumeric = !isDate && !isTime && (inputType === 'number' || inputMode === 'numeric');
         const isBufferedType = isDate || isTime;
         const isUrl = inputType === 'url' || (activeOskInput.placeholder || '').includes('http');
         const rows = isDate
@@ -1736,15 +1740,23 @@
                     ['6', '7', '8', '9', '0'],
                     [':', 'BKSP', 'CLEAR', 'DONE']
                 ]
-                : [
-                    ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '_'],
-                    ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p', '/', ':'],
-                    ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', '.', '@', '?'],
-                    ['CAPS', 'z', 'x', 'c', 'v', 'b', 'n', 'm', ',', 'BKSP'],
-                    isUrl
-                        ? ['https://', '.com', 'SPACE', 'CLEAR', 'DONE']
-                        : ['SPACE', 'CLEAR', 'DONE']
-                ]);
+                : (isNumeric
+                    ? [
+                        ['1', '2', '3'],
+                        ['4', '5', '6'],
+                        ['7', '8', '9'],
+                        ['CLEAR', '0', 'BKSP'],
+                        ['DONE']
+                    ]
+                    : [
+                        ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '_'],
+                        ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p', '/', ':'],
+                        ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', '.', '@', '?'],
+                        ['CAPS', 'z', 'x', 'c', 'v', 'b', 'n', 'm', ',', 'BKSP'],
+                        isUrl
+                            ? ['https://', '.com', 'SPACE', 'CLEAR', 'DONE']
+                            : ['SPACE', 'CLEAR', 'DONE']
+                    ]));
 
         const curVal = isBufferedType ? oskBuffer : activeOskInput.value;
         const placeholderText = isDate
@@ -1802,14 +1814,21 @@
                         if (oskBuffer.length < maxLen) oskBuffer += k;
                     }
                 } else {
+                    const maxLenAttr = (typeof activeOskInput.getAttribute === 'function')
+                        ? parseInt(activeOskInput.getAttribute('maxlength') || '', 10)
+                        : NaN;
                     if (k === 'BKSP') {
                         activeOskInput.value = activeOskInput.value.slice(0, -1);
                     } else if (k === 'CLEAR') {
                         activeOskInput.value = '';
                     } else if (k === 'SPACE') {
-                        activeOskInput.value += ' ';
+                        if (isNaN(maxLenAttr) || activeOskInput.value.length < maxLenAttr) {
+                            activeOskInput.value += ' ';
+                        }
                     } else if (k.length === 1) {
-                        activeOskInput.value += oskCaps ? k.toUpperCase() : k;
+                        if (isNaN(maxLenAttr) || activeOskInput.value.length < maxLenAttr) {
+                            activeOskInput.value += oskCaps ? k.toUpperCase() : k;
+                        }
                     } else {
                         activeOskInput.value += k;
                     }

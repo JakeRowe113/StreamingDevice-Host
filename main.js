@@ -1,10 +1,12 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const https = require('https');
 const { execFile, spawn } = require('child_process');
 const { app, BrowserWindow, session, ipcMain, components } = require('electron');
 const updater = require('./updater');
 const plugins = require('./plugins');
+const networkContext = require('./network-context');
 const { createPhoneRemoteServer } = require('./remote/remote-server');
 
 // Enable full gamepad, HID, and media playback support for Linux/LightDM kiosk
@@ -667,6 +669,10 @@ app.whenReady().then(async () => {
         if (done) return;
         done = true;
         clearTimeout(timer);
+        // Immediately re-evaluate WAN lockdown & Phone Remote binding after any plugin helper runs
+        if (typeof triggerNetworkSync === 'function') {
+          setTimeout(() => triggerNetworkSync(), 250);
+        }
         resolve({ ok: code === 0, stdout: stdoutBuf, stderr: stderrBuf });
       });
     });
@@ -813,6 +819,275 @@ app.whenReady().then(async () => {
     return { ok: true };
   });
 
+  // ==========================================
+  // Re-run latest install.sh from GUI (with sudo/admin auth)
+  // ==========================================
+  let installerRunning = false;
+
+  function fetchHttpsText(url, timeoutMs = 15000, redirectsLeft = 4) {
+    return new Promise((resolve) => {
+      try {
+        const req = https.get(url, { headers: { 'User-Agent': 'StreamingDevice-Host-Installer/1.0' } }, (res) => {
+          if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location && redirectsLeft > 0) {
+            res.resume();
+            resolve(fetchHttpsText(res.headers.location, timeoutMs, redirectsLeft - 1));
+            return;
+          }
+          let data = '';
+          res.setEncoding('utf8');
+          res.on('data', chunk => { data += chunk; });
+          res.on('end', () => {
+            if (res.statusCode >= 200 && res.statusCode < 300) {
+              resolve({ ok: true, text: data });
+            } else {
+              resolve({ ok: false, message: `HTTP ${res.statusCode}` });
+            }
+          });
+        });
+        req.setTimeout(timeoutMs, () => {
+          req.destroy();
+          resolve({ ok: false, message: 'Request timed out' });
+        });
+        req.on('error', (err) => resolve({ ok: false, message: err.message || 'Network error' }));
+      } catch (err) {
+        resolve({ ok: false, message: err.message || 'Request failed' });
+      }
+    });
+  }
+
+  function detectSudoAdminHint() {
+    const currentUser = (() => {
+      try { return os.userInfo().username || ''; } catch (e) { return process.env.USER || ''; }
+    })();
+    let sudoMembers = [];
+    try {
+      if (fs.existsSync('/etc/group')) {
+        const lines = fs.readFileSync('/etc/group', 'utf8').split('\n');
+        for (const line of lines) {
+          if (/^(sudo|wheel):/.test(line)) {
+            const membersStr = (line.split(':')[3] || '').trim();
+            if (membersStr) {
+              membersStr.split(',').map(s => s.trim()).filter(Boolean).forEach(u => {
+                if (!sudoMembers.includes(u)) sudoMembers.push(u);
+              });
+            }
+          }
+        }
+      }
+    } catch (e) {}
+    const currentIsSudo = Boolean(currentUser && sudoMembers.includes(currentUser));
+    const suggestedAdmin = currentIsSudo ? currentUser : (sudoMembers[0] || currentUser || 'root');
+    return { currentUser, currentIsSudo, suggestedAdmin, sudoMembers };
+  }
+
+  ipcMain.handle('get-sudo-admin-hint', async () => {
+    return detectSudoAdminHint();
+  });
+
+  ipcMain.handle('run-system-installer', async (_event, payload = {}) => {
+    if (process.platform !== 'linux') {
+      return { ok: false, message: 'System installer is only supported on Linux.' };
+    }
+    if (installerRunning) {
+      return { ok: false, message: 'Installer is already running.' };
+    }
+
+    const emitLog = (line) => {
+      const clean = String(line || '').replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '').trim();
+      if (!clean) return;
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('installer-log', { line: clean });
+      }
+    };
+
+    const cfg = updater.loadConfig();
+    const repoUrl = String(payload.repoUrl || cfg.repoUrl || updater.DEFAULT_REPO_URL).trim();
+    const branch = String(payload.branch || cfg.branch || 'main').trim();
+    const autoReboot = Boolean(payload.reboot);
+    const hint = detectSudoAdminHint();
+    const kioskUser = hint.currentUser || 'kiosk';
+    const adminUser = String(payload.username || hint.suggestedAdmin || kioskUser).trim();
+    const password = String(payload.password || '');
+
+    if (!/^[a-z_][a-z0-9_-]*[$]?$/i.test(adminUser)) {
+      return { ok: false, message: 'Invalid Linux username.' };
+    }
+    if (!/^[a-zA-Z0-9._/-]+$/.test(branch)) {
+      return { ok: false, message: 'Invalid git branch name.' };
+    }
+
+    installerRunning = true;
+    const tmpScript = path.join(os.tmpdir(), `streaming-device-install-${process.pid}-${Date.now()}.sh`);
+
+    try {
+      // 1. Download latest install.sh directly from GitHub (resolving HEAD SHA to bypass raw CDN cache)
+      const parsed = repoUrl.replace(/\/+$/, '').match(/github\.com[/:]([^/\s]+)\/([^/\s]+?)(?:\.git)?$/i);
+      let scriptText = '';
+      if (parsed) {
+        const owner = parsed[1];
+        const repo = parsed[2];
+        let ref = branch;
+        emitLog(`Checking latest ${branch} commit on ${owner}/${repo}...`);
+        const shaRes = await new Promise((resolve) => {
+          execFile('git', ['ls-remote', '--heads', `https://github.com/${owner}/${repo}.git`, branch], { timeout: 10000 }, (err, stdout) => {
+            const m = (!err && stdout) ? stdout.trim().match(/^([0-9a-f]{7,40})\s+/i) : null;
+            resolve(m ? m[1] : null);
+          });
+        });
+        if (shaRes) ref = shaRes;
+        const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${ref}/install.sh?t=${Date.now()}`;
+        emitLog(`Downloading latest install.sh (${ref.slice(0, 7)})...`);
+        const dl = await fetchHttpsText(rawUrl, 15000);
+        if (dl.ok && dl.text && dl.text.startsWith('#!/')) {
+          scriptText = dl.text;
+        } else {
+          emitLog(`Remote download failed (${dl.message || 'invalid script'}), falling back to local install.sh...`);
+        }
+      }
+
+      if (!scriptText) {
+        const localScript = path.join(__dirname, 'install.sh');
+        if (!fs.existsSync(localScript)) {
+          return { ok: false, message: 'Could not download install.sh and no local copy was found.' };
+        }
+        scriptText = fs.readFileSync(localScript, 'utf8');
+      }
+
+      fs.writeFileSync(tmpScript, scriptText, { mode: 0o700 });
+      emitLog(`Starting installer as '${adminUser}' for kiosk user '${kioskUser}' (${branch})...`);
+
+      const scriptArgs = ['--user', kioskUser, '--repo', repoUrl, '--branch', branch];
+      if (autoReboot) scriptArgs.push('--reboot');
+
+      const result = await new Promise((resolve) => {
+        let stderrTail = '';
+        let authFailed = false;
+        let child;
+
+        const handleData = (chunk, isErr) => {
+          const text = chunk.toString('utf8');
+          if (/sorry, try again|incorrect password|authentication failure|is not in the sudoers file/i.test(text)) {
+            authFailed = true;
+          }
+          const lines = text.split(/[\r\n]+/);
+          for (const l of lines) {
+            const cleaned = l.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '').trim();
+            if (!cleaned) continue;
+            if (isErr) stderrTail = cleaned;
+            emitLog(cleaned);
+          }
+        };
+
+        const useDirectSudo = (adminUser === kioskUser);
+        try {
+          if (useDirectSudo) {
+            child = spawn('sudo', ['-S', '-k', '-p', '', 'bash', tmpScript, ...scriptArgs], {
+              env: Object.assign({}, process.env, { LC_ALL: 'C', DEBIAN_FRONTEND: 'noninteractive' })
+            });
+            child.stdin.write(password + '\n');
+            child.stdin.end();
+          } else {
+            // Authenticate as another admin user (e.g. when kiosk user is not in sudo group) via Python PTY
+            const pyRunner = [
+              'import os, pty, select, subprocess, sys, time',
+              'admin = sys.argv[1]',
+              'pw = sys.stdin.readline().rstrip("\\r\\n")',
+              'cmd_args = sys.argv[2:]',
+              'sh_quote = lambda s: "\'" + s.replace("\'", "\'\\"\'\\"\'") + "\'"',
+              'inner = " ".join(sh_quote(a) for a in cmd_args)',
+              'if admin == "root":',
+              '    su_cmd = ["su", "-", "root", "-c", inner]',
+              'else:',
+              '    su_cmd = ["su", "-", admin, "-c", "sudo -S -k -p \'[SUDO_PW]\' " + inner]',
+              'pid, fd = pty.fork()',
+              'if pid == 0:',
+              '    os.environ["DEBIAN_FRONTEND"] = "noninteractive"',
+              '    os.environ["LC_ALL"] = "C"',
+              '    os.execvp(su_cmd[0], su_cmd)',
+              'sent_su = False',
+              'sent_sudo = False',
+              'buf = b""',
+              'while True:',
+              '    r, _, _ = select.select([fd], [], [], 0.2)',
+              '    if fd in r:',
+              '        try:',
+              '            data = os.read(fd, 4096)',
+              '        except OSError:',
+              '            break',
+              '        if not data:',
+              '            break',
+              '        buf = (buf + data)[-512:]',
+              '        low = buf.lower()',
+              '        if (not sent_su) and (b"password:" in low):',
+              '            os.write(fd, (pw + "\\n").encode("utf-8"))',
+              '            sent_su = True',
+              '            buf = b""',
+              '            continue',
+              '        if (not sent_sudo) and (b"[sudo_pw]" in low):',
+              '            os.write(fd, (pw + "\\n").encode("utf-8"))',
+              '            sent_sudo = True',
+              '            buf = b""',
+              '            continue',
+              '        sys.stdout.buffer.write(data.replace(b"[SUDO_PW]", b""))',
+              '        sys.stdout.buffer.flush()',
+              '    else:',
+              '        wpid, status = os.waitpid(pid, os.WNOHANG)',
+              '        if wpid == pid:',
+              '            sys.exit(os.waitstatus_to_exitcode(status))',
+              '_, status = os.waitpid(pid, 0)',
+              'sys.exit(os.waitstatus_to_exitcode(status))'
+            ].join('\n');
+
+            child = spawn('python3', ['-u', '-c', pyRunner, adminUser, 'bash', tmpScript, ...scriptArgs], {
+              env: Object.assign({}, process.env, { LC_ALL: 'C', DEBIAN_FRONTEND: 'noninteractive' })
+            });
+            child.stdin.write(password + '\n');
+            child.stdin.end();
+          }
+        } catch (err) {
+          resolve({ ok: false, code: -1, message: err.message || 'Failed to start installer process.' });
+          return;
+        }
+
+        const timeout = setTimeout(() => {
+          try { child.kill('SIGTERM'); } catch (e) {}
+          resolve({ ok: false, code: -1, message: 'Installer timed out after 15 minutes.' });
+        }, 900000);
+
+        child.stdout.on('data', (d) => handleData(d, false));
+        child.stderr.on('data', (d) => handleData(d, true));
+        child.on('error', (err) => {
+          clearTimeout(timeout);
+          resolve({ ok: false, code: -1, message: err.message || 'Installer process error.' });
+        });
+        child.on('close', (code) => {
+          clearTimeout(timeout);
+          if (code === 0) {
+            resolve({ ok: true, code: 0, message: 'System installer completed successfully.' });
+          } else if (authFailed) {
+            resolve({ ok: false, code, authFailed: true, message: `Authentication failed for '${adminUser}'. Check username/password and sudo privileges.` });
+          } else {
+            resolve({ ok: false, code, message: stderrTail || `Installer exited with code ${code}.` });
+          }
+        });
+      });
+
+      // After installer completes, force a fresh WAN firewall & network sync
+      if (result.ok && typeof triggerNetworkSync === 'function') {
+        lastWanFirewallFailAt = 0;
+        lastWanFirewallKey = null;
+        triggerNetworkSync();
+      }
+
+      return result;
+    } catch (err) {
+      return { ok: false, message: err.message || 'Unexpected installer error.' };
+    } finally {
+      installerRunning = false;
+      try { if (fs.existsSync(tmpScript)) fs.unlinkSync(tmpScript); } catch (e) {}
+    }
+  });
+
   ipcMain.handle('restart-app', async (_event, options = {}) => {
     const needsRelaunch = !!(options && options.relaunchProcess);
 
@@ -890,6 +1165,135 @@ app.whenReady().then(async () => {
 
   let phoneRemoteEnabled = isPhoneRemoteEnabledOnDisk();
 
+  // ==========================================
+  // Generic WAN Lockdown Firewall Sync
+  // Automatically drops unsolicited inbound WAN traffic whenever any router/hotspot plugin is active.
+  // ==========================================
+  const wanFirewallState = {
+    active: false,
+    lockedIfaces: [],
+    error: ''
+  };
+  let lastWanFirewallKey = null;
+  let lastWanFirewallFailAt = 0;
+  let wanFirewallSyncInFlight = false;
+  let triggerNetworkSync = null;
+
+  function runNetworkHelper(args) {
+    return new Promise((resolve) => {
+      if (process.platform !== 'linux') {
+        resolve({ ok: false, stdout: '', stderr: 'Linux only' });
+        return;
+      }
+      const helperPath = path.join(__dirname, 'network-helper.sh');
+      if (!fs.existsSync(helperPath)) {
+        resolve({ ok: false, stdout: '', stderr: 'network-helper.sh not found' });
+        return;
+      }
+      execFile('sudo', ['-n', helperPath, ...args], {
+        timeout: 10000,
+        env: Object.assign({}, process.env, { LC_ALL: 'C' })
+      }, (err, stdout, stderr) => {
+        resolve({
+          ok: !err,
+          stdout: (stdout || '').toString().trim(),
+          stderr: (stderr || '').toString().trim()
+        });
+      });
+    });
+  }
+
+  async function syncWanFirewall(ctx) {
+    if (process.platform !== 'linux' || !ctx || wanFirewallSyncInFlight) return wanFirewallState;
+    wanFirewallSyncInFlight = true;
+    try {
+      const apSet = new Set(ctx.apIfaces || []);
+      if (ctx.lanIface) apSet.add(ctx.lanIface);
+
+      const shouldLock = Boolean(ctx.routerActive && ctx.isolateWan);
+      const targetIfaces = [];
+      if (shouldLock) {
+        if (ctx.wanIface && !apSet.has(ctx.wanIface)) targetIfaces.push(ctx.wanIface);
+        if (ctx.vpnIface && !apSet.has(ctx.vpnIface) && !targetIfaces.includes(ctx.vpnIface)) {
+          targetIfaces.push(ctx.vpnIface);
+        }
+      }
+
+      const desiredKey = (shouldLock && targetIfaces.length > 0)
+        ? `locked:${targetIfaces.join(',')}`
+        : 'unlocked';
+
+      if (desiredKey === lastWanFirewallKey) {
+        return wanFirewallState;
+      }
+      // Avoid hammering sudo every 5s if sudoers hasn't been updated yet
+      if (desiredKey !== 'unlocked' && wanFirewallState.error && (Date.now() - lastWanFirewallFailAt) < 60000) {
+        return wanFirewallState;
+      }
+
+      if (desiredKey.startsWith('locked:')) {
+        const res = await runNetworkHelper(['lock-wan', ...targetIfaces]);
+        if (res.ok) {
+          wanFirewallState.active = true;
+          wanFirewallState.lockedIfaces = targetIfaces;
+          wanFirewallState.error = '';
+          lastWanFirewallKey = desiredKey;
+          console.log(`WAN lockdown enabled on: ${targetIfaces.join(', ')}`);
+        } else {
+          wanFirewallState.active = false;
+          wanFirewallState.lockedIfaces = [];
+          wanFirewallState.error = res.stderr || 'Unable to apply WAN firewall rules';
+          lastWanFirewallFailAt = Date.now();
+        }
+      } else {
+        const res = await runNetworkHelper(['unlock-wan']);
+        if (res.ok || lastWanFirewallKey === null) {
+          wanFirewallState.active = false;
+          wanFirewallState.lockedIfaces = [];
+          wanFirewallState.error = '';
+          lastWanFirewallKey = 'unlocked';
+        }
+      }
+    } finally {
+      wanFirewallSyncInFlight = false;
+    }
+    return wanFirewallState;
+  }
+
+  async function refreshNetworkAndFirewall() {
+    if (phoneRemoteServer && phoneRemoteEnabled) {
+      const net = await phoneRemoteServer.refreshNetwork();
+      if (net && net.context) {
+        await syncWanFirewall(net.context);
+        return Object.assign({}, net.context, {
+          wanFirewallActive: wanFirewallState.active,
+          wanFirewallIfaces: wanFirewallState.lockedIfaces,
+          wanFirewallError: wanFirewallState.error
+        });
+      }
+    }
+    const ctx = await networkContext.getNetworkContext();
+    await syncWanFirewall(ctx);
+    return Object.assign({}, ctx, {
+      wanFirewallActive: wanFirewallState.active,
+      wanFirewallIfaces: wanFirewallState.lockedIfaces,
+      wanFirewallError: wanFirewallState.error
+    });
+  }
+
+  triggerNetworkSync = () => {
+    refreshNetworkAndFirewall().catch(() => {});
+  };
+
+  ipcMain.handle('get-network-context', async () => {
+    return await refreshNetworkAndFirewall();
+  });
+
+  ipcMain.handle('notify-network-state-changed', async () => {
+    lastWanFirewallFailAt = 0;
+    return await refreshNetworkAndFirewall();
+  });
+
   ipcMain.on('viewer-flyout-state', (_event, isVisible) => {
     viewerFlyoutOpen = Boolean(isVisible);
   });
@@ -900,7 +1304,7 @@ app.whenReady().then(async () => {
       return { ok: true, enabled: false, running: false, clients: 0, qrSvg: '', url: '', hasNetwork: false };
     }
     const info = await phoneRemoteServer.getInfo();
-    return Object.assign({ enabled: true }, info);
+    return Object.assign({ enabled: true, wanFirewallActive: wanFirewallState.active }, info);
   });
 
   ipcMain.handle('set-phone-remote-enabled', async (_event, enabled) => {
@@ -1074,19 +1478,43 @@ app.whenReady().then(async () => {
     onPowerAction: executeTvPowerAction,
     getSleepTimerState: getTvSleepTimerState,
     setSleepTimer: setTvSleepTimer,
-    isLoggedIn: () => !isOnLoginScreen()
+    isLoggedIn: () => !isOnLoginScreen(),
+    onNetworkContextUpdate: (ctx) => {
+      syncWanFirewall(ctx).catch(() => {});
+    }
   });
   if (phoneRemoteEnabled) {
     phoneRemoteServer.start().then((res) => {
       if (res && res.ok) {
-        console.log(`Phone remote server listening on port ${res.port}`);
+        console.log(`Phone remote server listening on ${res.bindHost || '0.0.0.0'}:${res.port}`);
       }
     });
+  } else {
+    // Still keep WAN lockdown firewall synchronized even if Phone Remote is disabled
+    refreshNetworkAndFirewall().catch(() => {});
+    setInterval(() => {
+      if (!phoneRemoteEnabled) refreshNetworkAndFirewall().catch(() => {});
+    }, 10000);
   }
+
+  // Watch ~/.config/streaming-device/network-state.json for instant plugin router toggles
+  try {
+    if (!fs.existsSync(plugins.CONFIG_DIR)) {
+      fs.mkdirSync(plugins.CONFIG_DIR, { recursive: true, mode: 0o700 });
+    }
+    let stateWatchDebounce = null;
+    fs.watch(plugins.CONFIG_DIR, (_eventType, filename) => {
+      if (filename && filename !== 'network-state.json') return;
+      clearTimeout(stateWatchDebounce);
+      stateWatchDebounce = setTimeout(() => {
+        if (typeof triggerNetworkSync === 'function') triggerNetworkSync();
+      }, 250);
+    });
+  } catch (e) {}
 
   createWindow();
 
-  // Run installed plugins' background onBoot hooks (e.g. Travel Router auto-start) without delaying UI
+  // Run installed plugins' background onBoot hooks without delaying UI
   plugins.runInstalledPluginBootHooks();
 
   // Re-apply saved USB wakeup & power key preferences on boot (non-blocking)
