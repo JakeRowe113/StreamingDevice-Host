@@ -655,7 +655,7 @@ window.addEventListener('keydown', (e) => {
     if (pinModalOpen) {
         if (e.key === 'Escape') {
             e.preventDefault();
-            closePinModal(verifiedMode === 'edit' || verifiedMode === 'login');
+            closePinModal();
             return;
         }
         if (/^[0-9]$/.test(e.key)) {
@@ -678,8 +678,20 @@ window.addEventListener('keydown', (e) => {
         return;
     }
 
-    if (e.key === 'Escape') closeProfileModal();
+    if (e.key === 'Escape') {
+        const card = document.getElementById('phone-remote-card');
+        if (card && card.classList.contains('open')) {
+            card.classList.remove('open');
+            return;
+        }
+        closeProfileModal();
+    }
 });
+
+function togglePhoneRemoteQr() {
+    const card = document.getElementById('phone-remote-card');
+    if (card) card.classList.toggle('open');
+}
 
 async function refreshPhoneRemoteCornerCard() {
     const card = document.getElementById('phone-remote-card');
@@ -696,7 +708,9 @@ async function refreshPhoneRemoteCornerCard() {
             return;
         }
         qrEl.innerHTML = info.qrSvg;
-        urlEl.textContent = `${info.ip}:${info.port}`;
+        urlEl.textContent = info.pairingCode
+            ? `${info.ip}:${info.port} · Code ${info.pairingCode}`
+            : `${info.ip}:${info.port}`;
         if (badgeEl) {
             if (info.mode === 'router-lan') {
                 const label = info.routerName ? `${info.routerName} LAN` : 'Router LAN';

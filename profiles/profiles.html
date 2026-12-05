@@ -631,7 +631,10 @@
             transition: opacity 0.18s ease, transform 0.18s ease;
         }
 
-        .phone-remote-card:hover .phone-remote-popover {
+        .phone-remote-card:hover .phone-remote-popover,
+        .phone-remote-card:focus-within .phone-remote-popover,
+        .phone-remote-card.open .phone-remote-popover,
+        .phone-remote-card:has(.gp-focused) .phone-remote-popover {
             opacity: 1;
             transform: translateY(0) scale(1);
             pointer-events: auto;
@@ -660,20 +663,24 @@
         .phone-remote-url {
             font-size: 0.72rem;
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-            color: #71717a;
-            padding: 5px 10px;
+            color: #a1a1aa;
+            padding: 6px 11px;
             border-radius: 999px;
-            background: rgba(12, 12, 15, 0.55);
-            border: 1px solid rgba(255, 255, 255, 0.06);
+            background: rgba(12, 12, 15, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.08);
             white-space: nowrap;
-            cursor: default;
+            cursor: pointer;
             transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
         }
 
-        .phone-remote-card:hover .phone-remote-url {
-            color: #e4e4e7;
-            background: rgba(18, 18, 22, 0.9);
-            border-color: rgba(255, 255, 255, 0.16);
+        .phone-remote-card:hover .phone-remote-url,
+        .phone-remote-card.open .phone-remote-url,
+        .phone-remote-url.gp-focused,
+        .phone-remote-url:focus-visible {
+            color: #ffffff;
+            background: rgba(24, 24, 28, 0.96);
+            border-color: rgba(255, 255, 255, 0.35);
+            outline: none;
         }
 
         .phone-remote-badge {
@@ -786,13 +793,13 @@
         </div>
     </div>
 
-    <!-- CORNER PHONE REMOTE ADDRESS + HOVER QR -->
-    <aside id="phone-remote-card" class="phone-remote-card NoFocus" aria-label="Phone Remote">
+    <!-- CORNER PHONE REMOTE ADDRESS, PAIRING CODE & QR -->
+    <aside id="phone-remote-card" class="phone-remote-card" aria-label="Phone Remote">
         <div class="phone-remote-popover">
             <div id="phone-remote-qr" class="phone-remote-qr"></div>
             <span id="phone-remote-badge" class="phone-remote-badge">Router LAN</span>
         </div>
-        <span id="phone-remote-url" class="phone-remote-url"></span>
+        <button type="button" id="phone-remote-url" class="phone-remote-url" onclick="togglePhoneRemoteQr()" aria-label="Show Phone Remote QR Code"></button>
     </aside>
 
     <script src="profiles.js"></script>
