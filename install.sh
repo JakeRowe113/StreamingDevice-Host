@@ -27,6 +27,10 @@ set -euo pipefail
 
 KIOSK_USER="${KIOSK_USER:-kiosk}"
 REPO_URL="${REPO_URL:-https://github.com/JakeRowe113/StreamingDevice-Host.git}"
+BRANCH_EXPLICIT=false
+if [[ -n "${REPO_BRANCH:-}" ]]; then
+    BRANCH_EXPLICIT=true
+fi
 REPO_BRANCH="${REPO_BRANCH:-main}"
 AUTO_REBOOT=false
 
@@ -42,6 +46,7 @@ while [[ $# -gt 0 ]]; do
             ;;
         --branch)
             REPO_BRANCH="$2"
+            BRANCH_EXPLICIT=true
             shift 2
             ;;
         --reboot)
@@ -76,6 +81,31 @@ log_warn() {
 if [[ "${EUID}" -ne 0 ]]; then
     log_warn "Please run this installer as root (e.g. sudo bash install.sh)"
     exit 1
+fi
+
+# Interactive branch selector (works even when piped from curl | sudo bash via /dev/tty)
+if [[ "${BRANCH_EXPLICIT}" == "false" && -r /dev/tty && -w /dev/tty ]]; then
+    log_step "Select StreamingDevice-Host branch to install"
+    printf '  1) main        (Stable release - recommended)\n' >/dev/tty
+    printf '  2) development (Latest features & testing)\n' >/dev/tty
+    while true; do
+        printf 'Choose branch [1-2] (default: 1): ' >/dev/tty
+        IFS= read -r BRANCH_CHOICE </dev/tty || BRANCH_CHOICE=""
+        case "${BRANCH_CHOICE,,}" in
+            ""|1|main|stable)
+                REPO_BRANCH="main"
+                break
+                ;;
+            2|dev|development)
+                REPO_BRANCH="development"
+                break
+                ;;
+            *)
+                printf '  Please enter 1 (main) or 2 (development).\n' >/dev/tty
+                ;;
+        esac
+    done
+    log_ok "Selected branch: ${REPO_BRANCH}"
 fi
 
 if [[ -f /etc/os-release ]]; then
@@ -141,6 +171,7 @@ PACKAGES=(
     xserver-xorg-video-all
     xserver-xorg-input-all
     x11-xserver-utils
+    xdotool
     xinit
     openbox
     lightdm
@@ -407,6 +438,14 @@ if [[ ! -f "${CONFIG_DIR}/updater.json" ]]; then
   "lastCheckedAt": null
 }
 EOF
+else
+    # Keep updater.json synced with the selected install branch
+    TMP_UPDATER="$(mktemp)"
+    if jq --arg br "${REPO_BRANCH}" --arg url "${REPO_URL}" '.branch = $br | .repoUrl = $url' "${CONFIG_DIR}/updater.json" > "${TMP_UPDATER}" 2>/dev/null; then
+        mv "${TMP_UPDATER}" "${CONFIG_DIR}/updater.json"
+    else
+        rm -f "${TMP_UPDATER}"
+    fi
 fi
 chmod 0700 "${CONFIG_DIR}"
 chown -R "${KIOSK_USER}:${KIOSK_USER}" "/home/${KIOSK_USER}/.config"
