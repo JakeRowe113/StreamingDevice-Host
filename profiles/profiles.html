@@ -790,6 +790,15 @@
                 <button type="button" class="btn" onclick="closePinModal()">Cancel</button>
                 <button type="button" class="btn primary" id="pin-submit-btn" onclick="submitPinUnlock()">Unlock</button>
             </div>
+            <div style="text-align: center; margin-top: 2px;">
+                <button type="button" id="pin-forgot-btn" onclick="togglePinAdminReset()" style="background: none; border: none; color: #71717a; font-size: 0.78rem; cursor: pointer; padding: 4px 8px;">Forgot PIN? Reset with Admin Password</button>
+            </div>
+            <div id="pin-admin-reset-box" style="display: none; flex-direction: column; gap: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.08);">
+                <div style="font-size: 0.78rem; color: #a1a1aa; text-align: center;">Authenticate with your Linux admin account to clear this profile's PIN.</div>
+                <input type="text" id="pin-reset-admin-user" class="text-input" placeholder="Admin username" autocomplete="off">
+                <input type="password" id="pin-reset-admin-pass" class="text-input" placeholder="Admin password" autocomplete="off" onkeydown="if(event.key==='Enter') submitPinAdminReset()">
+                <button type="button" class="btn danger" id="pin-reset-confirm-btn" onclick="submitPinAdminReset()">Clear Profile PIN</button>
+            </div>
         </div>
     </div>
 

@@ -492,6 +492,10 @@ function openPinModal() {
 function closePinModal(skipRestoreFocus = false) {
     const modal = document.getElementById('pin-modal');
     if (modal) modal.style.display = 'none';
+    const resetBox = document.getElementById('pin-admin-reset-box');
+    if (resetBox) resetBox.style.display = 'none';
+    const resetPass = document.getElementById('pin-reset-admin-pass');
+    if (resetPass) resetPass.value = '';
     pinEntryBuffer = '';
     pinTargetProfileId = null;
     pinTargetReservationId = null;
@@ -499,6 +503,63 @@ function closePinModal(skipRestoreFocus = false) {
     const errEl = document.getElementById('pin-error');
     if (errEl) errEl.textContent = '';
     if (!skipRestoreFocus) restoreGridFocusIfController();
+}
+
+async function togglePinAdminReset() {
+    const box = document.getElementById('pin-admin-reset-box');
+    const userEl = document.getElementById('pin-reset-admin-user');
+    const passEl = document.getElementById('pin-reset-admin-pass');
+    if (!box) return;
+    const opening = box.style.display !== 'flex';
+    box.style.display = opening ? 'flex' : 'none';
+    if (!opening) return;
+
+    if (userEl && !userEl.value.trim()) {
+        try {
+            const { ipcRenderer } = require('electron');
+            const hint = await ipcRenderer.invoke('get-sudo-admin-hint');
+            if (hint && hint.suggestedAdmin) userEl.value = hint.suggestedAdmin;
+        } catch (e) {}
+    }
+    focusElementSmart((userEl && userEl.value.trim()) ? passEl : userEl);
+}
+
+async function submitPinAdminReset() {
+    const errEl = document.getElementById('pin-error');
+    const userEl = document.getElementById('pin-reset-admin-user');
+    const passEl = document.getElementById('pin-reset-admin-pass');
+    const btn = document.getElementById('pin-reset-confirm-btn');
+    if (!pinTargetProfileId) return;
+
+    const username = userEl ? userEl.value.trim() : '';
+    const password = passEl ? passEl.value : '';
+    if (!username || !password) {
+        if (errEl) errEl.textContent = 'Enter admin username and password.';
+        return;
+    }
+
+    if (btn) { btn.disabled = true; btn.textContent = 'Verifying...'; }
+    try {
+        const { ipcRenderer } = require('electron');
+        const res = await ipcRenderer.invoke('verify-admin-password', { username, password });
+        if (btn) { btn.disabled = false; btn.textContent = 'Clear Profile PIN'; }
+        if (!res || !res.ok) {
+            if (errEl) errEl.textContent = (res && res.message) || 'Admin authentication failed.';
+            return;
+        }
+        const targetId = pinTargetProfileId;
+        window.ProfileStore.updateProfile(targetId, { pin: '' });
+        delete pinFailTracker[targetId];
+        closePinModal(true);
+        renderProfiles();
+        openProfileModal(targetId);
+        if (window.ControllerManager) {
+            window.ControllerManager.showToast('PIN Cleared', 'You can now set a new PIN for this profile.');
+        }
+    } catch (e) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Clear Profile PIN'; }
+        if (errEl) errEl.textContent = 'Admin reset requires the Electron kiosk app.';
+    }
 }
 
 function appendPinDigit(digit) {
@@ -656,6 +717,9 @@ window.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
             e.preventDefault();
             closePinModal();
+            return;
+        }
+        if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) {
             return;
         }
         if (/^[0-9]$/.test(e.key)) {

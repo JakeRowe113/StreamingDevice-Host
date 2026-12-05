@@ -934,6 +934,29 @@ app.whenReady().then(async () => {
     return detectSudoAdminHint();
   });
 
+  ipcMain.handle('verify-admin-password', async (_event, payload = {}) => {
+    if (process.platform !== 'linux') {
+      return { ok: false, message: 'Admin password verification is only supported on Linux.' };
+    }
+    const hint = detectSudoAdminHint();
+    const kioskUser = hint.currentUser || 'kiosk';
+    const adminUser = String(payload.username || hint.suggestedAdmin || kioskUser).trim();
+    const password = String(payload.password || '');
+    if (!/^[a-z_][a-z0-9_-]*[$]?$/i.test(adminUser)) {
+      return { ok: false, message: 'Invalid Linux username.' };
+    }
+    if (!password) {
+      return { ok: false, message: 'Please enter your admin password.' };
+    }
+    return await runElevatedCmd({
+      adminUser,
+      kioskUser,
+      password,
+      cmdArgs: ['true'],
+      timeoutMs: 15000
+    });
+  });
+
   function runElevatedCmd({ adminUser, kioskUser, password, cmdArgs, emitLog, timeoutMs = 900000 }) {
     return new Promise((resolve) => {
       let stderrTail = '';
