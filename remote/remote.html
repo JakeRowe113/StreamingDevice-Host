@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#000000">
+    <title>Phone Remote</title>
+    <style>
+        :root {
+            --bg: #000000;
+            --surface: #0c0c0f;
+            --surface-2: #16161b;
+            --border: rgba(255, 255, 255, 0.1);
+            --text: #ffffff;
+            --muted: #8e8e93;
+            --ok: #22c55e;
+            --warn: #f59e0b;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            height: 100dvh;
+            background: var(--bg);
+            color: var(--text);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 14px 20px 10px 20px;
+            flex-shrink: 0;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            font-weight: 600;
+            font-size: 1rem;
+            letter-spacing: -0.02em;
+        }
+
+        .status-pill {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.76rem;
+            color: var(--muted);
+            padding: 5px 10px;
+            border-radius: 999px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+        }
+
+        .status-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--warn);
+            transition: background-color 0.2s ease;
+        }
+
+        .status-dot.connected {
+            background: var(--ok);
+            box-shadow: 0 0 8px rgba(34, 197, 94, 0.6);
+        }
+
+        /* Segmented Mode Tabs */
+        .mode-tabs {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+            margin: 0 18px 12px 18px;
+            padding: 4px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            flex-shrink: 0;
+        }
+
+        .mode-tab {
+            background: transparent;
+            border: none;
+            color: var(--muted);
+            font-size: 0.86rem;
+            font-weight: 600;
+            padding: 9px 6px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            cursor: pointer;
+            transition: background-color 0.16s ease, color 0.16s ease;
+        }
+
+        .mode-tab svg {
+            width: 16px;
+            height: 16px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 1.8;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .mode-tab.active {
+            background: #ffffff;
+            color: #000000;
+        }
+
+        /* Panels */
+        .panels {
+            flex: 1;
+            min-height: 0;
+            position: relative;
+            padding: 4px 18px 14px 18px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .panel {
+            display: none;
+            flex: 1;
+            min-height: 0;
+            flex-direction: column;
+        }
+
+        .panel.active {
+            display: flex;
+        }
+
+        /* === D-PAD PANEL === */
+        .dpad-stage {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 220px;
+        }
+
+        .dpad-ring {
+            position: relative;
+            width: min(268px, 68vw);
+            height: min(268px, 68vw);
+            border-radius: 50%;
+            background: radial-gradient(circle at 50% 45%, #191920 0%, #0d0d11 72%);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            touch-action: none;
+        }
+
+        .dpad-dir {
+            position: absolute;
+            background: transparent;
+            border: none;
+            color: #d4d4d8;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            touch-action: none;
+            transition: color 0.1s ease, transform 0.1s ease;
+        }
+
+        .dpad-dir svg {
+            width: 26px;
+            height: 26px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 2.2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .dpad-dir:active, .dpad-dir.pressed {
+            color: #ffffff;
+            transform: scale(0.9);
+        }
+
+        .dpad-up    { top: 0; left: 50%; transform: translateX(-50%); width: 96px; height: 84px; }
+        .dpad-down  { bottom: 0; left: 50%; transform: translateX(-50%); width: 96px; height: 84px; }
+        .dpad-left  { left: 0; top: 50%; transform: translateY(-50%); width: 84px; height: 96px; }
+        .dpad-right { right: 0; top: 50%; transform: translateY(-50%); width: 84px; height: 96px; }
+
+        .dpad-up:active, .dpad-up.pressed       { transform: translateX(-50%) scale(0.9); }
+        .dpad-down:active, .dpad-down.pressed   { transform: translateX(-50%) scale(0.9); }
+        .dpad-left:active, .dpad-left.pressed   { transform: translateY(-50%) scale(0.9); }
+        .dpad-right:active, .dpad-right.pressed { transform: translateY(-50%) scale(0.9); }
+
+        .dpad-ok {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 96px;
+            height: 96px;
+            border-radius: 50%;
+            background: #ffffff;
+            color: #000000;
+            border: none;
+            font-size: 1rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            box-shadow: 0 8px 24px rgba(255, 255, 255, 0.18);
+            cursor: pointer;
+            touch-action: none;
+            transition: transform 0.1s ease, background-color 0.1s ease;
+        }
+
+        .dpad-ok:active {
+            transform: translate(-50%, -50%) scale(0.93);
+            background: #e4e4e7;
+        }
+
+        .action-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 12px;
+            flex-shrink: 0;
+        }
+
+        .pill-btn {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            color: #f4f4f5;
+            border-radius: 14px;
+            padding: 14px 10px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            cursor: pointer;
+            touch-action: manipulation;
+            transition: background-color 0.12s ease, transform 0.1s ease, border-color 0.12s ease;
+        }
+
+        .pill-btn svg {
+            width: 18px;
+            height: 18px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 1.8;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .pill-btn:active {
+            background: var(--surface-2);
+            border-color: rgba(255, 255, 255, 0.3);
+            transform: scale(0.96);
+        }
+
+        .vol-row {
+            display: grid;
+            grid-template-columns: 1fr 0.85fr 1fr;
+            gap: 10px;
+            margin-top: 10px;
+            flex-shrink: 0;
+        }
+
+        /* === MOUSE / TRACKPAD PANEL === */
+        .trackpad {
+            flex: 1;
+            min-height: 220px;
+            background: radial-gradient(circle at 50% 40%, #141419 0%, #0a0a0d 100%);
+            border: 1px solid var(--border);
+            border-radius: 22px;
+            position: relative;
+            touch-action: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            color: #52525b;
+            font-size: 0.84rem;
+            overflow: hidden;
+        }
+
+        .trackpad-hint {
+            pointer-events: none;
+            text-align: center;
+            line-height: 1.5;
+            padding: 0 20px;
+        }
+
+        .mouse-buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 10px;
+            flex-shrink: 0;
+        }
+
+        .scroll-buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 10px;
+            flex-shrink: 0;
+        }
+
+        /* === KEYBOARD PANEL === */
+        .kb-box {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .kb-input-row {
+            display: flex;
+            gap: 8px;
+        }
+
+        .kb-input {
+            flex: 1;
+            background: var(--surface);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            color: #ffffff;
+            border-radius: 14px;
+            padding: 14px 16px;
+            font-size: 1rem;
+            outline: none;
+            user-select: text;
+            -webkit-user-select: text;
+        }
+
+        .kb-input:focus {
+            border-color: #ffffff;
+        }
+
+        .kb-send-btn {
+            background: #ffffff;
+            color: #000000;
+            border: none;
+            border-radius: 14px;
+            padding: 0 18px;
+            font-size: 0.92rem;
+            font-weight: 700;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+
+        .kb-send-btn:active {
+            background: #d4d4d8;
+        }
+
+        .kb-toggle-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 14px;
+            border-radius: 14px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            font-size: 0.88rem;
+            color: #d4d4d8;
+        }
+
+        .kb-toggle-row input {
+            width: 20px;
+            height: 20px;
+            accent-color: #ffffff;
+        }
+
+        .kb-keys-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+
+        .kb-arrows-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="brand">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="6" y="2" width="12" height="20" rx="3"></rect>
+                <circle cx="12" cy="9" r="2.2"></circle>
+                <line x1="12" y1="15" x2="12.01" y2="15"></line>
+            </svg>
+            <span>TV Remote</span>
+        </div>
+        <div class="status-pill">
+            <span class="status-dot" id="status-dot"></span>
+            <span id="status-text">Connecting...</span>
+        </div>
+    </header>
+
+    <div class="mode-tabs">
+        <button class="mode-tab active" data-panel="panel-dpad" onclick="setMode('panel-dpad')">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v10M7 12h10"></path></svg>
+            Remote
+        </button>
+        <button class="mode-tab" data-panel="panel-mouse" onclick="setMode('panel-mouse')">
+            <svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="4"></rect><line x1="12" y1="7" x2="12" y2="11"></line></svg>
+            Mouse
+        </button>
+        <button class="mode-tab" data-panel="panel-keyboard" onclick="setMode('panel-keyboard')">
+            <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="6" y1="10" x2="6.01" y2="10"></line><line x1="10" y1="10" x2="10.01" y2="10"></line><line x1="14" y1="10" x2="14.01" y2="10"></line><line x1="18" y1="10" x2="18.01" y2="10"></line><line x1="7" y1="15" x2="17" y2="15"></line></svg>
+            Keyboard
+        </button>
+    </div>
+
+    <div class="panels">
+        <!-- D-PAD PANEL -->
+        <section id="panel-dpad" class="panel active">
+            <div class="dpad-stage">
+                <div class="dpad-ring">
+                    <button class="dpad-dir dpad-up" data-repeat="up" aria-label="Up">
+                        <svg viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"></polyline></svg>
+                    </button>
+                    <button class="dpad-dir dpad-down" data-repeat="down" aria-label="Down">
+                        <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                    </button>
+                    <button class="dpad-dir dpad-left" data-repeat="left" aria-label="Left">
+                        <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                    </button>
+                    <button class="dpad-dir dpad-right" data-repeat="right" aria-label="Right">
+                        <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                    </button>
+                    <button class="dpad-ok" onclick="sendNav('enter')">OK</button>
+                </div>
+            </div>
+
+            <div class="action-grid">
+                <button class="pill-btn" onclick="sendNav('back')">
+                    <svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                    Back
+                </button>
+                <button class="pill-btn" onclick="sendNav('home')">
+                    <svg viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+                    Home
+                </button>
+                <button class="pill-btn" onclick="sendNav('play-pause')">
+                    <svg viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg>
+                    Play
+                </button>
+            </div>
+
+            <div class="vol-row">
+                <button class="pill-btn" data-repeat-nav="volume-down">
+                    <svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="16" y1="12" x2="22" y2="12"></line></svg>
+                    Vol &minus;
+                </button>
+                <button class="pill-btn" onclick="sendNav('volume-mute')">
+                    <svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>
+                    Mute
+                </button>
+                <button class="pill-btn" data-repeat-nav="volume-up">
+                    <svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="19" y1="9" x2="19" y2="15"></line><line x1="16" y1="12" x2="22" y2="12"></line></svg>
+                    Vol +
+                </button>
+            </div>
+        </section>
+
+        <!-- MOUSE / TRACKPAD PANEL -->
+        <section id="panel-mouse" class="panel">
+            <div class="trackpad" id="trackpad">
+                <div class="trackpad-hint">
+                    1-finger drag to move cursor<br>
+                    Tap to click &middot; 2-finger drag to scroll
+                </div>
+            </div>
+
+            <div class="mouse-buttons">
+                <button class="pill-btn" onclick="sendMouseClick('left')">Left Click</button>
+                <button class="pill-btn" onclick="sendMouseClick('right')">Right Click</button>
+            </div>
+
+            <div class="scroll-buttons">
+                <button class="pill-btn" onclick="sendMouseScroll(0, 140)">Scroll Up</button>
+                <button class="pill-btn" onclick="sendMouseScroll(0, -140)">Scroll Down</button>
+            </div>
+        </section>
+
+        <!-- KEYBOARD PANEL -->
+        <section id="panel-keyboard" class="panel">
+            <div class="kb-box">
+                <div class="kb-input-row">
+                    <input type="text" id="kb-input" class="kb-input" placeholder="Type text for TV..." autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
+                    <button class="kb-send-btn" onclick="sendTextBuffer()">Send</button>
+                </div>
+
+                <label class="kb-toggle-row">
+                    <span>Live Typing (instant keystrokes)</span>
+                    <input type="checkbox" id="kb-live-toggle" checked>
+                </label>
+
+                <div class="kb-keys-grid">
+                    <button class="pill-btn" onclick="sendKey('Backspace')">Backspace</button>
+                    <button class="pill-btn" onclick="sendKey('Space')">Space</button>
+                    <button class="pill-btn" onclick="sendKey('Return')">Enter</button>
+                    <button class="pill-btn" onclick="sendKey('Escape')">Esc</button>
+                    <button class="pill-btn" onclick="sendKey('Tab')">Tab</button>
+                    <button class="pill-btn" onclick="sendNav('back')">Back</button>
+                </div>
+
+                <div class="kb-arrows-grid">
+                    <button class="pill-btn" onclick="sendNav('left')">&larr;</button>
+                    <button class="pill-btn" onclick="sendNav('up')">&uarr;</button>
+                    <button class="pill-btn" onclick="sendNav('down')">&darr;</button>
+                    <button class="pill-btn" onclick="sendNav('right')">&rarr;</button>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        let ws = null;
+        let reconnectTimer = null;
+        let pingTimer = null;
+
+        function haptic(ms = 10) {
+            try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {}
+        }
+
+        function setConnState(connected, text) {
+            const dot = document.getElementById('status-dot');
+            const label = document.getElementById('status-text');
+            if (dot) dot.classList.toggle('connected', connected);
+            if (label) label.textContent = text;
+        }
+
+        function connectWs() {
+            const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const url = `${proto}//${location.host}/ws`;
+            try {
+                ws = new WebSocket(url);
+            } catch (e) {
+                setConnState(false, 'HTTP fallback');
+                return;
+            }
+
+            ws.onopen = () => {
+                setConnState(true, 'Connected');
+                clearInterval(pingTimer);
+                pingTimer = setInterval(() => {
+                    if (ws && ws.readyState === WebSocket.OPEN) {
+                        ws.send(JSON.stringify({ type: 'ping' }));
+                    }
+                }, 15000);
+            };
+
+            ws.onclose = () => {
+                setConnState(false, 'Reconnecting...');
+                clearInterval(pingTimer);
+                clearTimeout(reconnectTimer);
+                reconnectTimer = setTimeout(connectWs, 1800);
+            };
+
+            ws.onerror = () => {
+                try { ws.close(); } catch (e) {}
+            };
+        }
+
+        function sendMsg(payload) {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify(payload));
+                return;
+            }
+            fetch('/api/input', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            }).catch(() => {});
+        }
+
+        function sendNav(action) {
+            haptic(10);
+            sendMsg({ type: 'nav', action });
+        }
+
+        function sendKey(key) {
+            haptic(8);
+            sendMsg({ type: 'key', key });
+        }
+
+        function sendMouseClick(button) {
+            haptic(12);
+            sendMsg({ type: 'mouse', action: 'click', button });
+        }
+
+        function sendMouseScroll(dx, dy) {
+            sendMsg({ type: 'mouse', action: 'scroll', dx, dy });
+        }
+
+        function setMode(panelId) {
+            document.querySelectorAll('.mode-tab').forEach(b => b.classList.toggle('active', b.dataset.panel === panelId));
+            document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === panelId));
+            if (panelId === 'panel-keyboard') {
+                setTimeout(() => {
+                    const inp = document.getElementById('kb-input');
+                    if (inp) inp.focus();
+                }, 80);
+            }
+        }
+
+        // Hold-to-repeat on D-pad directions and volume buttons
+        function bindRepeatButtons() {
+            document.querySelectorAll('[data-repeat], [data-repeat-nav]').forEach(btn => {
+                const action = btn.dataset.repeat || btn.dataset.repeatNav;
+                let delayTimer = null;
+                let repTimer = null;
+
+                const stop = () => {
+                    clearTimeout(delayTimer);
+                    clearInterval(repTimer);
+                    btn.classList.remove('pressed');
+                };
+
+                const start = (e) => {
+                    e.preventDefault();
+                    btn.classList.add('pressed');
+                    sendNav(action);
+                    clearTimeout(delayTimer);
+                    clearInterval(repTimer);
+                    delayTimer = setTimeout(() => {
+                        repTimer = setInterval(() => sendNav(action), 115);
+                    }, 340);
+                };
+
+                btn.addEventListener('pointerdown', start);
+                btn.addEventListener('pointerup', stop);
+                btn.addEventListener('pointercancel', stop);
+                btn.addEventListener('pointerleave', stop);
+            });
+        }
+
+        // Trackpad gesture engine (1-finger move/tap, 2-finger scroll/right-click)
+        function bindTrackpad() {
+            const pad = document.getElementById('trackpad');
+            if (!pad) return;
+
+            let lastX = 0, lastY = 0;
+            let startX = 0, startY = 0;
+            let startTime = 0;
+            let moved = false;
+            let maxFingers = 0;
+            let lastTwoY = 0;
+            let accumDx = 0, accumDy = 0;
+            let moveRaf = null;
+
+            const flushMove = () => {
+                moveRaf = null;
+                const dx = Math.round(accumDx);
+                const dy = Math.round(accumDy);
+                accumDx -= dx;
+                accumDy -= dy;
+                if (dx !== 0 || dy !== 0) {
+                    sendMsg({ type: 'mouse', action: 'move', dx, dy });
+                }
+            };
+
+            pad.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                maxFingers = Math.max(maxFingers, e.touches.length);
+                if (e.touches.length === 1) {
+                    const t = e.touches[0];
+                    lastX = startX = t.clientX;
+                    lastY = startY = t.clientY;
+                    startTime = Date.now();
+                    moved = false;
+                } else if (e.touches.length === 2) {
+                    lastTwoY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+                }
+            }, { passive: false });
+
+            pad.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                if (e.touches.length === 1 && maxFingers === 1) {
+                    const t = e.touches[0];
+                    const rawDx = t.clientX - lastX;
+                    const rawDy = t.clientY - lastY;
+                    lastX = t.clientX;
+                    lastY = t.clientY;
+
+                    if (Math.hypot(t.clientX - startX, t.clientY - startY) > 6) {
+                        moved = true;
+                    }
+
+                    // Gentle pointer acceleration for TV screens
+                    const speed = Math.hypot(rawDx, rawDy);
+                    const gain = speed > 14 ? 2.4 : (speed > 6 ? 1.85 : 1.35);
+                    accumDx += rawDx * gain;
+                    accumDy += rawDy * gain;
+                    if (!moveRaf) moveRaf = requestAnimationFrame(flushMove);
+                } else if (e.touches.length === 2) {
+                    const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+                    const dy = midY - lastTwoY;
+                    lastTwoY = midY;
+                    if (Math.abs(dy) > 2) {
+                        moved = true;
+                        sendMouseScroll(0, Math.round(dy * 3.5));
+                    }
+                }
+            }, { passive: false });
+
+            pad.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                if (e.touches.length === 0) {
+                    const elapsed = Date.now() - startTime;
+                    if (!moved && elapsed < 260) {
+                        if (maxFingers >= 2) {
+                            sendMouseClick('right');
+                        } else {
+                            sendMouseClick('left');
+                        }
+                    }
+                    maxFingers = 0;
+                    moved = false;
+                }
+            }, { passive: false });
+        }
+
+        // Keyboard input handling (supports both Live Typing and Send-Text mode)
+        function bindKeyboard() {
+            const input = document.getElementById('kb-input');
+            const liveToggle = document.getElementById('kb-live-toggle');
+            if (!input) return;
+
+            let prevValue = '';
+
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (!liveToggle.checked && input.value) {
+                        sendTextBuffer();
+                    } else {
+                        sendKey('Return');
+                        input.value = '';
+                        prevValue = '';
+                    }
+                } else if (e.key === 'Backspace' && liveToggle.checked && input.value.length === 0) {
+                    e.preventDefault();
+                    sendKey('Backspace');
+                }
+            });
+
+            input.addEventListener('input', () => {
+                if (!liveToggle.checked) return;
+                const val = input.value;
+                if (val.length > prevValue.length && val.startsWith(prevValue)) {
+                    const added = val.slice(prevValue.length);
+                    if (added) sendMsg({ type: 'text', text: added });
+                } else if (val.length < prevValue.length && prevValue.startsWith(val)) {
+                    const removed = prevValue.length - val.length;
+                    for (let i = 0; i < removed; i++) sendKey('Backspace');
+                } else if (val) {
+                    // Replacement / paste
+                    for (let i = 0; i < prevValue.length; i++) sendKey('Backspace');
+                    sendMsg({ type: 'text', text: val });
+                }
+                prevValue = val;
+            });
+        }
+
+        function sendTextBuffer() {
+            const input = document.getElementById('kb-input');
+            const liveToggle = document.getElementById('kb-live-toggle');
+            if (!input) return;
+            const txt = input.value;
+            if (txt && !liveToggle.checked) {
+                sendMsg({ type: 'text', text: txt });
+            } else if (!txt) {
+                sendKey('Return');
+            }
+            input.value = '';
+        }
+
+        bindRepeatButtons();
+        bindTrackpad();
+        bindKeyboard();
+        connectWs();
+    </script>
+</body>
+</html>

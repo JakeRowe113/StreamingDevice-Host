@@ -1278,6 +1278,29 @@
 
             <div class="settings-card">
                 <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Phone Remote</span>
+                        <span class="setting-sub">Scan with your phone for D-Pad, trackpad mouse, and keyboard control.</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <span class="status-badge" id="settings-remote-clients-badge">Ready</span>
+                        <button class="btn-mini" onclick="refreshPhoneRemoteCard()">Refresh</button>
+                    </div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 20px; flex-wrap: wrap; padding-top: 6px;">
+                    <div id="settings-remote-qr" style="width: 136px; height: 136px; border-radius: 12px; background: #ffffff; padding: 6px; box-sizing: border-box; flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;">
+                        <span style="color: #71717a; font-size: 0.78rem;">Loading QR...</span>
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1;">
+                        <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em;">Remote URL</div>
+                        <div id="settings-remote-url" style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 1.05rem; font-weight: 600; color: #ffffff; word-break: break-all;">Detecting LAN IP...</div>
+                        <div id="settings-remote-net" style="font-size: 0.84rem; color: var(--text-muted);">Checking network interface...</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="settings-card">
+                <div class="setting-row">
                     <span class="setting-label">Connected Devices</span>
                     <div style="display: flex; align-items: center; gap: 10px;">
                         <span class="status-badge" id="ctrl-connected-badge">0 Active</span>
@@ -1701,6 +1724,7 @@
             } else if (targetId === 'display') {
                 detectDisplays();
             } else if (targetId === 'controllers') {
+                refreshPhoneRemoteCard();
                 refreshControllerLists();
                 refreshBluetoothAll();
             } else if (targetId === 'plugins') {
@@ -3969,6 +3993,45 @@
             if (lower.includes('bluetooth')) return 'bt';
             if (lower.includes('2.4g') || lower.includes('wireless')) return 'dongle';
             return 'usb';
+        }
+
+        async function refreshPhoneRemoteCard() {
+            const qrEl = document.getElementById('settings-remote-qr');
+            const urlEl = document.getElementById('settings-remote-url');
+            const netEl = document.getElementById('settings-remote-net');
+            const badgeEl = document.getElementById('settings-remote-clients-badge');
+            if (!qrEl || !urlEl) return;
+
+            try {
+                const { ipcRenderer } = require('electron');
+                const info = await ipcRenderer.invoke('get-phone-remote-info');
+                if (!info || !info.ok) {
+                    urlEl.textContent = 'Remote server unavailable';
+                    if (netEl) netEl.textContent = 'Requires Electron kiosk environment.';
+                    return;
+                }
+                if (info.qrSvg) {
+                    qrEl.innerHTML = info.qrSvg;
+                }
+                urlEl.textContent = info.url || `http://${info.ip}:${info.port}`;
+                if (netEl) {
+                    if (info.mode === 'travel-router-lan') {
+                        netEl.innerHTML = `<span style="color:#4ade80; font-weight:600;">Travel Router LAN</span>${info.iface ? ` (${info.iface})` : ''} &mdash; Connect your phone to the Travel Router Wi-Fi, then scan.`;
+                    } else if (info.hasNetwork) {
+                        netEl.textContent = `Local Network${info.iface ? ` (${info.iface})` : ''} — Connect your phone to the same Wi-Fi, then scan.`;
+                    } else {
+                        netEl.textContent = 'No active LAN network detected yet.';
+                    }
+                }
+                if (badgeEl) {
+                    const c = Number(info.clients) || 0;
+                    badgeEl.textContent = c > 0 ? `${c} Connected` : 'Ready';
+                    badgeEl.classList.toggle('connected', c > 0);
+                }
+            } catch (e) {
+                urlEl.textContent = 'Unavailable outside Electron';
+                if (netEl) netEl.textContent = '';
+            }
         }
 
         function refreshControllerLists() {

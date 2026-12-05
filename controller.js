@@ -3472,6 +3472,31 @@
                     triggerDebouncedRemoteAction(action);
                 }
             });
+
+            let phoneCursorEl = null;
+            let phoneCursorHideTimer = null;
+            ipcRenderer.on('phone-cursor-move', (_event, pos) => {
+                if (!pos || typeof pos.x !== 'number' || typeof pos.y !== 'number') return;
+                if (!phoneCursorEl) {
+                    phoneCursorEl = document.createElement('div');
+                    phoneCursorEl.id = 'gp-phone-cursor';
+                    phoneCursorEl.style.cssText = [
+                        'position:fixed', 'top:0', 'left:0', 'width:18px', 'height:18px',
+                        'margin-left:-9px', 'margin-top:-9px', 'border-radius:50%',
+                        'background:rgba(255,255,255,0.92)', 'border:2px solid rgba(0,0,0,0.85)',
+                        'box-shadow:0 2px 12px rgba(0,0,0,0.65)', 'pointer-events:none',
+                        'z-index:999999', 'opacity:0', 'transition:opacity 0.18s ease, transform 0.08s ease'
+                    ].join(';');
+                    document.body.appendChild(phoneCursorEl);
+                }
+                const scale = pos.click ? ' scale(0.78)' : '';
+                phoneCursorEl.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0)${scale}`;
+                phoneCursorEl.style.opacity = '1';
+                clearTimeout(phoneCursorHideTimer);
+                phoneCursorHideTimer = setTimeout(() => {
+                    if (phoneCursorEl) phoneCursorEl.style.opacity = '0';
+                }, 2600);
+            });
         } catch (e) {}
     }
 

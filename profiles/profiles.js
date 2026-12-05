@@ -578,9 +578,41 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeProfileModal();
 });
 
+async function refreshPhoneRemoteCornerCard() {
+    const card = document.getElementById('phone-remote-card');
+    const qrEl = document.getElementById('phone-remote-qr');
+    const urlEl = document.getElementById('phone-remote-url');
+    const badgeEl = document.getElementById('phone-remote-badge');
+    if (!card || !qrEl || !urlEl) return;
+
+    try {
+        const { ipcRenderer } = require('electron');
+        const info = await ipcRenderer.invoke('get-phone-remote-info');
+        if (!info || !info.ok || !info.qrSvg || !info.hasNetwork) {
+            card.classList.remove('visible');
+            return;
+        }
+        qrEl.innerHTML = info.qrSvg;
+        urlEl.textContent = `${info.ip}:${info.port}`;
+        if (badgeEl) {
+            if (info.mode === 'travel-router-lan') {
+                badgeEl.textContent = info.iface ? `Travel Router LAN (${info.iface})` : 'Travel Router LAN';
+                badgeEl.classList.add('visible');
+            } else {
+                badgeEl.classList.remove('visible');
+            }
+        }
+        card.classList.add('visible');
+    } catch (e) {
+        card.classList.remove('visible');
+    }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     renderProfiles();
     playStartupSoundOnBoot();
+    refreshPhoneRemoteCornerCard();
+    setInterval(refreshPhoneRemoteCornerCard, 10000);
     setInterval(() => {
         const profileModalOpen = document.getElementById('profile-modal').style.display === 'flex';
         const pinModal = document.getElementById('pin-modal');

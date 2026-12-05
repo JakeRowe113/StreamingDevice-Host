@@ -5,6 +5,7 @@ const { execFile, spawn } = require('child_process');
 const { app, BrowserWindow, session, ipcMain, components } = require('electron');
 const updater = require('./updater');
 const plugins = require('./plugins');
+const { createPhoneRemoteServer } = require('./remote/remote-server');
 
 // Enable full gamepad, HID, and media playback support for Linux/LightDM kiosk
 // Note: Do NOT enable PlatformHEVCDecoderSupport on Linux where VA-API may fail —
@@ -124,6 +125,103 @@ function configurePermissions(ses) {
 }
 
 let mainWindow = null;
+let phoneRemoteServer = null;
+const phoneCursor = { x: 640, y: 360, initialized: false };
+
+function handlePhoneRemoteInput(msg) {
+  if (!msg || typeof msg !== 'object') return;
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const wc = mainWindow.webContents;
+  if (!wc || wc.isDestroyed()) return;
+
+  try {
+    if (msg.type === 'nav') {
+      const action = String(msg.action || '');
+      if (['home', 'back', 'volume-up', 'volume-down', 'volume-mute'].includes(action)) {
+        wc.send('remote-nav-action', action);
+        return;
+      }
+      const keyMap = {
+        up: 'Up',
+        down: 'Down',
+        left: 'Left',
+        right: 'Right',
+        enter: 'Return',
+        'play-pause': 'Space'
+      };
+      const keyCode = keyMap[action];
+      if (keyCode) {
+        wc.sendInputEvent({ type: 'keyDown', keyCode });
+        if (keyCode === 'Space') wc.sendInputEvent({ type: 'char', keyCode: ' ' });
+        wc.sendInputEvent({ type: 'keyUp', keyCode });
+      }
+      return;
+    }
+
+    if (msg.type === 'mouse') {
+      const [w, h] = mainWindow.getContentSize();
+      if (!phoneCursor.initialized) {
+        phoneCursor.x = Math.round(w / 2);
+        phoneCursor.y = Math.round(h / 2);
+        phoneCursor.initialized = true;
+      }
+      if (msg.action === 'move') {
+        const dx = Number(msg.dx) || 0;
+        const dy = Number(msg.dy) || 0;
+        phoneCursor.x = Math.max(0, Math.min(w - 1, Math.round(phoneCursor.x + dx)));
+        phoneCursor.y = Math.max(0, Math.min(h - 1, Math.round(phoneCursor.y + dy)));
+        wc.sendInputEvent({ type: 'mouseMove', x: phoneCursor.x, y: phoneCursor.y });
+        wc.send('phone-cursor-move', { x: phoneCursor.x, y: phoneCursor.y });
+      } else if (msg.action === 'click') {
+        const button = msg.button === 'right' ? 'right' : 'left';
+        wc.sendInputEvent({ type: 'mouseDown', x: phoneCursor.x, y: phoneCursor.y, button, clickCount: 1 });
+        wc.sendInputEvent({ type: 'mouseUp', x: phoneCursor.x, y: phoneCursor.y, button, clickCount: 1 });
+        wc.send('phone-cursor-move', { x: phoneCursor.x, y: phoneCursor.y, click: true });
+      } else if (msg.action === 'scroll') {
+        const deltaX = Math.round(Number(msg.dx) || 0);
+        const deltaY = Math.round(Number(msg.dy) || 0);
+        wc.sendInputEvent({
+          type: 'mouseWheel',
+          x: phoneCursor.x,
+          y: phoneCursor.y,
+          deltaX,
+          deltaY,
+          canScroll: true
+        });
+      }
+      return;
+    }
+
+    if (msg.type === 'key') {
+      const key = String(msg.key || '');
+      if (!key) return;
+      wc.sendInputEvent({ type: 'keyDown', keyCode: key });
+      if (key === 'Space') {
+        wc.sendInputEvent({ type: 'char', keyCode: ' ' });
+      } else if (key.length === 1) {
+        wc.sendInputEvent({ type: 'char', keyCode: key });
+      }
+      wc.sendInputEvent({ type: 'keyUp', keyCode: key });
+      return;
+    }
+
+    if (msg.type === 'text') {
+      const text = String(msg.text || '').slice(0, 500);
+      for (const ch of text) {
+        if (ch === '\n' || ch === '\r') {
+          wc.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
+          wc.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
+        } else {
+          wc.sendInputEvent({ type: 'keyDown', keyCode: ch });
+          wc.sendInputEvent({ type: 'char', keyCode: ch });
+          wc.sendInputEvent({ type: 'keyUp', keyCode: ch });
+        }
+      }
+    }
+  } catch (e) {
+    console.warn('Phone remote input error:', e && e.message);
+  }
+}
 
 function createWindow () {
   configurePermissions(session.defaultSession);
@@ -648,6 +746,20 @@ app.whenReady().then(async () => {
   // Re-apply saved display resolution, refresh rate, and orientation on every LightDM/system boot
   await applySavedDisplaySettings();
 
+  ipcMain.handle('get-phone-remote-info', async () => {
+    if (!phoneRemoteServer) return { ok: false, running: false };
+    return phoneRemoteServer.getInfo();
+  });
+
+  phoneRemoteServer = createPhoneRemoteServer({
+    onInput: handlePhoneRemoteInput
+  });
+  phoneRemoteServer.start().then((res) => {
+    if (res && res.ok) {
+      console.log(`Phone remote server listening on port ${res.port}`);
+    }
+  });
+
   createWindow();
 
   // Run installed plugins' background onBoot hooks (e.g. Travel Router auto-start) without delaying UI
@@ -668,6 +780,12 @@ app.whenReady().then(async () => {
         }
       }
     } catch (e) {}
+  }
+});
+
+app.on('before-quit', () => {
+  if (phoneRemoteServer) {
+    phoneRemoteServer.stop();
   }
 });
 
