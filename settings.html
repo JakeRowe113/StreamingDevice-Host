@@ -1052,6 +1052,40 @@
         <div id="network" class="view">
             <h2>Network</h2>
 
+            <div class="settings-card" id="tr-context-card" style="display: none;">
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Travel Router</span>
+                        <span class="setting-sub" id="tr-context-sub">Detecting WAN &amp; LAN interfaces...</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <span class="status-badge" id="tr-context-badge">Active</span>
+                        <button class="btn-mini" id="tr-open-plugin-btn" onclick="openTravelRouterPlugin()" style="display: none;">Manage</button>
+                    </div>
+                </div>
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">WAN (Uplink)</span>
+                        <span class="setting-sub" id="tr-wan-sub">--</span>
+                    </div>
+                    <span class="setting-value" id="tr-wan-ip">--</span>
+                </div>
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">LAN (Hotspot)</span>
+                        <span class="setting-sub" id="tr-lan-sub">--</span>
+                    </div>
+                    <span class="setting-value" id="tr-lan-ip">--</span>
+                </div>
+                <div class="setting-row" id="tr-vpn-row" style="display: none;">
+                    <div>
+                        <span class="setting-label">VPN Tunnel</span>
+                        <span class="setting-sub" id="tr-vpn-sub">--</span>
+                    </div>
+                    <span class="setting-value" id="tr-vpn-ip">--</span>
+                </div>
+            </div>
+
             <div class="settings-card">
                 <div class="setting-row">
                     <div>
@@ -1061,7 +1095,7 @@
                     <span class="status-badge" id="net-status">Checking...</span>
                 </div>
                 <div class="setting-row">
-                    <span class="setting-label">IP Address</span>
+                    <span class="setting-label" id="net-ip-label">IP Address</span>
                     <span class="setting-value" id="net-ip">--</span>
                 </div>
                 <div class="setting-row">
@@ -1073,7 +1107,7 @@
                     <span class="setting-value" id="net-hostname">--</span>
                 </div>
                 <div class="setting-row">
-                    <span class="setting-label">Interface</span>
+                    <span class="setting-label" id="net-interface-label">Interface</span>
                     <span class="setting-value" id="net-interface">--</span>
                 </div>
             </div>
@@ -1081,7 +1115,7 @@
             <div class="settings-card">
                 <div class="setting-row">
                     <div>
-                        <span class="setting-label">Wi-Fi</span>
+                        <span class="setting-label" id="wifi-card-title">Wi-Fi</span>
                         <span class="setting-sub" id="wifi-adapter-sub">Checking...</span>
                     </div>
                     <div style="display: flex; align-items: center; gap: 12px;">
@@ -2472,57 +2506,254 @@
             return fields;
         }
 
-        async function loadNetworkInfo() {
-            document.getElementById('net-hostname').innerText = os.hostname();
-            const interfaces = os.networkInterfaces();
-            let localIP = 'Disconnected';
-            let activeInterface = 'None';
-            let macAddr = '';
+        let travelRouterNetCtx = {
+            installed: false,
+            active: false,
+            wanIface: '',
+            wanIp: '',
+            wanGateway: '--',
+            lanIface: '',
+            lanIp: '',
+            lanSsid: '',
+            apIfaces: [],
+            vpnIface: '',
+            vpnIp: ''
+        };
 
-            // Prefer active route interface from `ip route get 1.1.1.1`
-            const routeRes = await runShellAsync("ip route show default 2>/dev/null | head -n1", 3000);
-            let defaultGateway = '--';
-            let preferredDev = '';
+        async function openTravelRouterPlugin() {
+            try {
+                const { ipcRenderer } = require('electron');
+                await ipcRenderer.invoke('launch-plugin', 'travel-router');
+            } catch (e) {}
+        }
+
+        async function detectTravelRouterContext() {
+            const trDir = path.join(os.homedir(), '.config', 'streaming-device', 'plugins', 'travel-router');
+            let installed = false;
+            try {
+                installed = fs.existsSync(trDir) && (
+                    fs.existsSync(path.join(trDir, 'installed.json')) ||
+                    fs.existsSync(path.join(trDir, 'travel-router-helper.sh')) ||
+                    fs.readdirSync(trDir).length > 0
+                );
+            } catch (e) {}
+
+            const interfaces = os.networkInterfaces();
+            const getIfaceIpv4 = (dev) => {
+                const list = interfaces[dev] || [];
+                for (const a of list) {
+                    if ((a.family === 'IPv4' || a.family === 4) && !a.internal) {
+                        return { ip: a.address, mac: a.mac && a.mac !== '00:00:00:00:00:00' ? a.mac.toUpperCase() : '' };
+                    }
+                }
+                return null;
+            };
+
+            const [routeRes, iwRes, nmConnRes, pgrepRes] = await Promise.all([
+                runShellAsync("ip route show default 2>/dev/null | head -n1", 3000),
+                runFileAsync('iw', ['dev'], 2500),
+                runFileAsync('nmcli', ['-t', '-f', 'NAME,TYPE,DEVICE', 'connection', 'show', '--active'], 4000),
+                runShellAsync("pgrep -x hostapd >/dev/null 2>&1 && echo 1 || echo 0", 2000)
+            ]);
+
+            let wanGateway = '--';
+            let wanIface = '';
             if (routeRes.ok && routeRes.stdout.trim()) {
                 const gwMatch = routeRes.stdout.match(/default via\s+([0-9.]+)/);
                 const devMatch = routeRes.stdout.match(/\bdev\s+(\S+)/);
-                if (gwMatch) defaultGateway = gwMatch[1];
-                if (devMatch) preferredDev = devMatch[1];
+                if (gwMatch) wanGateway = gwMatch[1];
+                if (devMatch) wanIface = devMatch[1];
             }
-            document.getElementById('net-gateway').innerText = defaultGateway;
 
-            const orderedDevs = Object.keys(interfaces).sort((a, b) => (a === preferredDev ? -1 : (b === preferredDev ? 1 : 0)));
-            outerLoop:
-            for (const devName of orderedDevs) {
-                const iface = interfaces[devName] || [];
-                for (let i = 0; i < iface.length; i++) {
-                    const alias = iface[i];
-                    if (alias.family === 'IPv4' && !alias.internal) {
-                        localIP = alias.address;
-                        activeInterface = devName;
-                        macAddr = alias.mac && alias.mac !== '00:00:00:00:00:00' ? alias.mac.toUpperCase() : '';
-                        break outerLoop;
+            // Detect AP interfaces from `iw dev`
+            const apIfaces = [];
+            let lanSsid = '';
+            if (iwRes.ok && iwRes.stdout) {
+                let curIface = null;
+                let curSsid = '';
+                for (const line of iwRes.stdout.split('\n')) {
+                    const im = line.match(/^\s*Interface\s+(\S+)/);
+                    if (im) { curIface = im[1]; curSsid = ''; }
+                    const sm = line.match(/^\s*ssid\s+(.+)$/);
+                    if (sm) curSsid = sm[1].trim();
+                    const tm = line.match(/^\s*type\s+(\S+)/);
+                    if (tm && curIface && tm[1].toUpperCase() === 'AP') {
+                        if (!apIfaces.includes(curIface)) apIfaces.push(curIface);
+                        if (curSsid && !lanSsid) lanSsid = curSsid;
                     }
                 }
             }
 
+            // Check NetworkManager active connections for `ipv4.method=shared` (Hotspot/LAN)
+            const activeConnsByDev = new Map();
+            if (nmConnRes.ok && nmConnRes.stdout.trim()) {
+                for (const line of nmConnRes.stdout.trim().split('\n')) {
+                    if (!line || line.includes(':loopback:')) continue;
+                    const [cName, cType, cDev] = splitNmcliLine(line);
+                    if (cDev && cDev !== '--') activeConnsByDev.set(cDev, { name: cName, type: cType });
+                }
+                for (const [dev, info] of activeConnsByDev.entries()) {
+                    if (/^(lo|tun|wg|docker|veth|virbr)/i.test(dev)) continue;
+                    const meth = await runFileAsync('nmcli', ['-g', 'ipv4.method', 'connection', 'show', info.name], 2500);
+                    if (meth.ok && meth.stdout.trim().toLowerCase() === 'shared') {
+                        if (!apIfaces.includes(dev)) apIfaces.push(dev);
+                        if (!lanSsid && info.name) lanSsid = info.name;
+                    }
+                }
+            }
+
+            // Read optional Travel Router config hints
+            let hintLanIface = '';
+            let hintWanIface = '';
+            if (installed) {
+                for (const fname of ['config.json', 'settings.json', 'state.json']) {
+                    try {
+                        const fp = path.join(trDir, fname);
+                        if (!fs.existsSync(fp)) continue;
+                        const parsed = JSON.parse(fs.readFileSync(fp, 'utf8'));
+                        if (!hintLanIface) hintLanIface = (parsed.lanInterface || parsed.lan_interface || parsed.apInterface || parsed.hotspotInterface || '').trim();
+                        if (!hintWanIface) hintWanIface = (parsed.wanInterface || parsed.wan_interface || '').trim();
+                        if (!lanSsid && (parsed.ssid || parsed.hotspotSsid)) lanSsid = String(parsed.ssid || parsed.hotspotSsid).trim();
+                    } catch (e) {}
+                }
+            }
+
+            // Detect VPN tunnel (tun*, wg*)
+            let vpnIface = '';
+            let vpnIp = '';
+            for (const dev of Object.keys(interfaces)) {
+                if (/^(tun\d*|wg\d*)$/i.test(dev)) {
+                    const info = getIfaceIpv4(dev);
+                    if (info) { vpnIface = dev; vpnIp = info.ip; break; }
+                }
+            }
+
+            // If default route goes through VPN tunnel (tun0/wg0), find the underlying physical WAN interface
+            let effectiveWanIface = wanIface;
+            if (/^(tun\d*|wg\d*)$/i.test(effectiveWanIface)) {
+                effectiveWanIface = hintWanIface || Object.keys(interfaces).find(d =>
+                    !/^(lo|tun|wg|docker|veth|virbr|br-[0-9a-f]{12})/i.test(d) &&
+                    !apIfaces.includes(d) &&
+                    d !== hintLanIface &&
+                    getIfaceIpv4(d)
+                ) || effectiveWanIface;
+            }
+
+            const hostapdRunning = pgrepRes.ok && pgrepRes.stdout.trim() === '1';
+            const lanIface = apIfaces[0] || (hintLanIface && getIfaceIpv4(hintLanIface) ? hintLanIface : '') ||
+                ((installed || hostapdRunning) ? (Object.keys(interfaces).find(d =>
+                    !/^(lo|tun|wg|docker|veth|virbr|br-[0-9a-f]{12})/i.test(d) &&
+                    d !== effectiveWanIface &&
+                    getIfaceIpv4(d)
+                ) || '') : '');
+
+            const wanInfo = effectiveWanIface ? getIfaceIpv4(effectiveWanIface) : null;
+            const lanInfo = lanIface ? getIfaceIpv4(lanIface) : null;
+            const active = hostapdRunning || apIfaces.length > 0 || Boolean(installed && lanInfo);
+
+            travelRouterNetCtx = {
+                installed,
+                active,
+                wanIface: effectiveWanIface || '',
+                wanIp: wanInfo ? wanInfo.ip : '',
+                wanMac: wanInfo ? wanInfo.mac : '',
+                wanGateway,
+                wanConn: effectiveWanIface && activeConnsByDev.has(effectiveWanIface) ? activeConnsByDev.get(effectiveWanIface) : null,
+                lanIface: lanIface || '',
+                lanIp: lanInfo ? lanInfo.ip : '',
+                lanMac: lanInfo ? lanInfo.mac : '',
+                lanSsid,
+                apIfaces,
+                vpnIface,
+                vpnIp,
+                activeConnsByDev
+            };
+            return travelRouterNetCtx;
+        }
+
+        async function loadNetworkInfo() {
+            document.getElementById('net-hostname').innerText = os.hostname();
+            const ctx = await detectTravelRouterContext();
+            const interfaces = os.networkInterfaces();
+
+            // Update Travel Router Context Card
+            const trCard = document.getElementById('tr-context-card');
+            if (trCard) {
+                if (ctx.installed || ctx.active) {
+                    trCard.style.display = '';
+                    const openBtn = document.getElementById('tr-open-plugin-btn');
+                    if (openBtn) openBtn.style.display = ctx.installed ? '' : 'none';
+                    setApiBadge('tr-context-badge', ctx.active ? 'Active' : 'Standby', ctx.active ? null : 'muted');
+
+                    const trSub = document.getElementById('tr-context-sub');
+                    if (trSub) {
+                        trSub.innerText = ctx.active
+                            ? 'Routing traffic between WAN uplink and LAN hotspot'
+                            : 'Plugin installed (hotspot currently inactive)';
+                    }
+
+                    const wanConnLabel = ctx.wanConn
+                        ? `${ctx.wanConn.type && ctx.wanConn.type.includes('wireless') ? 'Wi-Fi' : 'Ethernet'}: ${ctx.wanConn.name}`
+                        : (ctx.wanIface ? `Interface ${ctx.wanIface}` : 'No uplink');
+                    document.getElementById('tr-wan-sub').innerText = ctx.wanIface ? `${wanConnLabel} (${ctx.wanIface})` : 'Disconnected';
+                    document.getElementById('tr-wan-ip').innerText = ctx.wanIp || 'Offline';
+
+                    document.getElementById('tr-lan-sub').innerText = ctx.lanIface
+                        ? `${ctx.lanSsid ? `Hotspot "${ctx.lanSsid}" • ` : ''}Interface ${ctx.lanIface} (Phone Remote LAN)`
+                        : 'No active LAN hotspot interface';
+                    document.getElementById('tr-lan-ip').innerText = ctx.lanIp || 'Inactive';
+
+                    const vpnRow = document.getElementById('tr-vpn-row');
+                    if (vpnRow) {
+                        if (ctx.vpnIface && ctx.vpnIp) {
+                            vpnRow.style.display = '';
+                            document.getElementById('tr-vpn-sub').innerText = `Interface ${ctx.vpnIface}`;
+                            document.getElementById('tr-vpn-ip').innerText = ctx.vpnIp;
+                        } else {
+                            vpnRow.style.display = 'none';
+                        }
+                    }
+                } else {
+                    trCard.style.display = 'none';
+                }
+            }
+
+            // Update primary Status card (clearly labeled as WAN when Travel Router is active)
+            const ipLabelEl = document.getElementById('net-ip-label');
+            const ifaceLabelEl = document.getElementById('net-interface-label');
+            if (ipLabelEl) ipLabelEl.innerText = ctx.active ? 'WAN IP Address' : 'IP Address';
+            if (ifaceLabelEl) ifaceLabelEl.innerText = ctx.active ? 'WAN Interface' : 'Interface';
+
+            let localIP = ctx.wanIp || 'Disconnected';
+            let activeInterface = ctx.wanIface || 'None';
+            let macAddr = ctx.wanMac || '';
+
+            if (!ctx.wanIp) {
+                for (const devName of Object.keys(interfaces)) {
+                    if (/^(lo|docker|veth|virbr)/i.test(devName)) continue;
+                    const iface = interfaces[devName] || [];
+                    for (const alias of iface) {
+                        if ((alias.family === 'IPv4' || alias.family === 4) && !alias.internal) {
+                            localIP = alias.address;
+                            activeInterface = devName;
+                            macAddr = alias.mac && alias.mac !== '00:00:00:00:00:00' ? alias.mac.toUpperCase() : '';
+                            break;
+                        }
+                    }
+                    if (localIP !== 'Disconnected') break;
+                }
+            }
+
+            document.getElementById('net-gateway').innerText = ctx.wanGateway || '--';
             document.getElementById('net-ip').innerText = localIP;
             document.getElementById('net-interface').innerText = macAddr ? `${activeInterface} • ${macAddr}` : activeInterface;
 
-            // Check NetworkManager active connection name & internet connectivity
-            const [connRes, nmStateRes] = await Promise.all([
-                runFileAsync('nmcli', ['-t', '-f', 'NAME,TYPE,DEVICE', 'connection', 'show', '--active'], 4000),
-                runFileAsync('nmcli', ['-t', '-f', 'STATE,CONNECTIVITY', 'general', 'status'], 4000)
-            ]);
+            const nmStateRes = await runFileAsync('nmcli', ['-t', '-f', 'STATE,CONNECTIVITY', 'general', 'status'], 4000);
 
             let activeSummary = activeInterface !== 'None' ? `Connected on ${activeInterface}` : 'No active network link';
-            if (connRes.ok && connRes.stdout.trim()) {
-                const firstLine = connRes.stdout.trim().split('\n').find(l => !l.includes(':loopback:'));
-                if (firstLine) {
-                    const [cName, cType, cDev] = splitNmcliLine(firstLine);
-                    const typeLabel = cType && cType.includes('wireless') ? 'Wi-Fi' : (cType && cType.includes('ethernet') ? 'Ethernet' : cType);
-                    activeSummary = `${typeLabel}: ${cName} (${cDev})`;
-                }
+            if (ctx.wanConn) {
+                const typeLabel = ctx.wanConn.type && ctx.wanConn.type.includes('wireless') ? 'Wi-Fi' : (ctx.wanConn.type && ctx.wanConn.type.includes('ethernet') ? 'Ethernet' : ctx.wanConn.type);
+                activeSummary = `${ctx.active ? 'WAN ' : ''}${typeLabel}: ${ctx.wanConn.name} (${ctx.wanIface})`;
             }
             document.getElementById('net-active-conn').innerText = activeSummary;
 
@@ -2546,14 +2777,20 @@
         window.addEventListener('offline', () => loadNetworkInfo());
 
         async function refreshWifiAll(forceRescan = false) {
+            const titleEl = document.getElementById('wifi-card-title');
             const subEl = document.getElementById('wifi-adapter-sub');
             const toggleEl = document.getElementById('wifi-power-toggle');
             const listEl = document.getElementById('wifi-networks-list');
 
-            const [wifiRadioRes, devRes] = await Promise.all([
+            const [ctx, wifiRadioRes, devRes] = await Promise.all([
+                detectTravelRouterContext(),
                 runFileAsync('nmcli', ['-t', '-f', 'WIFI', 'general'], 4000),
                 runFileAsync('nmcli', ['-t', '-f', 'DEVICE,TYPE,STATE,CONNECTION', 'device'], 4000)
             ]);
+
+            if (titleEl) {
+                titleEl.innerText = ctx.active ? 'WAN Wi-Fi (Uplink)' : 'Wi-Fi';
+            }
 
             if (!devRes.ok) {
                 setApiBadge('wifi-status-badge', 'Unavailable', 'error');
@@ -2579,15 +2816,39 @@
                 return;
             }
 
-            activeWifiDevice = wifiDevs[0][0];
-            const devState = wifiDevs[0][2] || '';
-            const devConn = wifiDevs[0][3] || '';
-            const wifiEnabled = wifiRadioRes.stdout.trim().toLowerCase() === 'enabled';
+            // Exclude Travel Router LAN AP adapter(s) so client Wi-Fi scanning never disrupts the hotspot
+            const apSet = new Set(ctx.apIfaces || []);
+            if (ctx.active && ctx.lanIface) apSet.add(ctx.lanIface);
+            const clientWifiDevs = wifiDevs.filter(cols => !apSet.has(cols[0]));
 
+            const wifiEnabled = wifiRadioRes.stdout.trim().toLowerCase() === 'enabled';
             if (toggleEl) {
                 toggleEl.disabled = false;
                 toggleEl.checked = wifiEnabled;
             }
+
+            if (clientWifiDevs.length === 0 && ctx.active) {
+                activeWifiDevice = null;
+                setApiBadge('wifi-status-badge', 'LAN AP Mode', null);
+                if (subEl) {
+                    subEl.innerText = `${wifiDevs[0][0]} is hosting the Travel Router LAN hotspot${ctx.wanIface ? ` (WAN via ${ctx.wanIface})` : ''}`;
+                }
+                if (listEl) {
+                    listEl.innerHTML = `
+                        <div style="color: var(--text-muted); padding: 14px; border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; font-size: 0.88rem; line-height: 1.5;">
+                            Your Wi-Fi adapter (<strong>${wifiDevs[0][0]}</strong>) is currently dedicated to the Travel Router LAN hotspot${ctx.lanSsid ? ` (<strong>${ctx.lanSsid}</strong>)` : ''}.
+                            Plug in a second USB Wi-Fi adapter to use Wi-Fi for WAN uplink, or manage the hotspot in the Travel Router plugin.
+                        </div>
+                    `;
+                }
+                return;
+            }
+
+            // Prefer the active WAN Wi-Fi device if one is set, otherwise first non-AP Wi-Fi device
+            const chosenDev = clientWifiDevs.find(cols => cols[0] === ctx.wanIface) || clientWifiDevs[0] || wifiDevs[0];
+            activeWifiDevice = chosenDev[0];
+            const devState = chosenDev[2] || '';
+            const devConn = chosenDev[3] || '';
 
             if (!wifiEnabled) {
                 setApiBadge('wifi-status-badge', 'Disabled', 'muted');
@@ -2596,17 +2857,34 @@
                 return;
             }
 
+            const apNote = (ctx.active && ctx.lanIface && ctx.lanIface !== activeWifiDevice)
+                ? ` • LAN hotspot on ${ctx.lanIface} protected`
+                : '';
+
             setApiBadge('wifi-status-badge', devConn && devConn !== '--' ? 'Connected' : 'Enabled', null);
             if (subEl) {
                 subEl.innerText = devConn && devConn !== '--'
-                    ? `Adapter ${activeWifiDevice} • Connected to "${devConn}"`
-                    : `Adapter ${activeWifiDevice} (${devState})`;
+                    ? `${ctx.active ? 'WAN ' : ''}Adapter ${activeWifiDevice} • Connected to "${devConn}"${apNote}`
+                    : `${ctx.active ? 'WAN ' : ''}Adapter ${activeWifiDevice} (${devState})${apNote}`;
             }
 
             await scanWifiNetworks(forceRescan);
         }
 
         async function onWifiPowerToggle(turnOn) {
+            if (!turnOn && travelRouterNetCtx && travelRouterNetCtx.active && travelRouterNetCtx.apIfaces.length > 0) {
+                const ok = await showThemedConfirm({
+                    title: 'Disable Wi-Fi Radio?',
+                    message: 'The Travel Router LAN hotspot is currently active. Turning off the global Wi-Fi radio will disconnect devices on your Travel Router hotspot.',
+                    confirmText: 'Turn Off',
+                    danger: true
+                });
+                if (!ok) {
+                    const toggleEl = document.getElementById('wifi-power-toggle');
+                    if (toggleEl) toggleEl.checked = true;
+                    return;
+                }
+            }
             setApiBadge('wifi-status-badge', turnOn ? 'Enabling...' : 'Disabling...', 'warn');
             if (turnOn) {
                 await runFileAsync('rfkill', ['unblock', 'wifi'], 4000);
