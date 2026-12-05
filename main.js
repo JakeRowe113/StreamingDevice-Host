@@ -140,19 +140,89 @@ function getPhoneInputTarget(x) {
   return mainWindow.webContents;
 }
 
+function isOnLoginScreen() {
+  if (!mainWindow || mainWindow.isDestroyed()) return true;
+  try {
+    const curUrl = mainWindow.webContents.getURL() || '';
+    return /\/profiles\/profiles\.html/i.test(curUrl);
+  } catch (e) {
+    return false;
+  }
+}
+
+function runXdotool(args) {
+  if (process.platform !== 'linux') return;
+  try {
+    execFile('xdotool', args, { env: getLinuxGuiEnv(), timeout: 1500 }, () => {});
+  } catch (e) {}
+}
+
+function stopActivePluginSync() {
+  const hadPlugin = Boolean(activePluginProc || activePluginSpec);
+  const spec = activePluginSpec;
+  const proc = activePluginProc;
+  try {
+    if (spec && spec.flatpakAppId) {
+      execFile('flatpak', ['kill', spec.flatpakAppId], { timeout: 3000 }, () => {});
+    }
+    if (proc) proc.kill('SIGTERM');
+  } catch (e) {}
+  restoreKioskAfterPlugin();
+  return hadPlugin;
+}
+
 function handlePhoneRemoteInput(msg) {
   if (!msg || typeof msg !== 'object') return;
   if (!mainWindow || mainWindow.isDestroyed()) return;
   const hostWc = mainWindow.webContents;
   if (!hostWc || hostWc.isDestroyed()) return;
+  const inNativeApp = Boolean(activePluginProc || activePluginSpec);
 
   try {
     if (msg.type === 'nav') {
       const action = String(msg.action || '');
-      if (['home', 'back', 'volume-up', 'volume-down', 'volume-mute'].includes(action)) {
+
+      // Home: if a native plugin / Chrome Kiosk (e.g. Disney+) is active, kill it and return Home
+      if (action === 'home') {
+        if (inNativeApp) {
+          stopActivePluginSync();
+          if (!isOnLoginScreen()) {
+            mainWindow.loadFile(path.join(__dirname, 'index.html')).catch(() => {});
+          }
+          return;
+        }
+        if (isOnLoginScreen()) return;
+        hostWc.send('remote-nav-action', 'home');
+        return;
+      }
+
+      if (['volume-up', 'volume-down', 'volume-mute'].includes(action)) {
         hostWc.send('remote-nav-action', action);
         return;
       }
+
+      if (action === 'back') {
+        if (inNativeApp) {
+          runXdotool(['key', 'Escape']);
+          return;
+        }
+        hostWc.send('remote-nav-action', 'back');
+        return;
+      }
+
+      if (inNativeApp) {
+        const xdoMap = {
+          up: 'Up',
+          down: 'Down',
+          left: 'Left',
+          right: 'Right',
+          enter: 'Return',
+          'play-pause': 'space'
+        };
+        if (xdoMap[action]) runXdotool(['key', xdoMap[action]]);
+        return;
+      }
+
       const keyMap = {
         up: 'Up',
         down: 'Down',
@@ -163,7 +233,11 @@ function handlePhoneRemoteInput(msg) {
       };
       const keyCode = keyMap[action];
       if (keyCode) {
+        try { if (!mainWindow.isFocused()) mainWindow.focus(); } catch (e) {}
         const targetWc = getPhoneInputTarget();
+        if (targetWc !== hostWc && typeof targetWc.focus === 'function') {
+          try { targetWc.focus(); } catch (e) {}
+        }
         targetWc.sendInputEvent({ type: 'keyDown', keyCode });
         if (keyCode === 'Space') targetWc.sendInputEvent({ type: 'char', keyCode: ' ' });
         targetWc.sendInputEvent({ type: 'keyUp', keyCode });
@@ -172,6 +246,20 @@ function handlePhoneRemoteInput(msg) {
     }
 
     if (msg.type === 'mouse') {
+      if (inNativeApp) {
+        if (msg.action === 'move') {
+          const dx = Math.round(Number(msg.dx) || 0);
+          const dy = Math.round(Number(msg.dy) || 0);
+          if (dx !== 0 || dy !== 0) runXdotool(['mousemove_relative', '--', String(dx), String(dy)]);
+        } else if (msg.action === 'click') {
+          runXdotool(['click', msg.button === 'right' ? '3' : '1']);
+        } else if (msg.action === 'scroll') {
+          const dy = Number(msg.dy) || 0;
+          if (dy !== 0) runXdotool(['click', dy > 0 ? '4' : '5']);
+        }
+        return;
+      }
+
       const [w, h] = mainWindow.getContentSize();
       if (!phoneCursor.initialized) {
         phoneCursor.x = Math.round(w / 2);
@@ -226,6 +314,12 @@ function handlePhoneRemoteInput(msg) {
     if (msg.type === 'key') {
       const key = String(msg.key || '');
       if (!key) return;
+      if (inNativeApp) {
+        const xdoKeyMap = { Backspace: 'BackSpace', Return: 'Return', Space: 'space', Escape: 'Escape', Tab: 'Tab' };
+        runXdotool(['key', xdoKeyMap[key] || key]);
+        return;
+      }
+      try { if (!mainWindow.isFocused()) mainWindow.focus(); } catch (e) {}
       const targetWc = getPhoneInputTarget();
       targetWc.sendInputEvent({ type: 'keyDown', keyCode: key });
       if (key === 'Space') {
@@ -239,6 +333,11 @@ function handlePhoneRemoteInput(msg) {
 
     if (msg.type === 'text') {
       const text = String(msg.text || '').slice(0, 500);
+      if (inNativeApp) {
+        if (text) runXdotool(['type', '--delay', '12', '--', text]);
+        return;
+      }
+      try { if (!mainWindow.isFocused()) mainWindow.focus(); } catch (e) {}
       const targetWc = getPhoneInputTarget();
       for (const ch of text) {
         if (ch === '\n' || ch === '\r') {
@@ -705,19 +804,7 @@ app.whenReady().then(async () => {
   });
 
   ipcMain.handle('stop-active-plugin', async () => {
-    if (!activePluginProc && !activePluginSpec) {
-      restoreKioskAfterPlugin();
-      return { ok: true };
-    }
-    const spec = activePluginSpec;
-    const proc = activePluginProc;
-    try {
-      if (spec && spec.flatpakAppId) {
-        execFile('flatpak', ['kill', spec.flatpakAppId], { timeout: 3000 }, () => {});
-      }
-      if (proc) proc.kill('SIGTERM');
-    } catch (e) {}
-    restoreKioskAfterPlugin();
+    stopActivePluginSync();
     return { ok: true };
   });
 
@@ -842,8 +929,15 @@ app.whenReady().then(async () => {
 
   async function executeTvPowerAction(action) {
     if (action === 'reload') {
+      if (activePluginProc || activePluginSpec) {
+        stopActivePluginSync();
+      }
       if (mainWindow && !mainWindow.isDestroyed()) {
-        await mainWindow.loadFile(path.join(__dirname, 'index.html'));
+        if (isOnLoginScreen()) {
+          await mainWindow.loadFile(path.join(__dirname, 'profiles', 'profiles.html'));
+        } else {
+          await mainWindow.loadFile(path.join(__dirname, 'index.html'));
+        }
         return { ok: true };
       }
       return { ok: false, error: 'No active window' };
@@ -924,6 +1018,12 @@ app.whenReady().then(async () => {
 
   async function launchUrlOnTv({ url }) {
     if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, error: 'TV window unavailable' };
+    if (isOnLoginScreen()) {
+      return { ok: false, locked: true, error: 'Please sign in on the TV first.' };
+    }
+    if (activePluginProc || activePluginSpec) {
+      stopActivePluginSync();
+    }
     let target = String(url || '').trim();
     if (!target) return { ok: false, error: 'Empty URL' };
 
@@ -968,7 +1068,8 @@ app.whenReady().then(async () => {
     onLaunchUrl: launchUrlOnTv,
     onPowerAction: executeTvPowerAction,
     getSleepTimerState: getTvSleepTimerState,
-    setSleepTimer: setTvSleepTimer
+    setSleepTimer: setTvSleepTimer,
+    isLoggedIn: () => !isOnLoginScreen()
   });
   if (phoneRemoteEnabled) {
     phoneRemoteServer.start().then((res) => {

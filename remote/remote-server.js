@@ -545,6 +545,7 @@ function createPhoneRemoteServer(options = {}) {
     const onPowerAction = typeof options.onPowerAction === 'function' ? options.onPowerAction : async () => ({ ok: false, error: 'Unsupported' });
     const getSleepTimerState = typeof options.getSleepTimerState === 'function' ? options.getSleepTimerState : () => ({ active: false, endTimeMs: 0, remainingMs: 0 });
     const setSleepTimer = typeof options.setSleepTimer === 'function' ? options.setSleepTimer : () => ({ active: false, endTimeMs: 0, remainingMs: 0 });
+    const isLoggedIn = typeof options.isLoggedIn === 'function' ? options.isLoggedIn : () => true;
     const settingsFile = options.settingsFile || SETTINGS_FILE;
     const htmlPath = path.join(__dirname, 'remote.html');
     const clients = new Set();
@@ -711,7 +712,7 @@ function createPhoneRemoteServer(options = {}) {
             try {
                 const bundle = getAppsBundle(settingsFile);
                 res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-                res.end(JSON.stringify(Object.assign({ ok: true }, bundle)));
+                res.end(JSON.stringify(Object.assign({ ok: true, loggedIn: Boolean(isLoggedIn()) }, bundle)));
             } catch (e) {
                 res.writeHead(500, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ ok: false, error: 'Failed to load apps' }));
@@ -720,6 +721,11 @@ function createPhoneRemoteServer(options = {}) {
         }
 
         if (req.method === 'POST' && urlPath === '/api/launch') {
+            if (!isLoggedIn()) {
+                res.writeHead(403, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: false, locked: true, error: 'Please sign in on the TV first.' }));
+                return;
+            }
             readJsonBody(req).then(async (body) => {
                 const rawUrl = String(body.url || '').trim();
                 if (!rawUrl) {
@@ -728,7 +734,8 @@ function createPhoneRemoteServer(options = {}) {
                     return;
                 }
                 const result = await onLaunchUrl({ url: rawUrl, name: String(body.name || '').trim() });
-                res.writeHead(result && result.ok ? 200 : 400, { 'Content-Type': 'application/json' });
+                const status = result && result.ok ? 200 : (result && result.locked ? 403 : 400);
+                res.writeHead(status, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify(result || { ok: false }));
             }).catch((err) => {
                 res.writeHead(400, { 'Content-Type': 'application/json' });

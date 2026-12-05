@@ -1240,11 +1240,15 @@
                 </div>
 
                 <div class="more-scroll">
-                    <div class="sleep-card">
+                    <div id="apps-login-lock-banner" style="display: none; padding: 12px 14px; border-radius: 13px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); color: #fbbf24; font-size: 0.84rem; font-weight: 500;">
+                        Sign in to a profile on the TV first to launch apps or send URLs.
+                    </div>
+
+                    <div class="sleep-card" id="cast-url-card">
                         <div class="sub-section-title" style="margin-top: 0;">Send URL to TV</div>
                         <div class="kb-input-row">
                             <input type="url" id="cast-url-input" class="res-input" placeholder="https://..." autocomplete="off" autocapitalize="none" spellcheck="false" onkeydown="if(event.key==='Enter') sendUrlToTv()">
-                            <button class="sub-primary-btn" style="border-radius: 10px; padding: 0 14px;" onclick="sendUrlToTv()">Open</button>
+                            <button class="sub-primary-btn" id="cast-url-btn" style="border-radius: 10px; padding: 0 14px;" onclick="sendUrlToTv()">Open</button>
                         </div>
                         <div id="cast-url-status" style="font-size: 0.76rem; color: var(--muted); display: none;"></div>
                     </div>
@@ -1750,6 +1754,20 @@
         }
 
         // === APPS & SEND URL ===
+        let tvLoggedIn = true;
+
+        function applyAppsLockState(loggedIn) {
+            tvLoggedIn = Boolean(loggedIn);
+            const banner = document.getElementById('apps-login-lock-banner');
+            const inp = document.getElementById('cast-url-input');
+            const btn = document.getElementById('cast-url-btn');
+            const listEl = document.getElementById('phone-apps-list');
+            if (banner) banner.style.display = tvLoggedIn ? 'none' : 'block';
+            if (inp) inp.disabled = !tvLoggedIn;
+            if (btn) btn.disabled = !tvLoggedIn;
+            if (listEl) listEl.style.opacity = tvLoggedIn ? '1' : '0.4';
+        }
+
         async function loadPhoneApps() {
             const listEl = document.getElementById('phone-apps-list');
             if (!listEl) return;
@@ -1757,6 +1775,7 @@
                 const res = await fetch('/api/apps', { cache: 'no-store' });
                 const data = await res.json();
                 if (!data || !data.ok) return;
+                applyAppsLockState(data.loggedIn !== false);
                 listEl.innerHTML = (data.sections || []).filter(s => s.items && s.items.length).map(sec => `
                     <div class="sub-section-title">${escapeHtml(sec.title)}</div>
                     <div class="app-chip-grid">
@@ -1776,15 +1795,20 @@
         }
 
         async function launchPhoneApp(encodedUrl, encodedName) {
+            if (!tvLoggedIn) return;
             haptic(12);
             const url = decodeURIComponent(encodedUrl || '');
             const name = decodeURIComponent(encodedName || '');
             try {
-                await fetch('/api/launch', {
+                const res = await fetch('/api/launch', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ url, name })
                 });
+                const data = await res.json();
+                if (data && data.locked) {
+                    applyAppsLockState(false);
+                }
             } catch (e) {}
         }
 
@@ -1801,6 +1825,7 @@
                     body: JSON.stringify({ url: raw })
                 });
                 const data = await res.json();
+                if (data && data.locked) applyAppsLockState(false);
                 if (statusEl) {
                     statusEl.style.display = 'block';
                     statusEl.style.color = data && data.ok ? '#4ade80' : '#f87171';
