@@ -181,16 +181,12 @@ PACKAGES=(
     jq
     unzip
     sudo
-    dbus-x11
     dbus-user-session
     libpam-systemd
     pciutils
     usbutils
     iproute2
-    # X11 & Openbox window manager
-    xorg
-    xserver-xorg-video-all
-    xserver-xorg-input-all
+    # X11 utilities & Openbox window manager
     x11-xserver-utils
     xdotool
     xinit
@@ -239,7 +235,7 @@ PACKAGES=(
 )
 
 if [[ "${ALONGSIDE_DESKTOP}" != true ]]; then
-    PACKAGES+=(lightdm lightdm-gtk-greeter)
+    PACKAGES+=(dbus-x11 xorg xserver-xorg-video-all xserver-xorg-input-all lightdm lightdm-gtk-greeter)
 fi
 
 for opt_pkg in "$PKG_ASOUND" "$PKG_GTK3" "$PKG_ATK" "$PKG_ATK_BRIDGE" "$PKG_CUPS" "$PKG_POLKIT" "$PKG_UNCLUTTER" "$PKG_XCVT" "$PKG_YARU_SOUND"; do
@@ -644,14 +640,26 @@ EOF
 chmod 0755 /usr/local/bin/streaming-kiosk-session
 
 if [[ "${ALONGSIDE_DESKTOP}" == true ]]; then
-    # Allow Xorg to start on dedicated TTY without taking over GDM3 / Ubuntu Desktop
-    mkdir -p /etc/X11
-    cat > /etc/X11/Xwrapper.config <<'EOF'
-allowed_users=anybody
-needs_root_rights=yes
-EOF
+    # IMPORTANT: Never overwrite /etc/X11/Xwrapper.config with needs_root_rights=yes
+    # and NEVER auto-enable a second Xorg server on graphical.target — that races GDM3/Wayland
+    # for DRM master on boot and can lock the display into a black screen!
 
-    # Helper that picks the first free X11 display (:1..:9) and launches Openbox + Electron on TTY${KIOSK_TTY}
+    # Direct fullscreen desktop launcher (runs safely inside your existing GNOME/KDE session)
+    cat > /usr/local/bin/streaming-kiosk-desktop <<EOF
+#!/usr/bin/env bash
+cd "${APP_DIR}" || exit 1
+SANDBOX_ARGS=()
+if [[ ! -u "${APP_DIR}/node_modules/electron/dist/chrome-sandbox" ]]; then
+    SANDBOX_ARGS+=(--no-sandbox)
+fi
+exec "${APP_DIR}/node_modules/.bin/electron" "${APP_DIR}" \\
+    --enable-gpu-rasterization \\
+    --ignore-gpu-blocklist \\
+    "\${SANDBOX_ARGS[@]}"
+EOF
+    chmod 0755 /usr/local/bin/streaming-kiosk-desktop
+
+    # Optional on-demand TTY${KIOSK_TTY} X11 launcher (NOT enabled on boot, Restart=no so it can never VT-loop)
     cat > /usr/local/bin/streaming-kiosk-tty-launch <<EOF
 #!/usr/bin/env bash
 set -euo pipefail
@@ -667,10 +675,9 @@ exec /usr/bin/xinit /usr/local/bin/streaming-kiosk-session -- "\${DISP}" "vt${KI
 EOF
     chmod 0755 /usr/local/bin/streaming-kiosk-tty-launch
 
-    # Dedicated systemd service bound to /dev/tty${KIOSK_TTY} (does not steal focus on boot)
     cat > /etc/systemd/system/streaming-kiosk-tty.service <<EOF
 [Unit]
-Description=StreamingDevice-Host Kiosk on TTY${KIOSK_TTY}
+Description=StreamingDevice-Host Kiosk on TTY${KIOSK_TTY} (On-Demand Only)
 After=systemd-user-sessions.service network.target sound.target bluetooth.service
 Conflicts=getty@tty${KIOSK_TTY}.service
 
@@ -685,55 +692,51 @@ UtmpIdentifier=tty${KIOSK_TTY}
 TTYReset=no
 TTYVHangup=no
 ExecStart=/usr/local/bin/streaming-kiosk-tty-launch
-Restart=on-failure
-RestartSec=3
-
-[Install]
-WantedBy=graphical.target
+Restart=no
 EOF
 
-    # Convenience commands to jump into or stop TV Mode from Ubuntu Desktop
+    # Convenience commands to manually start/stop on-demand TTY mode
     cat > /usr/local/bin/streaming-kiosk-start <<EOF
 #!/usr/bin/env bash
-systemctl start streaming-kiosk-tty.service
 chvt ${KIOSK_TTY}
+systemctl start streaming-kiosk-tty.service
 EOF
     chmod 0755 /usr/local/bin/streaming-kiosk-start
 
     cat > /usr/local/bin/streaming-kiosk-stop <<'EOF'
 #!/usr/bin/env bash
-chvt 2 2>/dev/null || chvt 1 2>/dev/null || true
 systemctl stop streaming-kiosk-tty.service
+chvt 2 2>/dev/null || chvt 1 2>/dev/null || true
 EOF
     chmod 0755 /usr/local/bin/streaming-kiosk-stop
 
-    # Register an Ubuntu Applications menu entry to launch/switch to TV Mode
+    # Register an Ubuntu Applications menu entry that launches safely inside your desktop session
     mkdir -p /usr/share/applications
     cat > /usr/share/applications/streaming-kiosk-tty.desktop <<EOF
 [Desktop Entry]
-Name=Streaming Hub (TTY${KIOSK_TTY})
-Comment=Switch to StreamingDevice-Host on TTY${KIOSK_TTY} (Ctrl+Alt+F${KIOSK_TTY})
-Exec=pkexec /usr/local/bin/streaming-kiosk-start
+Name=Streaming Hub
+Comment=Launch StreamingDevice-Host fullscreen alongside Ubuntu Desktop
+Exec=/usr/local/bin/streaming-kiosk-desktop
 Icon=video-display
 Terminal=false
 Type=Application
 Categories=AudioVideo;Video;
 EOF
 
+    # Ensure the TTY service is NEVER enabled on boot
+    systemctl disable streaming-kiosk-tty.service >/dev/null 2>&1 || true
     systemctl daemon-reload
-    systemctl enable streaming-kiosk-tty.service >/dev/null 2>&1 || true
 
-    log_ok "Configured dedicated TTY${KIOSK_TTY} kiosk service (Ubuntu Desktop & GDM3 untouched)"
+    log_ok "Configured safe alongside-desktop mode (GDM3 & Ubuntu Desktop untouched; TTY${KIOSK_TTY} is on-demand only)"
 
     printf '\n\033[1;32m======================================================================\033[0m\n'
-    printf '\033[1;32m  StreamingDevice-Host (Alongside Desktop — TTY%s) Complete!\033[0m\n' "${KIOSK_TTY}"
+    printf '\033[1;32m  StreamingDevice-Host (Alongside Desktop) Complete!\033[0m\n'
     printf '\033[1;32m======================================================================\033[0m\n'
     printf '  Kiosk User      : %s\n' "${KIOSK_USER}"
     printf '  App Folder      : %s\n' "${APP_DIR}"
     printf '  Log File        : /home/%s/.config/streaming-device/kiosk.log\n' "${KIOSK_USER}"
-    printf '  Switch to Hub   : Ctrl+Alt+F%s  (or run: sudo streaming-kiosk-start)\n' "${KIOSK_TTY}"
-    printf '  Back to Desktop : Ctrl+Alt+F2   (or Ctrl+Alt+F1)\n'
-    printf '  Stop Hub        : sudo streaming-kiosk-stop\n\n'
+    printf '  Launch in GUI   : Open "Streaming Hub" from Applications (or run: streaming-kiosk-desktop)\n'
+    printf '  Optional TTY%s   : sudo streaming-kiosk-start  (stop: sudo streaming-kiosk-stop)\n\n' "${KIOSK_TTY}"
 
     if [[ "${AUTO_REBOOT}" == true ]]; then
         log_step "Rebooting now..."
