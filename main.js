@@ -953,7 +953,7 @@ app.whenReady().then(async () => {
         scriptText = fs.readFileSync(localScript, 'utf8');
       }
 
-      fs.writeFileSync(tmpScript, scriptText, { mode: 0o700 });
+      fs.writeFileSync(tmpScript, scriptText, { mode: 0o755 });
       emitLog(`Starting installer as '${adminUser}' for kiosk user '${kioskUser}' (${branch})...`);
 
       const scriptArgs = ['--user', kioskUser, '--repo', repoUrl, '--branch', branch];

@@ -1927,7 +1927,10 @@
         if (oskOverlayEl && oskOverlayEl.style.display === 'flex') return oskOverlayEl;
         if (selectOverlayEl && selectOverlayEl.style.display === 'flex') return selectOverlayEl;
 
-        // Priority 2: Custom remap, Wi-Fi connect, or settings confirmation modals
+        // Priority 2: Custom remap, Wi-Fi connect, installer auth, or settings confirmation modals
+        const installerModal = document.getElementById('installer-auth-modal');
+        if (installerModal && window.getComputedStyle(installerModal).display !== 'none') return installerModal;
+
         const wifiModal = document.getElementById('wifi-connect-modal');
         if (wifiModal && window.getComputedStyle(wifiModal).display !== 'none') return wifiModal;
 
@@ -2462,6 +2465,13 @@
         if (closeSelectPicker()) return;
 
         // 2. Close active modals
+        const installerModal = document.getElementById('installer-auth-modal');
+        if (installerModal && window.getComputedStyle(installerModal).display !== 'none') {
+            if (typeof window.closeInstallerAuthModal === 'function') window.closeInstallerAuthModal();
+            else installerModal.style.display = 'none';
+            return;
+        }
+
         const wifiModal = document.getElementById('wifi-connect-modal');
         if (wifiModal && window.getComputedStyle(wifiModal).display !== 'none') {
             if (typeof window.closeWifiModal === 'function') window.closeWifiModal();

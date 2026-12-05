@@ -776,7 +776,8 @@
             background: var(--success-color);
         }
 
-        #wifi-connect-modal {
+        #wifi-connect-modal,
+        #installer-auth-modal {
             display: none;
             position: fixed;
             inset: 0;
@@ -918,9 +919,12 @@
 
                 <div id="gh-changelog-box" style="display: none; background: #000000; border: 1px solid var(--border-subtle); border-radius: 10px; padding: 12px 14px; font-size: 0.85rem; color: #d4d4d8; line-height: 1.55;"></div>
 
+                <div id="gh-installer-log-box" style="display: none; background: #050507; border: 1px solid var(--border-subtle); border-radius: 10px; padding: 12px 14px; font-size: 0.78rem; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; color: #a1a1aa; line-height: 1.5; max-height: 220px; overflow-y: auto; white-space: pre-wrap; word-break: break-word;"></div>
+
                 <div style="display: flex; gap: 8px; flex-wrap: wrap; padding-top: 2px;">
                     <button class="btn-mini" id="btn-check-updates" onclick="checkForSystemUpdates()">Check for Updates</button>
                     <button class="btn-mini primary" id="btn-install-update" onclick="installGithubUpdate()">Update &amp; Restart</button>
+                    <button class="btn-mini" id="btn-rerun-installer" onclick="openInstallerAuthModal()">Re-run Installer (install.sh)</button>
                 </div>
             </div>
 
@@ -1743,6 +1747,49 @@
             </div>
         </div>
 
+        <!-- SYSTEM INSTALLER AUTH MODAL -->
+        <div id="installer-auth-modal" onclick="if(event.target===this) closeInstallerAuthModal()">
+            <div style="width: min(460px, 92vw); background: #131317; border: 1px solid rgba(255,255,255,0.12); border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 24px 64px rgba(0,0,0,0.8);">
+                <div>
+                    <h3 style="margin: 0; font-size: 1.15rem; font-weight: 600; color: #fff;">Authenticate to Run System Installer</h3>
+                    <p id="installer-auth-desc" style="margin: 6px 0 0 0; font-size: 0.84rem; color: var(--text-muted); line-height: 1.45;">
+                        Downloads and runs the latest <code style="color:#e4e4e7;">install.sh</code> from your configured repository and channel to refresh system packages, sudoers, Polkit, and kiosk configuration.
+                    </p>
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 6px;">
+                    <label class="setting-sub" for="installer-auth-user" style="margin: 0;">Admin Username (with sudo access)</label>
+                    <input type="text" id="installer-auth-user" class="api-input" autocomplete="off" placeholder="e.g. jake or ubuntu" onkeydown="if(event.key==='Enter') submitRunSystemInstaller()">
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 6px;">
+                    <label class="setting-sub" for="installer-auth-pass" style="margin: 0;">Password</label>
+                    <div style="display: flex; gap: 8px; align-items: center;">
+                        <input type="password" id="installer-auth-pass" class="api-input" style="flex: 1;" autocomplete="off" placeholder="Enter sudo password" onkeydown="if(event.key==='Enter') submitRunSystemInstaller()">
+                        <button type="button" class="btn-mini" id="installer-pass-toggle-btn" onclick="toggleInstallerPasswordVisibility()">Show</button>
+                    </div>
+                </div>
+
+                <div class="setting-row" style="padding: 4px 0;">
+                    <div>
+                        <span class="setting-label" style="font-size: 0.88rem;">Reboot When Finished</span>
+                        <span class="setting-sub" style="font-size: 0.78rem;">Automatically reboot the device after installation succeeds</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="installer-auth-reboot">
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+
+                <div id="installer-auth-error" style="display: none; font-size: 0.82rem; color: #f87171;"></div>
+
+                <div style="display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px;">
+                    <button type="button" class="btn-mini" id="installer-auth-cancel" onclick="closeInstallerAuthModal()">Cancel</button>
+                    <button type="button" class="btn-mini primary" id="installer-auth-submit" onclick="submitRunSystemInstaller()">Run Installer</button>
+                </div>
+            </div>
+        </div>
+
     </main>
 
     <script src="controller.js"></script>
@@ -1978,6 +2025,181 @@
                 if (sub) sub.innerText = `Running latest ${res.branch} (${res.localInfo.commitHash}) • Checked just now`;
                 if (logBox) logBox.style.display = 'none';
                 notifySettingToast('Up to Date', `Device is on the latest ${res.branch} commit (${res.localInfo.commitHash}).`);
+            }
+        }
+
+        // ==========================================
+        // RE-RUN LATEST install.sh VIA GUI
+        // ==========================================
+        let installerRunningUi = false;
+        let installerLogLines = [];
+
+        if (ipcRenderer) {
+            ipcRenderer.on('installer-log', (_event, payload) => {
+                if (!payload || !payload.line) return;
+                installerLogLines.push(payload.line);
+                if (installerLogLines.length > 200) installerLogLines = installerLogLines.slice(-200);
+                const logBox = document.getElementById('gh-installer-log-box');
+                if (logBox) {
+                    logBox.style.display = 'block';
+                    logBox.textContent = installerLogLines.join('\n');
+                    logBox.scrollTop = logBox.scrollHeight;
+                }
+            });
+        }
+
+        function toggleInstallerPasswordVisibility() {
+            const passInput = document.getElementById('installer-auth-pass');
+            const btn = document.getElementById('installer-pass-toggle-btn');
+            if (!passInput || !btn) return;
+            const showing = passInput.type === 'text';
+            passInput.type = showing ? 'password' : 'text';
+            btn.innerText = showing ? 'Show' : 'Hide';
+        }
+
+        async function openInstallerAuthModal() {
+            if (installerRunningUi) return;
+            onGithubConfigChange();
+            const modal = document.getElementById('installer-auth-modal');
+            const userInput = document.getElementById('installer-auth-user');
+            const passInput = document.getElementById('installer-auth-pass');
+            const errEl = document.getElementById('installer-auth-error');
+            const descEl = document.getElementById('installer-auth-desc');
+            const rebootEl = document.getElementById('installer-auth-reboot');
+            const toggleBtn = document.getElementById('installer-pass-toggle-btn');
+            if (!modal) return;
+
+            const cfg = updater.loadConfig();
+            if (descEl) {
+                descEl.innerHTML = `Downloads and runs the latest <code style="color:#e4e4e7;">install.sh</code> from branch <strong style="color:#fff;">${escapeUiText(cfg.branch || 'main')}</strong> to refresh system packages, sudoers, Polkit, and kiosk configuration.`;
+            }
+            if (passInput) {
+                passInput.value = '';
+                passInput.type = 'password';
+            }
+            if (toggleBtn) toggleBtn.innerText = 'Show';
+            if (rebootEl) rebootEl.checked = false;
+            if (errEl) {
+                errEl.style.display = 'none';
+                errEl.textContent = '';
+            }
+
+            if (ipcRenderer && userInput && !userInput.value.trim()) {
+                try {
+                    const hint = await ipcRenderer.invoke('get-sudo-admin-hint');
+                    if (hint && hint.suggestedAdmin) {
+                        userInput.value = hint.suggestedAdmin;
+                    }
+                } catch (e) {}
+            }
+
+            modal.style.display = 'flex';
+            if (document.body.classList.contains('gp-nav-active') && window.ControllerManager) {
+                if (document.activeElement && typeof document.activeElement.blur === 'function') {
+                    document.activeElement.blur();
+                }
+                const focusTarget = (userInput && userInput.value.trim()) ? passInput : userInput;
+                setTimeout(() => window.ControllerManager.setFocus(focusTarget), 30);
+            } else {
+                const focusTarget = (userInput && userInput.value.trim()) ? passInput : userInput;
+                if (focusTarget) setTimeout(() => focusTarget.focus(), 40);
+            }
+        }
+
+        function closeInstallerAuthModal() {
+            const modal = document.getElementById('installer-auth-modal');
+            if (modal && document.activeElement && modal.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
+                document.activeElement.blur();
+            }
+            if (modal) modal.style.display = 'none';
+            const passInput = document.getElementById('installer-auth-pass');
+            if (passInput) passInput.value = '';
+            if (document.body.classList.contains('gp-nav-active') && window.ControllerManager) {
+                const triggerBtn = document.getElementById('btn-rerun-installer');
+                setTimeout(() => {
+                    if (triggerBtn) window.ControllerManager.setFocus(triggerBtn);
+                    else window.ControllerManager.focusFirst();
+                }, 30);
+            }
+        }
+
+        async function submitRunSystemInstaller() {
+            if (installerRunningUi || !ipcRenderer) return;
+            const userInput = document.getElementById('installer-auth-user');
+            const passInput = document.getElementById('installer-auth-pass');
+            const rebootEl = document.getElementById('installer-auth-reboot');
+            const errEl = document.getElementById('installer-auth-error');
+            const btn = document.getElementById('btn-rerun-installer');
+            const sub = document.getElementById('sys-update-sub');
+            const logBox = document.getElementById('gh-installer-log-box');
+
+            const username = userInput ? userInput.value.trim() : '';
+            const password = passInput ? passInput.value : '';
+            const reboot = Boolean(rebootEl && rebootEl.checked);
+
+            if (!username) {
+                if (errEl) {
+                    errEl.textContent = 'Please enter a Linux admin username.';
+                    errEl.style.display = 'block';
+                }
+                return;
+            }
+            if (!password) {
+                if (errEl) {
+                    errEl.textContent = 'Please enter your password to authenticate.';
+                    errEl.style.display = 'block';
+                }
+                return;
+            }
+
+            const cfg = updater.loadConfig();
+            closeInstallerAuthModal();
+
+            installerRunningUi = true;
+            installerLogLines = [];
+            if (logBox) {
+                logBox.style.display = 'block';
+                logBox.textContent = 'Starting system installer...';
+            }
+            if (btn) {
+                btn.disabled = true;
+                btn.innerText = 'Running Installer...';
+            }
+            setApiBadge('sys-update-badge', 'Installing...', 'warn');
+            if (sub) sub.innerText = `Running latest install.sh (${cfg.branch || 'main'})...`;
+
+            const res = await ipcRenderer.invoke('run-system-installer', {
+                username,
+                password,
+                repoUrl: cfg.repoUrl,
+                branch: cfg.branch,
+                reboot
+            });
+
+            installerRunningUi = false;
+            if (btn) {
+                btn.disabled = false;
+                btn.innerText = 'Re-run Installer (install.sh)';
+            }
+
+            if (res && res.ok) {
+                setApiBadge('sys-update-badge', 'Installer Complete', null);
+                if (sub) sub.innerText = 'System installer finished successfully.';
+                refreshGithubUpdaterUi();
+                if (!reboot) {
+                    const shouldRestart = await showThemedConfirm({
+                        title: 'System Installer Complete',
+                        message: 'install.sh finished updating system packages, permissions, and kiosk settings. Restart the app now to apply changes?',
+                        confirmText: 'Restart App'
+                    });
+                    if (shouldRestart) {
+                        await ipcRenderer.invoke('restart-app', { relaunchProcess: true });
+                    }
+                }
+            } else {
+                setApiBadge('sys-update-badge', res && res.authFailed ? 'Auth Failed' : 'Installer Failed', 'error');
+                if (sub) sub.innerText = (res && res.message) || 'System installer failed.';
+                notifySettingToast('System Installer Failed', (res && res.message) || 'Check the installer log for details.');
             }
         }
 
