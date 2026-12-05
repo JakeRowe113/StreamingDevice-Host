@@ -174,9 +174,21 @@ function handlePhoneRemoteInput(msg) {
         wc.send('phone-cursor-move', { x: phoneCursor.x, y: phoneCursor.y });
       } else if (msg.action === 'click') {
         const button = msg.button === 'right' ? 'right' : 'left';
-        wc.sendInputEvent({ type: 'mouseDown', x: phoneCursor.x, y: phoneCursor.y, button, clickCount: 1 });
-        wc.sendInputEvent({ type: 'mouseUp', x: phoneCursor.x, y: phoneCursor.y, button, clickCount: 1 });
-        wc.send('phone-cursor-move', { x: phoneCursor.x, y: phoneCursor.y, click: true });
+        const cx = phoneCursor.x;
+        const cy = phoneCursor.y;
+        try {
+          if (!mainWindow.isFocused()) mainWindow.focus();
+        } catch (e) {}
+        wc.sendInputEvent({ type: 'mouseMove', x: cx, y: cy });
+        wc.sendInputEvent({ type: 'mouseDown', x: cx, y: cy, button, clickCount: 1 });
+        wc.send('phone-cursor-move', { x: cx, y: cy, click: true });
+        setTimeout(() => {
+          try {
+            if (!wc.isDestroyed()) {
+              wc.sendInputEvent({ type: 'mouseUp', x: cx, y: cy, button, clickCount: 1 });
+            }
+          } catch (e) {}
+        }, 35);
       } else if (msg.action === 'scroll') {
         const deltaX = Math.round(Number(msg.dx) || 0);
         const deltaY = Math.round(Number(msg.dy) || 0);
@@ -746,19 +758,51 @@ app.whenReady().then(async () => {
   // Re-apply saved display resolution, refresh rate, and orientation on every LightDM/system boot
   await applySavedDisplaySettings();
 
+  function isPhoneRemoteEnabledOnDisk() {
+    try {
+      const settingsPath = path.join(os.homedir(), '.config', 'streaming-device', 'settings.json');
+      if (fs.existsSync(settingsPath)) {
+        const saved = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+        if (saved && saved.system_phone_remote_enabled === 'false') return false;
+      }
+    } catch (e) {}
+    return true;
+  }
+
+  let phoneRemoteEnabled = isPhoneRemoteEnabledOnDisk();
+
   ipcMain.handle('get-phone-remote-info', async () => {
-    if (!phoneRemoteServer) return { ok: false, running: false };
-    return phoneRemoteServer.getInfo();
+    if (!phoneRemoteServer) return { ok: false, enabled: false, running: false, clients: 0 };
+    if (!phoneRemoteEnabled) {
+      return { ok: true, enabled: false, running: false, clients: 0, qrSvg: '', url: '', hasNetwork: false };
+    }
+    const info = await phoneRemoteServer.getInfo();
+    return Object.assign({ enabled: true }, info);
+  });
+
+  ipcMain.handle('set-phone-remote-enabled', async (_event, enabled) => {
+    phoneRemoteEnabled = Boolean(enabled);
+    if (!phoneRemoteServer) return { ok: false, enabled: phoneRemoteEnabled, running: false };
+    if (phoneRemoteEnabled) {
+      await phoneRemoteServer.start();
+      const info = await phoneRemoteServer.getInfo();
+      return Object.assign({ enabled: true }, info);
+    } else {
+      phoneRemoteServer.stop();
+      return { ok: true, enabled: false, running: false, clients: 0, qrSvg: '', url: '', hasNetwork: false };
+    }
   });
 
   phoneRemoteServer = createPhoneRemoteServer({
     onInput: handlePhoneRemoteInput
   });
-  phoneRemoteServer.start().then((res) => {
-    if (res && res.ok) {
-      console.log(`Phone remote server listening on port ${res.port}`);
-    }
-  });
+  if (phoneRemoteEnabled) {
+    phoneRemoteServer.start().then((res) => {
+      if (res && res.ok) {
+        console.log(`Phone remote server listening on port ${res.port}`);
+      }
+    });
+  }
 
   createWindow();
 

@@ -328,89 +328,86 @@
         }
 
         /* Active Reservation Indicator on Login Screen */
+        .title-stack {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+        }
+
         .reserved-banner {
             display: none;
             align-items: center;
-            gap: 12px;
-            padding: 11px 20px;
-            margin-bottom: 18px;
-            border-radius: 999px;
-            background: rgba(var(--res-accent-rgb), 0.14);
-            border: 1px solid rgba(var(--res-accent-rgb), 0.48);
-            color: var(--res-accent);
-            font-size: 0.94rem;
-            font-weight: 600;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            gap: 8px;
+            color: var(--text-muted);
+            font-size: 0.92rem;
+            font-weight: 500;
+            letter-spacing: -0.01em;
         }
         .reserved-banner.visible {
             display: inline-flex;
         }
         .reserved-dot {
-            width: 9px;
-            height: 9px;
+            width: 6px;
+            height: 6px;
             border-radius: 50%;
             background: var(--res-accent);
-            box-shadow: 0 0 10px var(--res-accent);
             flex-shrink: 0;
         }
         .profile-card.reserved-owner .profile-avatar {
-            border: 2px solid var(--res-accent);
-            box-shadow: 0 0 28px rgba(var(--res-accent-rgb), 0.35);
+            border: 1.5px solid rgba(var(--res-accent-rgb), 0.55);
+            box-shadow: 0 0 20px rgba(var(--res-accent-rgb), 0.14);
         }
         .profile-reserved-pill {
-            margin-top: -4px;
-            padding: 2px 9px;
-            border-radius: 999px;
-            background: rgba(var(--res-accent-rgb), 0.2);
-            border: 1px solid rgba(var(--res-accent-rgb), 0.5);
+            margin-top: -6px;
             color: var(--res-accent);
-            font-size: 0.7rem;
-            font-weight: 700;
-            letter-spacing: 0.06em;
-            text-transform: uppercase;
+            font-size: 0.72rem;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            opacity: 0.85;
         }
 
         .profile-pin-badge {
             position: absolute;
             top: 10px;
             right: 10px;
-            width: 26px;
-            height: 26px;
+            width: 24px;
+            height: 24px;
             border-radius: 50%;
-            background: rgba(0, 0, 0, 0.68);
-            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: rgba(0, 0, 0, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.16);
             display: flex;
             align-items: center;
             justify-content: center;
-            color: #e4e4e7;
+            color: #a1a1aa;
             z-index: 2;
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
         }
 
         .btn.unlock-btn {
             display: inline-flex;
             align-items: center;
-            gap: 8px;
-            background: rgba(var(--res-accent-rgb), 0.14);
-            border-color: rgba(var(--res-accent-rgb), 0.45);
-            color: var(--res-accent);
+            gap: 7px;
+            background: transparent;
+            border-color: rgba(255, 255, 255, 0.12);
+            color: var(--text-muted);
+            font-size: 0.84rem;
+            padding: 8px 16px;
         }
 
         .btn.unlock-btn:hover {
-            background: rgba(var(--res-accent-rgb), 0.24);
-            border-color: rgba(var(--res-accent-rgb), 0.7);
+            background: rgba(255, 255, 255, 0.08);
+            border-color: rgba(255, 255, 255, 0.25);
             color: #ffffff;
         }
 
         .reservation-lock-note {
             display: none;
-            margin-top: -22px;
-            font-size: 0.86rem;
-            color: var(--text-muted);
+            margin-top: -24px;
+            font-size: 0.82rem;
+            color: #71717a;
             text-align: center;
-            max-width: 480px;
-            line-height: 1.45;
+            max-width: 420px;
+            line-height: 1.4;
         }
 
         .reservation-lock-note.visible {
@@ -584,20 +581,26 @@
         /* Corner Phone Remote QR Card */
         .phone-remote-card {
             position: fixed;
-            right: 28px;
-            bottom: 24px;
+            right: 24px;
+            bottom: 20px;
             z-index: 40;
             display: none;
             align-items: center;
-            gap: 13px;
-            padding: 11px 14px 11px 11px;
-            border-radius: 16px;
-            background: rgba(12, 12, 15, 0.88);
-            border: 1px solid rgba(255, 255, 255, 0.11);
-            backdrop-filter: blur(18px);
-            -webkit-backdrop-filter: blur(18px);
-            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72);
-            max-width: 270px;
+            gap: 10px;
+            padding: 8px 11px 8px 8px;
+            border-radius: 12px;
+            background: rgba(10, 10, 13, 0.55);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            max-width: 225px;
+            opacity: 0.58;
+            transition: opacity 0.2s ease, border-color 0.2s ease;
+        }
+
+        .phone-remote-card:hover {
+            opacity: 0.96;
+            border-color: rgba(255, 255, 255, 0.14);
         }
 
         .phone-remote-card.visible {
@@ -605,11 +608,11 @@
         }
 
         .phone-remote-qr {
-            width: 76px;
-            height: 76px;
-            border-radius: 10px;
-            background: #ffffff;
-            padding: 4px;
+            width: 56px;
+            height: 56px;
+            border-radius: 7px;
+            background: #e4e4e7;
+            padding: 3px;
             box-sizing: border-box;
             flex-shrink: 0;
             display: flex;
@@ -627,43 +630,43 @@
         .phone-remote-meta {
             display: flex;
             flex-direction: column;
-            gap: 3px;
+            gap: 2px;
             min-width: 0;
         }
 
         .phone-remote-title {
-            font-size: 0.86rem;
+            font-size: 0.78rem;
             font-weight: 600;
-            color: #ffffff;
+            color: #d4d4d8;
             letter-spacing: -0.01em;
         }
 
         .phone-remote-sub {
-            font-size: 0.73rem;
-            color: var(--text-muted);
+            font-size: 0.68rem;
+            color: #71717a;
         }
 
         .phone-remote-url {
-            font-size: 0.73rem;
+            font-size: 0.67rem;
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-            color: #d4d4d8;
+            color: #a1a1aa;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
-            margin-top: 2px;
+            margin-top: 1px;
         }
 
         .phone-remote-badge {
             display: none;
             align-self: flex-start;
-            font-size: 0.65rem;
+            font-size: 0.6rem;
             font-weight: 600;
             letter-spacing: 0.03em;
-            color: #4ade80;
-            background: rgba(34, 197, 94, 0.12);
-            border: 1px solid rgba(34, 197, 94, 0.25);
+            color: rgba(74, 222, 128, 0.85);
+            background: rgba(34, 197, 94, 0.09);
+            border: 1px solid rgba(34, 197, 94, 0.18);
             border-radius: 999px;
-            padding: 2px 7px;
+            padding: 1px 6px;
             margin-top: 2px;
         }
 
@@ -679,19 +682,21 @@
     </header>
 
     <main>
-        <div id="reserved-banner" class="reserved-banner">
-            <span class="reserved-dot"></span>
-            <span id="reserved-banner-text"></span>
+        <div class="title-stack">
+            <h1 id="page-title">Who's Watching?</h1>
+            <div id="reserved-banner" class="reserved-banner">
+                <span class="reserved-dot"></span>
+                <span id="reserved-banner-text"></span>
+            </div>
         </div>
-        <h1 id="page-title">Who's Watching?</h1>
         <div class="profiles-grid" id="profiles-grid"></div>
         <div class="actions-bar">
             <button class="btn unlock-btn" id="unlock-res-btn" style="display: none;" onclick="openPinModal()">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
                     <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
                 </svg>
-                Unlock Other Accounts
+                Switch Account
             </button>
             <button class="btn" id="guest-btn" onclick="onGuestClick()">Continue as Guest</button>
             <button class="btn" id="manage-btn" onclick="toggleManageMode()">Manage Profiles</button>

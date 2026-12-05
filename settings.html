@@ -1282,12 +1282,16 @@
                         <span class="setting-label">Phone Remote</span>
                         <span class="setting-sub">Scan with your phone for D-Pad, trackpad mouse, and keyboard control.</span>
                     </div>
-                    <div style="display: flex; align-items: center; gap: 10px;">
+                    <div style="display: flex; align-items: center; gap: 12px;">
                         <span class="status-badge" id="settings-remote-clients-badge">Ready</span>
-                        <button class="btn-mini" onclick="refreshPhoneRemoteCard()">Refresh</button>
+                        <button class="btn-mini" id="settings-remote-refresh-btn" onclick="refreshPhoneRemoteCard()">Refresh</button>
+                        <label class="toggle-switch" title="Enable Phone Remote Server">
+                            <input type="checkbox" id="phone-remote-enabled-toggle" checked onchange="onPhoneRemoteToggle(this.checked)">
+                            <span class="toggle-slider"></span>
+                        </label>
                     </div>
                 </div>
-                <div style="display: flex; align-items: center; gap: 20px; flex-wrap: wrap; padding-top: 6px;">
+                <div id="settings-remote-body" style="display: flex; align-items: center; gap: 20px; flex-wrap: wrap; padding-top: 6px;">
                     <div id="settings-remote-qr" style="width: 136px; height: 136px; border-radius: 12px; background: #ffffff; padding: 6px; box-sizing: border-box; flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;">
                         <span style="color: #71717a; font-size: 0.78rem;">Loading QR...</span>
                     </div>
@@ -3995,42 +3999,72 @@
             return 'usb';
         }
 
-        async function refreshPhoneRemoteCard() {
+        function applyPhoneRemoteUi(info) {
+            const bodyEl = document.getElementById('settings-remote-body');
+            const refreshBtn = document.getElementById('settings-remote-refresh-btn');
+            const toggleEl = document.getElementById('phone-remote-enabled-toggle');
             const qrEl = document.getElementById('settings-remote-qr');
             const urlEl = document.getElementById('settings-remote-url');
             const netEl = document.getElementById('settings-remote-net');
             const badgeEl = document.getElementById('settings-remote-clients-badge');
             if (!qrEl || !urlEl) return;
 
+            const isEnabled = info ? (info.enabled !== false && info.running !== false) : (localStorage.getItem('system_phone_remote_enabled') !== 'false');
+            if (toggleEl) toggleEl.checked = isEnabled;
+            if (bodyEl) bodyEl.style.display = isEnabled ? 'flex' : 'none';
+            if (refreshBtn) refreshBtn.style.display = isEnabled ? '' : 'none';
+
+            if (!isEnabled) {
+                if (badgeEl) {
+                    badgeEl.textContent = 'Off';
+                    badgeEl.classList.remove('connected');
+                }
+                return;
+            }
+
+            if (!info || !info.ok) {
+                urlEl.textContent = 'Remote server unavailable';
+                if (netEl) netEl.textContent = 'Requires Electron kiosk environment.';
+                return;
+            }
+            if (info.qrSvg) {
+                qrEl.innerHTML = info.qrSvg;
+            }
+            urlEl.textContent = info.url || `http://${info.ip}:${info.port}`;
+            if (netEl) {
+                if (info.mode === 'travel-router-lan') {
+                    netEl.innerHTML = `<span style="color:#4ade80; font-weight:600;">Travel Router LAN</span>${info.iface ? ` (${info.iface})` : ''} &mdash; Connect your phone to the Travel Router Wi-Fi, then scan.`;
+                } else if (info.hasNetwork) {
+                    netEl.textContent = `Local Network${info.iface ? ` (${info.iface})` : ''} — Connect your phone to the same Wi-Fi, then scan.`;
+                } else {
+                    netEl.textContent = 'No active LAN network detected yet.';
+                }
+            }
+            if (badgeEl) {
+                const c = Number(info.clients) || 0;
+                badgeEl.textContent = c > 0 ? `${c} Connected` : 'Ready';
+                badgeEl.classList.toggle('connected', c > 0);
+            }
+        }
+
+        async function onPhoneRemoteToggle(enabled) {
+            localStorage.setItem('system_phone_remote_enabled', enabled ? 'true' : 'false');
+            try {
+                const { ipcRenderer } = require('electron');
+                const info = await ipcRenderer.invoke('set-phone-remote-enabled', Boolean(enabled));
+                applyPhoneRemoteUi(info);
+            } catch (e) {
+                applyPhoneRemoteUi({ ok: false, enabled: Boolean(enabled), running: Boolean(enabled) });
+            }
+        }
+
+        async function refreshPhoneRemoteCard() {
             try {
                 const { ipcRenderer } = require('electron');
                 const info = await ipcRenderer.invoke('get-phone-remote-info');
-                if (!info || !info.ok) {
-                    urlEl.textContent = 'Remote server unavailable';
-                    if (netEl) netEl.textContent = 'Requires Electron kiosk environment.';
-                    return;
-                }
-                if (info.qrSvg) {
-                    qrEl.innerHTML = info.qrSvg;
-                }
-                urlEl.textContent = info.url || `http://${info.ip}:${info.port}`;
-                if (netEl) {
-                    if (info.mode === 'travel-router-lan') {
-                        netEl.innerHTML = `<span style="color:#4ade80; font-weight:600;">Travel Router LAN</span>${info.iface ? ` (${info.iface})` : ''} &mdash; Connect your phone to the Travel Router Wi-Fi, then scan.`;
-                    } else if (info.hasNetwork) {
-                        netEl.textContent = `Local Network${info.iface ? ` (${info.iface})` : ''} — Connect your phone to the same Wi-Fi, then scan.`;
-                    } else {
-                        netEl.textContent = 'No active LAN network detected yet.';
-                    }
-                }
-                if (badgeEl) {
-                    const c = Number(info.clients) || 0;
-                    badgeEl.textContent = c > 0 ? `${c} Connected` : 'Ready';
-                    badgeEl.classList.toggle('connected', c > 0);
-                }
+                applyPhoneRemoteUi(info);
             } catch (e) {
-                urlEl.textContent = 'Unavailable outside Electron';
-                if (netEl) netEl.textContent = '';
+                applyPhoneRemoteUi(null);
             }
         }
 

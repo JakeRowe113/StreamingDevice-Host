@@ -149,23 +149,35 @@
             display: flex;
         }
 
-        /* === D-PAD PANEL === */
-        .dpad-stage {
+        /* === D-PAD / PHYSICAL REMOTE PANEL === */
+        .remote-body {
             flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-evenly;
+            width: 100%;
+            max-width: 300px;
+            margin: 0 auto;
+            padding: 6px 0 8px 0;
+            gap: 18px;
+        }
+
+        .dpad-stage {
             display: flex;
             align-items: center;
             justify-content: center;
-            min-height: 220px;
+            flex-shrink: 0;
         }
 
         .dpad-ring {
             position: relative;
-            width: min(268px, 68vw);
-            height: min(268px, 68vw);
+            width: min(236px, 62vw);
+            height: min(236px, 62vw);
             border-radius: 50%;
-            background: radial-gradient(circle at 50% 45%, #191920 0%, #0d0d11 72%);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            background: radial-gradient(circle at 50% 38%, #1d1d24 0%, #0e0e13 74%);
+            border: 1px solid rgba(255, 255, 255, 0.13);
+            box-shadow: 0 18px 44px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.1);
             touch-action: none;
         }
 
@@ -173,7 +185,7 @@
             position: absolute;
             background: transparent;
             border: none;
-            color: #d4d4d8;
+            color: #a1a1aa;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -183,45 +195,44 @@
         }
 
         .dpad-dir svg {
-            width: 26px;
-            height: 26px;
+            width: 22px;
+            height: 22px;
             stroke: currentColor;
             fill: none;
-            stroke-width: 2.2;
+            stroke-width: 2.3;
             stroke-linecap: round;
             stroke-linejoin: round;
         }
 
         .dpad-dir:active, .dpad-dir.pressed {
             color: #ffffff;
-            transform: scale(0.9);
         }
 
-        .dpad-up    { top: 0; left: 50%; transform: translateX(-50%); width: 96px; height: 84px; }
-        .dpad-down  { bottom: 0; left: 50%; transform: translateX(-50%); width: 96px; height: 84px; }
-        .dpad-left  { left: 0; top: 50%; transform: translateY(-50%); width: 84px; height: 96px; }
-        .dpad-right { right: 0; top: 50%; transform: translateY(-50%); width: 84px; height: 96px; }
+        .dpad-up    { top: 4px; left: 50%; transform: translateX(-50%); width: 88px; height: 70px; }
+        .dpad-down  { bottom: 4px; left: 50%; transform: translateX(-50%); width: 88px; height: 70px; }
+        .dpad-left  { left: 4px; top: 50%; transform: translateY(-50%); width: 70px; height: 88px; }
+        .dpad-right { right: 4px; top: 50%; transform: translateY(-50%); width: 70px; height: 88px; }
 
-        .dpad-up:active, .dpad-up.pressed       { transform: translateX(-50%) scale(0.9); }
-        .dpad-down:active, .dpad-down.pressed   { transform: translateX(-50%) scale(0.9); }
-        .dpad-left:active, .dpad-left.pressed   { transform: translateY(-50%) scale(0.9); }
-        .dpad-right:active, .dpad-right.pressed { transform: translateY(-50%) scale(0.9); }
+        .dpad-up:active, .dpad-up.pressed       { transform: translateX(-50%) scale(0.88); }
+        .dpad-down:active, .dpad-down.pressed   { transform: translateX(-50%) scale(0.88); }
+        .dpad-left:active, .dpad-left.pressed   { transform: translateY(-50%) scale(0.88); }
+        .dpad-right:active, .dpad-right.pressed { transform: translateY(-50%) scale(0.88); }
 
         .dpad-ok {
             position: absolute;
             top: 50%;
             left: 50%;
             transform: translate(-50%, -50%);
-            width: 96px;
-            height: 96px;
+            width: 84px;
+            height: 84px;
             border-radius: 50%;
-            background: #ffffff;
-            color: #000000;
-            border: none;
-            font-size: 1rem;
+            background: radial-gradient(circle at 50% 35%, #2c2c35 0%, #17171d 100%);
+            color: #ffffff;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            font-size: 0.92rem;
             font-weight: 700;
-            letter-spacing: 0.04em;
-            box-shadow: 0 8px 24px rgba(255, 255, 255, 0.18);
+            letter-spacing: 0.05em;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.15);
             cursor: pointer;
             touch-action: none;
             transition: transform 0.1s ease, background-color 0.1s ease;
@@ -229,15 +240,125 @@
 
         .dpad-ok:active {
             transform: translate(-50%, -50%) scale(0.93);
-            background: #e4e4e7;
+            background: #ffffff;
+            color: #000000;
         }
 
-        .action-grid {
+        /* Physical Remote Lower Deck (Circular buttons + Tall Volume Rocker) */
+        .remote-deck {
             display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 10px;
-            margin-top: 12px;
-            flex-shrink: 0;
+            grid-template-columns: 1fr 1fr;
+            gap: 18px 22px;
+            width: 100%;
+            max-width: 248px;
+            align-items: stretch;
+        }
+
+        .remote-deck-col {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+
+        .round-btn-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .round-btn {
+            width: 66px;
+            height: 66px;
+            border-radius: 50%;
+            background: linear-gradient(160deg, #1b1b22 0%, #101015 100%);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: #f4f4f5;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            touch-action: manipulation;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            transition: transform 0.1s ease, background-color 0.12s ease, border-color 0.12s ease;
+        }
+
+        .round-btn svg {
+            width: 23px;
+            height: 23px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 1.85;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .round-btn:active {
+            transform: scale(0.92);
+            background: #272730;
+            border-color: rgba(255, 255, 255, 0.3);
+        }
+
+        .round-btn-label {
+            font-size: 0.7rem;
+            font-weight: 500;
+            color: var(--muted);
+            letter-spacing: 0.02em;
+        }
+
+        /* Physical Vertical Volume Rocker */
+        .vol-rocker {
+            width: 68px;
+            height: 158px;
+            border-radius: 34px;
+            background: linear-gradient(180deg, #1c1c23 0%, #121217 50%, #18181f 100%);
+            border: 1px solid rgba(255, 255, 255, 0.13);
+            box-shadow: 0 10px 24px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            overflow: hidden;
+            position: relative;
+            touch-action: none;
+        }
+
+        .vol-rocker-btn {
+            flex: 1;
+            width: 100%;
+            background: transparent;
+            border: none;
+            color: #f4f4f5;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            touch-action: none;
+            transition: background-color 0.1s ease;
+        }
+
+        .vol-rocker-btn svg {
+            width: 22px;
+            height: 22px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 2.2;
+            stroke-linecap: round;
+        }
+
+        .vol-rocker-btn:active, .vol-rocker-btn.pressed {
+            background: rgba(255, 255, 255, 0.12);
+        }
+
+        .vol-rocker-mid {
+            font-size: 0.62rem;
+            font-weight: 700;
+            letter-spacing: 0.12em;
+            color: #71717a;
+            pointer-events: none;
+            padding: 2px 0;
         }
 
         .pill-btn {
@@ -271,14 +392,6 @@
             background: var(--surface-2);
             border-color: rgba(255, 255, 255, 0.3);
             transform: scale(0.96);
-        }
-
-        .vol-row {
-            display: grid;
-            grid-template-columns: 1fr 0.85fr 1fr;
-            gap: 10px;
-            margin-top: 10px;
-            flex-shrink: 0;
         }
 
         /* === MOUSE / TRACKPAD PANEL === */
@@ -431,54 +544,69 @@
     </div>
 
     <div class="panels">
-        <!-- D-PAD PANEL -->
+        <!-- D-PAD / PHYSICAL REMOTE PANEL -->
         <section id="panel-dpad" class="panel active">
-            <div class="dpad-stage">
-                <div class="dpad-ring">
-                    <button class="dpad-dir dpad-up" data-repeat="up" aria-label="Up">
-                        <svg viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"></polyline></svg>
-                    </button>
-                    <button class="dpad-dir dpad-down" data-repeat="down" aria-label="Down">
-                        <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                    </button>
-                    <button class="dpad-dir dpad-left" data-repeat="left" aria-label="Left">
-                        <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"></polyline></svg>
-                    </button>
-                    <button class="dpad-dir dpad-right" data-repeat="right" aria-label="Right">
-                        <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"></polyline></svg>
-                    </button>
-                    <button class="dpad-ok" onclick="sendNav('enter')">OK</button>
+            <div class="remote-body">
+                <div class="dpad-stage">
+                    <div class="dpad-ring">
+                        <button class="dpad-dir dpad-up" data-repeat="up" aria-label="Up">
+                            <svg viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"></polyline></svg>
+                        </button>
+                        <button class="dpad-dir dpad-down" data-repeat="down" aria-label="Down">
+                            <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                        </button>
+                        <button class="dpad-dir dpad-left" data-repeat="left" aria-label="Left">
+                            <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                        </button>
+                        <button class="dpad-dir dpad-right" data-repeat="right" aria-label="Right">
+                            <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                        </button>
+                        <button class="dpad-ok" onclick="sendNav('enter')">OK</button>
+                    </div>
                 </div>
-            </div>
 
-            <div class="action-grid">
-                <button class="pill-btn" onclick="sendNav('back')">
-                    <svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
-                    Back
-                </button>
-                <button class="pill-btn" onclick="sendNav('home')">
-                    <svg viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
-                    Home
-                </button>
-                <button class="pill-btn" onclick="sendNav('play-pause')">
-                    <svg viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"></polygon><line x1="19" y1="5" x2="19" y2="19"></line></svg>
-                    Play
-                </button>
-            </div>
+                <!-- Classic Physical Remote Deck -->
+                <div class="remote-deck">
+                    <div class="remote-deck-col">
+                        <div class="round-btn-wrap">
+                            <button class="round-btn" onclick="sendNav('back')" aria-label="Back">
+                                <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                            </button>
+                            <span class="round-btn-label">Back</span>
+                        </div>
+                        <div class="round-btn-wrap">
+                            <button class="round-btn" onclick="sendNav('play-pause')" aria-label="Play / Pause">
+                                <svg viewBox="0 0 24 24"><polygon points="5 5 13 12 5 19 5 5"></polygon><line x1="16" y1="6" x2="16" y2="18"></line><line x1="20" y1="6" x2="20" y2="18"></line></svg>
+                            </button>
+                            <span class="round-btn-label">Play / Pause</span>
+                        </div>
+                        <div class="round-btn-wrap">
+                            <button class="round-btn" onclick="sendNav('volume-mute')" aria-label="Mute">
+                                <svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>
+                            </button>
+                            <span class="round-btn-label">Mute</span>
+                        </div>
+                    </div>
 
-            <div class="vol-row">
-                <button class="pill-btn" data-repeat-nav="volume-down">
-                    <svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="16" y1="12" x2="22" y2="12"></line></svg>
-                    Vol &minus;
-                </button>
-                <button class="pill-btn" onclick="sendNav('volume-mute')">
-                    <svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>
-                    Mute
-                </button>
-                <button class="pill-btn" data-repeat-nav="volume-up">
-                    <svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="19" y1="9" x2="19" y2="15"></line><line x1="16" y1="12" x2="22" y2="12"></line></svg>
-                    Vol +
-                </button>
+                    <div class="remote-deck-col">
+                        <div class="round-btn-wrap">
+                            <button class="round-btn" onclick="sendNav('home')" aria-label="Home">
+                                <svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 0 1-1.5 1.5H4.5A1.5 1.5 0 0 1 3 20v-9.5z"></path><polyline points="9 21.5 9 13 15 13 15 21.5"></polyline></svg>
+                            </button>
+                            <span class="round-btn-label">Home</span>
+                        </div>
+
+                        <div class="vol-rocker" aria-label="Volume Rocker">
+                            <button class="vol-rocker-btn" data-repeat-nav="volume-up" aria-label="Volume Up">
+                                <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                            </button>
+                            <span class="vol-rocker-mid">VOL</span>
+                            <button class="vol-rocker-btn" data-repeat-nav="volume-down" aria-label="Volume Down">
+                                <svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
             </div>
         </section>
 
@@ -741,13 +869,52 @@
             }, { passive: false });
         }
 
-        // Keyboard input handling (supports both Live Typing and Send-Text mode)
+        // Keyboard input handling (Live Typing clears box immediately so text doesn't pile up)
         function bindKeyboard() {
             const input = document.getElementById('kb-input');
             const liveToggle = document.getElementById('kb-live-toggle');
+            const sendBtn = document.querySelector('.kb-send-btn');
             if (!input) return;
 
-            let prevValue = '';
+            let composing = false;
+            let lastBsAt = 0;
+
+            const syncLiveUi = () => {
+                if (liveToggle.checked) {
+                    input.placeholder = 'Tap here to type live on TV...';
+                    input.value = '';
+                    if (sendBtn) sendBtn.textContent = 'Enter';
+                } else {
+                    input.placeholder = 'Type text, then tap Send...';
+                    if (sendBtn) sendBtn.textContent = 'Send';
+                }
+            };
+            liveToggle.addEventListener('change', syncLiveUi);
+            syncLiveUi();
+
+            const sendBsOnce = () => {
+                const now = Date.now();
+                if (now - lastBsAt < 35) return;
+                lastBsAt = now;
+                sendKey('Backspace');
+            };
+
+            input.addEventListener('compositionstart', () => { composing = true; });
+            input.addEventListener('compositionend', () => {
+                composing = false;
+                if (liveToggle.checked && input.value) {
+                    sendMsg({ type: 'text', text: input.value });
+                    input.value = '';
+                }
+            });
+
+            input.addEventListener('beforeinput', (e) => {
+                if (!liveToggle.checked) return;
+                if (e.inputType === 'deleteContentBackward' && input.value.length === 0) {
+                    e.preventDefault();
+                    sendBsOnce();
+                }
+            });
 
             input.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter') {
@@ -757,29 +924,20 @@
                     } else {
                         sendKey('Return');
                         input.value = '';
-                        prevValue = '';
                     }
                 } else if (e.key === 'Backspace' && liveToggle.checked && input.value.length === 0) {
                     e.preventDefault();
-                    sendKey('Backspace');
+                    sendBsOnce();
                 }
             });
 
             input.addEventListener('input', () => {
-                if (!liveToggle.checked) return;
+                if (!liveToggle.checked || composing) return;
                 const val = input.value;
-                if (val.length > prevValue.length && val.startsWith(prevValue)) {
-                    const added = val.slice(prevValue.length);
-                    if (added) sendMsg({ type: 'text', text: added });
-                } else if (val.length < prevValue.length && prevValue.startsWith(val)) {
-                    const removed = prevValue.length - val.length;
-                    for (let i = 0; i < removed; i++) sendKey('Backspace');
-                } else if (val) {
-                    // Replacement / paste
-                    for (let i = 0; i < prevValue.length; i++) sendKey('Backspace');
+                if (val) {
                     sendMsg({ type: 'text', text: val });
+                    input.value = '';
                 }
-                prevValue = val;
             });
         }
 

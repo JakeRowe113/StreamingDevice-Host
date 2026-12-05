@@ -33,6 +33,7 @@
 
     const PERSISTENT_KEYS = new Set([
         'streaming_api_config_v1',
+        'system_phone_remote_enabled',
         'roweApiUrl',
         'roweApiKey',
         'streaming_pc_apps_v3',

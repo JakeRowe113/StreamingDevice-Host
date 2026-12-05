@@ -57,16 +57,25 @@ function applyReservationAccent(activeRes) {
     document.documentElement.style.setProperty('--res-accent-rgb', rgb);
 }
 
-function updateReservationIndicator(activeRes) {
+function updateReservationIndicator(activeRes, isLockedView) {
     const banner = document.getElementById('reserved-banner');
     const textEl = document.getElementById('reserved-banner-text');
     applyReservationAccent(activeRes);
     if (!banner || !textEl) return;
     if (activeRes) {
-        const owner = activeRes.owner || 'a user';
-        const titlePart = activeRes.title ? ` — ${activeRes.title}` : '';
-        const endPart = isReservationAllDay(activeRes) ? ' (All Day)' : ` until ${formatResTime(activeRes.endTime)}`;
-        textEl.textContent = `Screen reserved for ${owner}${titlePart}${endPart}`;
+        const endPart = isReservationAllDay(activeRes) ? 'All Day' : `Until ${formatResTime(activeRes.endTime)}`;
+        if (isLockedView) {
+            const parts = [];
+            if (activeRes.title) parts.push(activeRes.title);
+            parts.push(endPart);
+            textEl.textContent = parts.join(' · ');
+        } else {
+            const owner = activeRes.owner || 'a user';
+            const parts = [`Reserved for ${owner}`];
+            if (activeRes.title) parts.push(activeRes.title);
+            parts.push(endPart);
+            textEl.textContent = parts.join(' · ');
+        }
         banner.classList.add('visible');
     } else {
         banner.classList.remove('visible');
@@ -78,7 +87,6 @@ function renderProfiles() {
     const grid = document.getElementById('profiles-grid');
     const profiles = window.ProfileStore.getProfiles();
     const activeRes = getActiveReservationNow();
-    updateReservationIndicator(activeRes);
 
     const activeResKey = activeRes ? (activeRes.id || `${activeRes.date}_${activeRes.startTime}_${activeRes.endTime}`) : null;
     if (!activeResKey) {
@@ -91,6 +99,8 @@ function renderProfiles() {
     const activeOwnerLower = activeRes && activeRes.owner ? activeRes.owner.trim().toLowerCase() : '';
     const isReservationLocked = Boolean(activeRes && reservedProfile && unlockedReservationId !== activeResKey);
     window.__RESERVATION_LOGIN_LOCKED = isReservationLocked;
+
+    updateReservationIndicator(activeRes, isReservationLocked);
 
     const guestBtn = document.getElementById('guest-btn');
     const manageBtn = document.getElementById('manage-btn');
@@ -134,7 +144,7 @@ function renderProfiles() {
                 </div>
             </div>
             <span class="profile-name">${escapeText(p.name)}</span>
-            ${isReservedForThis ? `<span class="profile-reserved-pill">Reserved</span>` : ''}
+            ${(isReservedForThis && !isReservationLocked) ? `<span class="profile-reserved-pill">Reserved</span>` : ''}
         </button>
     `;
     }).join('');
@@ -154,7 +164,7 @@ function renderProfiles() {
     grid.innerHTML = cardsHtml + addHtml;
 
     if (isReservationLocked) {
-        if (pageTitle) pageTitle.innerText = 'Reserved Session';
+        if (pageTitle) pageTitle.innerText = `Reserved for ${reservedProfile.name}`;
         if (guestBtn) guestBtn.style.display = 'none';
         if (manageBtn) manageBtn.style.display = 'none';
         const ownerHasPin = typeof window.ProfileStore.hasPin === 'function' && window.ProfileStore.hasPin(reservedProfile);
@@ -165,7 +175,7 @@ function renderProfiles() {
                 lockNote.classList.remove('visible');
             } else {
                 const untilText = isReservationAllDay(activeRes) ? 'all day' : `until ${formatResTime(activeRes.endTime)}`;
-                lockNote.textContent = `Other accounts are hidden ${untilText}. Set a PIN on ${reservedProfile.name}'s profile to allow PIN unlock.`;
+                lockNote.textContent = `Other accounts hidden ${untilText}`;
                 lockNote.classList.add('visible');
             }
         }
@@ -588,7 +598,7 @@ async function refreshPhoneRemoteCornerCard() {
     try {
         const { ipcRenderer } = require('electron');
         const info = await ipcRenderer.invoke('get-phone-remote-info');
-        if (!info || !info.ok || !info.qrSvg || !info.hasNetwork) {
+        if (!info || !info.ok || !info.running || !info.qrSvg || !info.hasNetwork) {
             card.classList.remove('visible');
             return;
         }

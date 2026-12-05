@@ -3489,8 +3489,16 @@
                     ].join(';');
                     document.body.appendChild(phoneCursorEl);
                 }
+                let zoom = 1;
+                try {
+                    const { webFrame } = require('electron');
+                    const z = webFrame.getZoomFactor();
+                    if (z && z > 0) zoom = z;
+                } catch (e) {}
+                const cssX = pos.x / zoom;
+                const cssY = pos.y / zoom;
                 const scale = pos.click ? ' scale(0.78)' : '';
-                phoneCursorEl.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0)${scale}`;
+                phoneCursorEl.style.transform = `translate3d(${cssX}px, ${cssY}px, 0)${scale}`;
                 phoneCursorEl.style.opacity = '1';
                 clearTimeout(phoneCursorHideTimer);
                 phoneCursorHideTimer = setTimeout(() => {
