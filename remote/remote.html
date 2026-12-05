@@ -435,62 +435,65 @@
         }
 
         .trackpad-scroll-rail {
-            width: 44px;
+            width: 34px;
             flex-shrink: 0;
-            border-left: 1px solid rgba(255, 255, 255, 0.06);
-            background: rgba(255, 255, 255, 0.015);
+            border-left: 1px solid rgba(255, 255, 255, 0.045);
+            background: transparent;
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: space-between;
-            padding: 10px 0;
+            padding: 12px 0;
             touch-action: none;
+            transition: background-color 0.16s ease;
+        }
+
+        .trackpad-scroll-rail.scrolling {
+            background: rgba(255, 255, 255, 0.03);
         }
 
         .scroll-arrow-btn {
-            width: 36px;
-            height: 44px;
-            border-radius: 10px;
+            width: 28px;
+            height: 30px;
+            border-radius: 8px;
             background: transparent;
             border: none;
-            color: #71717a;
+            color: rgba(255, 255, 255, 0.22);
             display: flex;
             align-items: center;
             justify-content: center;
             cursor: pointer;
             touch-action: none;
-            transition: color 0.12s ease, background-color 0.12s ease;
+            transition: color 0.12s ease;
         }
 
         .scroll-arrow-btn svg {
-            width: 18px;
-            height: 18px;
+            width: 13px;
+            height: 13px;
             stroke: currentColor;
             fill: none;
-            stroke-width: 2.1;
+            stroke-width: 2;
             stroke-linecap: round;
             stroke-linejoin: round;
         }
 
         .scroll-arrow-btn:active,
         .scroll-arrow-btn.pressed {
-            color: #ffffff;
-            background: rgba(255, 255, 255, 0.08);
+            color: rgba(255, 255, 255, 0.85);
         }
 
-        .scroll-rail-dots {
-            display: flex;
-            flex-direction: column;
-            gap: 5px;
-            opacity: 0.25;
+        .scroll-rail-track {
+            width: 2px;
+            flex: 1;
+            max-height: 96px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.07);
             pointer-events: none;
+            transition: background-color 0.16s ease;
         }
 
-        .scroll-rail-dots span {
-            width: 3px;
-            height: 3px;
-            border-radius: 50%;
-            background: #a1a1aa;
+        .trackpad-scroll-rail.scrolling .scroll-rail-track {
+            background: rgba(255, 255, 255, 0.24);
         }
 
         .trackpad-click-bar {
@@ -1124,13 +1127,11 @@
                     <div class="trackpad" id="trackpad">
                         <div class="trackpad-hint">Drag to move &middot; Tap to click</div>
                     </div>
-                    <div class="trackpad-scroll-rail" aria-label="Scroll controls">
+                    <div class="trackpad-scroll-rail" id="trackpad-scroll-rail" aria-label="Scroll rail">
                         <button class="scroll-arrow-btn" data-repeat-scroll="140" aria-label="Scroll Up">
                             <svg viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"></polyline></svg>
                         </button>
-                        <div class="scroll-rail-dots" aria-hidden="true">
-                            <span></span><span></span><span></span>
-                        </div>
+                        <div class="scroll-rail-track" aria-hidden="true"></div>
                         <button class="scroll-arrow-btn" data-repeat-scroll="-140" aria-label="Scroll Down">
                             <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg>
                         </button>
@@ -2192,8 +2193,57 @@
             } catch (e) {}
         }
 
+        function bindScrollRail() {
+            const rail = document.getElementById('trackpad-scroll-rail');
+            if (!rail) return;
+
+            let lastY = 0;
+            let accumDy = 0;
+            let rafId = null;
+            let dragging = false;
+
+            const flush = () => {
+                rafId = null;
+                const dy = Math.round(accumDy);
+                accumDy -= dy;
+                if (dy !== 0) sendMouseScroll(0, dy);
+            };
+
+            rail.addEventListener('touchstart', (e) => {
+                if (e.target && e.target.closest && e.target.closest('.scroll-arrow-btn')) return;
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.touches.length >= 1) {
+                    dragging = true;
+                    lastY = e.touches[0].clientY;
+                    rail.classList.add('scrolling');
+                }
+            }, { passive: false });
+
+            rail.addEventListener('touchmove', (e) => {
+                if (!dragging || e.touches.length < 1) return;
+                e.preventDefault();
+                e.stopPropagation();
+                const y = e.touches[0].clientY;
+                const rawDy = y - lastY;
+                lastY = y;
+                if (Math.abs(rawDy) > 0.5) {
+                    accumDy += -rawDy * 4.5;
+                    if (!rafId) rafId = requestAnimationFrame(flush);
+                }
+            }, { passive: false });
+
+            const endScroll = () => {
+                dragging = false;
+                rail.classList.remove('scrolling');
+            };
+            rail.addEventListener('touchend', endScroll);
+            rail.addEventListener('touchcancel', endScroll);
+        }
+
         bindRepeatButtons();
         bindTrackpad();
+        bindScrollRail();
         bindKeyboard();
         connectWs();
     </script>
