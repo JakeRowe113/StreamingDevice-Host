@@ -1328,7 +1328,7 @@
 
     <header id="main-header">
         <div class="header-left">
-            <img src="rowe-logo.svg" alt="Rowe Logo" class="logo">
+            <img src="https://resources.jakerowe.me/logos/rowe/logo-white.png" alt="Rowe Logo" class="logo">
         </div>
         
         <div class="header-right">
@@ -1810,7 +1810,7 @@
                 return `<svg class="card-logo" viewBox="0 0 24 24" style="stroke: #ffffff; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>`;
             }
             const invertClass = app.invertDark ? 'invert-dark' : '';
-            return `<img src="${app.logo || 'rowe-logo.svg'}" alt="${app.name}" class="card-logo ${invertClass}" onerror="this.src='rowe-logo.svg'">`;
+            return `<img src="${app.logo || 'https://resources.jakerowe.me/logos/rowe/logo-white.png'}" alt="${app.name}" class="card-logo ${invertClass}" onerror="this.src='https://resources.jakerowe.me/logos/rowe/logo-white.png'">`;
         }
 
         async function launchAppUrl(targetUrl, appName) {
@@ -2814,7 +2814,7 @@
                     : `${count} new update${count === 1 ? '' : 's'} available on ${branch}${latestSubject}.`;
 
                 const bgUrl = 'https://images.unsplash.com/photo-1599496507927-9056debd0f0a?q=80&w=1470&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D';
-                const roweLogo = 'rowe-logo.svg';
+                const roweLogo = 'https://resources.jakerowe.me/logos/rowe/logo-white.png';
                 return [buildSlide('Update Available', '#38bdf8', 'System Update Ready', desc, bgUrl, 'settings.html#update', 'Update Now', roweLogo)];
             } catch (err) {
                 return [];
