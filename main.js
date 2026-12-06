@@ -121,18 +121,27 @@ function configurePermissions(ses) {
     const headers = details.requestHeaders || {};
     const uaKey = Object.keys(headers).find(k => k.toLowerCase() === 'user-agent') || 'User-Agent';
     const ua = headers[uaKey] || '';
-    if (!ua.includes('SMART-TV') && (ua.includes('Electron') || ua.includes('streaming-device-host'))) {
+    const isTvUa = ua.includes('SMART-TV');
+    if (!isTvUa && (ua.includes('Electron') || ua.includes('streaming-device-host'))) {
       headers[uaKey] = CLEAN_CHROME_UA;
     }
 
-    const secChUaKey = Object.keys(headers).find(k => k.toLowerCase() === 'sec-ch-ua');
-    if (secChUaKey && !/Google Chrome/i.test(headers[secChUaKey] || '')) {
-      headers[secChUaKey] = CHROME_SEC_CH_UA;
-    }
+    if (isTvUa) {
+      for (const k of Object.keys(headers)) {
+        if (k.toLowerCase().startsWith('sec-ch-ua')) {
+          delete headers[k];
+        }
+      }
+    } else {
+      const secChUaKey = Object.keys(headers).find(k => k.toLowerCase() === 'sec-ch-ua');
+      if (secChUaKey && !/Google Chrome/i.test(headers[secChUaKey] || '')) {
+        headers[secChUaKey] = CHROME_SEC_CH_UA;
+      }
 
-    const fullListKey = Object.keys(headers).find(k => k.toLowerCase() === 'sec-ch-ua-full-version-list');
-    if (fullListKey && !/Google Chrome/i.test(headers[fullListKey] || '')) {
-      headers[fullListKey] = `"Google Chrome";v="${CHROME_VER}", "Chromium";v="${CHROME_VER}", "Not_A Brand";v="24.0.0.0"`;
+      const fullListKey = Object.keys(headers).find(k => k.toLowerCase() === 'sec-ch-ua-full-version-list');
+      if (fullListKey && !/Google Chrome/i.test(headers[fullListKey] || '')) {
+        headers[fullListKey] = `"Google Chrome";v="${CHROME_VER}", "Chromium";v="${CHROME_VER}", "Not_A Brand";v="24.0.0.0"`;
+      }
     }
 
     callback({ requestHeaders: headers });

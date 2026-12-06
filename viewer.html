@@ -262,10 +262,10 @@
         const isTv = urlParams.get('ua') === 'tv';
         const viewer = document.getElementById('viewer-frame');
 
+        const chromeVer = (typeof process !== 'undefined' && process.versions && process.versions.chrome) ? process.versions.chrome : '134.0.0.0';
         if (isTv) {
-            viewer.setAttribute('useragent', 'Mozilla/5.0 (SMART-TV; Linux; Tizen 5.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/5.0 NativeTV/5.0 Safari/538.1');
+            viewer.setAttribute('useragent', `Mozilla/5.0 (SMART-TV; LINUX; Tizen 8.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeVer} TV Safari/537.36`);
         } else {
-            const chromeVer = (typeof process !== 'undefined' && process.versions && process.versions.chrome) ? process.versions.chrome : '134.0.0.0';
             viewer.setAttribute('useragent', `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeVer} Safari/537.36`);
         }
 
