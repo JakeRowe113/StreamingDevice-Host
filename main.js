@@ -493,8 +493,8 @@ function createWindow () {
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
   mainWindow.webContents.on('will-attach-webview', (event, webPreferences, params) => {
-    // Never grant Node integration to guest webviews
-    delete webPreferences.preload;
+    // Never grant Node integration to guest webviews; attach only our trusted browser-compat preload
+    webPreferences.preload = path.join(__dirname, 'guest-preload.js');
     webPreferences.nodeIntegration = false;
     webPreferences.contextIsolation = true;
     const src = String((params && params.src) || '').trim();
