@@ -39,6 +39,7 @@ function isAllowedHostFileUrl(rawUrl) {
 // Note: Do NOT enable PlatformHEVCDecoderSupport on Linux where VA-API may fail —
 // otherwise Disney+/Prime Video serve HEVC streams that fail with "Video Unavailable".
 app.commandLine.appendSwitch('enable-features', 'GamepadButtonAxisEvents');
+app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // Allow CastLabs Widevine CDM on Linux without EVS/VMP binary signing
 app.commandLine.appendSwitch('no-verify-widevine-cdm');

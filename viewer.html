@@ -274,7 +274,7 @@
             viewer.setAttribute('partition', activeProfile.partition);
         }
 
-        const preferChromeKiosk = (urlParams.get('mode') === 'chrome') || /disneyplus\.com/i.test(targetUrl || '');
+        const preferChromeKiosk = (urlParams.get('mode') === 'chrome') || /(?:disneyplus\.com|twitch\.tv)/i.test(targetUrl || '');
         let chromeFallbackActive = false;
 
         async function openInChromeKiosk(urlOverride) {
