@@ -18,19 +18,85 @@ const shim = `
 
     // For Smart TV mode (YouTube TV / Leanback), override the Cast/Lounge display name
     if (ua.includes('SMART-TV')) {
-      const isLoungeUrl = (u) => typeof u === 'string' && u.includes('/api/lounge/');
+      // If the configured Cast name changed, clear cached YouTube Lounge screen IDs
+      // so YouTube registers a fresh screen under the new name.
+      try {
+        if (window.localStorage) {
+          const prevName = window.localStorage.getItem('__rowe_cast_name');
+          if (prevName !== CAST_NAME) {
+            const keysToRemove = [];
+            for (let i = 0; i < window.localStorage.length; i++) {
+              const k = window.localStorage.key(i);
+              if (k && /yt-remote|lounge|mdx|screen_?id/i.test(k)) {
+                keysToRemove.push(k);
+              }
+            }
+            keysToRemove.forEach(k => {
+              try { window.localStorage.removeItem(k); } catch (e) {}
+            });
+            window.localStorage.setItem('__rowe_cast_name', CAST_NAME);
+          }
+        }
+      } catch (e) {}
+
+      const toUrlString = (u) => {
+        if (typeof u === 'string') return u;
+        if (u && typeof u.href === 'string') return u.href;
+        if (u && typeof u.toString === 'function') return String(u.toString());
+        return '';
+      };
+
+      const isLoungeUrl = (u) => {
+        const s = toUrlString(u);
+        return s.includes('/api/lounge/') || s.includes('/youtubei/v1/mdx');
+      };
+
+      const rewriteDeviceJsonString = (str) => {
+        try {
+          if (typeof str !== 'string') return str;
+          let out = str;
+          if (/Samsung Smart TV/i.test(out)) {
+            out = out.replace(/Samsung Smart TV/gi, CAST_NAME);
+          }
+          if (out.startsWith('{') && out.endsWith('}')) {
+            const obj = JSON.parse(out);
+            let changed = false;
+            ['name', 'screenName', 'screen_name', 'deviceName', 'device_name', 'friendlyName', 'friendly_name'].forEach(k => {
+              if (typeof obj[k] === 'string' && obj[k]) {
+                obj[k] = CAST_NAME;
+                changed = true;
+              }
+            });
+            if (obj.brand && /samsung/i.test(String(obj.brand))) {
+              obj.brand = CAST_NAME;
+              if (typeof obj.model === 'string') obj.model = '';
+              changed = true;
+            }
+            if (changed) return JSON.stringify(obj);
+          }
+          return out;
+        } catch (e) {
+          return str;
+        }
+      };
 
       const rewriteLoungeUrl = (u) => {
         try {
-          if (!isLoungeUrl(u)) return u;
-          const parsed = new URL(u, window.location.origin);
-          if (parsed.searchParams.has('name')) {
-            parsed.searchParams.set('name', CAST_NAME);
+          const s = toUrlString(u);
+          if (!isLoungeUrl(s)) return u;
+          const parsed = new URL(s, window.location.origin);
+          let changed = false;
+          ['name', 'screen_name', 'device_name', 'friendly_name'].forEach(key => {
+            if (parsed.searchParams.has(key)) {
+              parsed.searchParams.set(key, CAST_NAME);
+              changed = true;
+            }
+          });
+          if (parsed.searchParams.has('deviceInfo')) {
+            parsed.searchParams.set('deviceInfo', rewriteDeviceJsonString(parsed.searchParams.get('deviceInfo')));
+            changed = true;
           }
-          if (parsed.searchParams.has('screen_name')) {
-            parsed.searchParams.set('screen_name', CAST_NAME);
-          }
-          return parsed.toString();
+          return changed ? parsed.toString() : u;
         } catch (e) {
           return u;
         }
@@ -39,22 +105,35 @@ const shim = `
       const rewriteLoungeBody = (body) => {
         try {
           if (typeof body === 'string') {
-            if (!body.includes('screen_name=') && !body.includes('name=')) return body;
+            const trimmed = body.trim();
+            if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+              return rewriteDeviceJsonString(body);
+            }
+            if (!body.includes('=')) return body;
             const params = new URLSearchParams(body);
             let changed = false;
-            if (params.has('screen_name')) {
-              params.set('screen_name', CAST_NAME);
-              changed = true;
-            }
-            if (params.has('name')) {
-              params.set('name', CAST_NAME);
-              changed = true;
+            for (const [k, v] of Array.from(params.entries())) {
+              if (/^(screen_name|name|device_name|friendly_name)$/i.test(k) || /_(screen_name|name|device_name|friendly_name)$/i.test(k)) {
+                params.set(k, CAST_NAME);
+                changed = true;
+              } else if (/deviceInfo/i.test(k) || /Samsung Smart TV/i.test(v)) {
+                const updated = rewriteDeviceJsonString(v);
+                if (updated !== v) {
+                  params.set(k, updated);
+                  changed = true;
+                }
+              }
             }
             return changed ? params.toString() : body;
           }
           if (body instanceof URLSearchParams) {
-            if (body.has('screen_name')) body.set('screen_name', CAST_NAME);
-            if (body.has('name')) body.set('name', CAST_NAME);
+            for (const [k, v] of Array.from(body.entries())) {
+              if (/^(screen_name|name|device_name|friendly_name)$/i.test(k) || /_(screen_name|name|device_name|friendly_name)$/i.test(k)) {
+                body.set(k, CAST_NAME);
+              } else if (/deviceInfo/i.test(k) || /Samsung Smart TV/i.test(v)) {
+                body.set(k, rewriteDeviceJsonString(v));
+              }
+            }
             return body;
           }
         } catch (e) {}
@@ -65,15 +144,15 @@ const shim = `
         const origFetch = window.fetch;
         window.fetch = function(input, init) {
           try {
-            if (typeof input === 'string' && isLoungeUrl(input)) {
-              input = rewriteLoungeUrl(input);
-              if (init && init.body) {
-                init = Object.assign({}, init, { body: rewriteLoungeBody(init.body) });
-              }
-            } else if (input && typeof input.url === 'string' && isLoungeUrl(input.url)) {
-              const newUrl = rewriteLoungeUrl(input.url);
-              if (newUrl !== input.url) {
-                input = new Request(newUrl, input);
+            const inputUrl = (input && typeof input === 'object' && 'url' in input) ? input.url : input;
+            if (isLoungeUrl(inputUrl)) {
+              const newUrl = rewriteLoungeUrl(inputUrl);
+              if (input && typeof input === 'object' && 'url' in input) {
+                if (toUrlString(newUrl) !== toUrlString(input.url)) {
+                  input = new Request(toUrlString(newUrl), input);
+                }
+              } else {
+                input = toUrlString(newUrl);
               }
               if (init && init.body) {
                 init = Object.assign({}, init, { body: rewriteLoungeBody(init.body) });
@@ -89,9 +168,9 @@ const shim = `
         const origSend = XMLHttpRequest.prototype.send;
         XMLHttpRequest.prototype.open = function(method, url) {
           try {
-            if (typeof url === 'string' && isLoungeUrl(url)) {
+            if (isLoungeUrl(url)) {
               this.__ytLoungeReq = true;
-              arguments[1] = rewriteLoungeUrl(url);
+              arguments[1] = toUrlString(rewriteLoungeUrl(url));
             } else {
               this.__ytLoungeReq = false;
             }
@@ -112,8 +191,8 @@ const shim = `
         const origBeacon = navigator.sendBeacon.bind(navigator);
         navigator.sendBeacon = function(url, data) {
           try {
-            if (typeof url === 'string' && isLoungeUrl(url)) {
-              url = rewriteLoungeUrl(url);
+            if (isLoungeUrl(url)) {
+              url = toUrlString(rewriteLoungeUrl(url));
               if (data) data = rewriteLoungeBody(data);
             }
           } catch (e) {}
