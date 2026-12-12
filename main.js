@@ -122,7 +122,7 @@ function configurePermissions(ses) {
     const headers = details.requestHeaders || {};
     const uaKey = Object.keys(headers).find(k => k.toLowerCase() === 'user-agent') || 'User-Agent';
     const ua = headers[uaKey] || '';
-    const isTvUa = ua.includes('SMART-TV');
+    const isTvUa = ua.includes('SMART-TV') || ua.includes('Cobalt/');
     if (!isTvUa && (ua.includes('Electron') || ua.includes('streaming-device-host'))) {
       headers[uaKey] = CLEAN_CHROME_UA;
     }
@@ -532,7 +532,7 @@ function createWindow () {
     });
     configurePermissions(wc.session);
     const curUa = typeof wc.getUserAgent === 'function' ? wc.getUserAgent() : '';
-    if (!curUa.includes('SMART-TV') && !curUa.includes('Windows NT 10.0')) {
+    if (!curUa.includes('SMART-TV') && !curUa.includes('Cobalt/') && !curUa.includes('Windows NT 10.0')) {
       wc.setUserAgent(CLEAN_CHROME_UA);
     }
     attachRemoteKeyIntercept(wc, true);

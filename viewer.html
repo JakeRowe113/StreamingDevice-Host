@@ -264,7 +264,14 @@
 
         const chromeVer = (typeof process !== 'undefined' && process.versions && process.versions.chrome) ? process.versions.chrome : '134.0.0.0';
         if (isTv) {
-            viewer.setAttribute('useragent', `Mozilla/5.0 (SMART-TV; LINUX; Tizen 8.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeVer} TV Safari/537.36`);
+            const rawCastName = (localStorage.getItem('system_cast_device_name') || 'Rowe TV')
+                .replace(/[(),;\r\n]+/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim() || 'Rowe TV';
+            const parts = rawCastName.split(' ');
+            const uaBrand = parts[0] || 'Rowe';
+            const uaModel = parts.length > 1 ? parts.slice(1).join(' ') : 'TV';
+            viewer.setAttribute('useragent', `Mozilla/5.0 (X11; Linux x86_64) Cobalt/25.lts.30.1034943-gold (unlike Gecko) v8/8.8.278.17-jit gles Starboard/16, Rowe_Streaming_2026/1.0 (${uaBrand}, ${uaModel}, Wired)`);
         } else {
             viewer.setAttribute('useragent', `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chromeVer} Safari/537.36`);
         }

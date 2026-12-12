@@ -17,7 +17,7 @@ const shim = `
     const CAST_NAME = ${castNameJson};
 
     // For Smart TV mode (YouTube TV / Leanback), override the Cast/Lounge display name
-    if (ua.includes('SMART-TV')) {
+    if (ua.includes('SMART-TV') || ua.includes('Cobalt/')) {
       // If the configured Cast name changed, clear cached YouTube Lounge screen IDs
       // so YouTube registers a fresh screen under the new name.
       try {
