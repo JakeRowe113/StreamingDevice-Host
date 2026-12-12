@@ -3,7 +3,7 @@ const os = require('os');
 const path = require('path');
 const https = require('https');
 const { execFile, spawn } = require('child_process');
-const { app, BrowserWindow, session, ipcMain, components } = require('electron');
+const { app, BrowserWindow, session, ipcMain, components, screen } = require('electron');
 const updater = require('./updater');
 const plugins = require('./plugins');
 const networkContext = require('./network-context');
@@ -163,6 +163,8 @@ function configurePermissions(ses) {
 }
 
 let mainWindow = null;
+let chromeFlyoutWindow = null;
+let chromeFlyoutTimers = [];
 let activeGuestWebContents = null;
 let viewerFlyoutOpen = false;
 let phoneRemoteServer = null;
@@ -518,6 +520,7 @@ function createWindow () {
   });
 
   mainWindow.on('closed', () => {
+    destroyChromeFlyoutWindow();
     activeGuestWebContents = null;
     viewerFlyoutOpen = false;
     mainWindow = null;
@@ -593,7 +596,71 @@ function buildNativeSessionEnv() {
   return env;
 }
 
+function destroyChromeFlyoutWindow() {
+  chromeFlyoutTimers.forEach(t => clearTimeout(t));
+  chromeFlyoutTimers = [];
+  if (chromeFlyoutWindow && !chromeFlyoutWindow.isDestroyed()) {
+    try { chromeFlyoutWindow.close(); } catch (e) {}
+  }
+  chromeFlyoutWindow = null;
+}
+
+function createChromeFlyoutWindow() {
+  destroyChromeFlyoutWindow();
+  try {
+    const primary = screen.getPrimaryDisplay();
+    const bounds = (primary && primary.bounds) ? primary.bounds : { x: 0, y: 0, width: 1920, height: 1080 };
+    chromeFlyoutWindow = new BrowserWindow({
+      x: bounds.x,
+      y: bounds.y,
+      width: 96,
+      height: bounds.height,
+      frame: false,
+      transparent: true,
+      backgroundColor: '#00000000',
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      resizable: false,
+      movable: false,
+      focusable: false,
+      hasShadow: false,
+      show: false,
+      webPreferences: {
+        nodeIntegration: true,
+        contextIsolation: false
+      }
+    });
+    chromeFlyoutWindow.setAlwaysOnTop(true, 'screen-saver');
+    if (typeof chromeFlyoutWindow.setVisibleOnAllWorkspaces === 'function') {
+      chromeFlyoutWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    }
+    chromeFlyoutWindow.loadFile(path.join(__dirname, 'chrome-flyout.html'));
+    chromeFlyoutWindow.once('ready-to-show', () => {
+      if (chromeFlyoutWindow && !chromeFlyoutWindow.isDestroyed()) {
+        chromeFlyoutWindow.showInactive();
+        chromeFlyoutWindow.setAlwaysOnTop(true, 'screen-saver');
+        if (typeof chromeFlyoutWindow.moveTop === 'function') chromeFlyoutWindow.moveTop();
+      }
+    });
+    chromeFlyoutWindow.on('closed', () => {
+      chromeFlyoutWindow = null;
+    });
+    // Re-assert top stacking after Chrome finishes entering fullscreen
+    [1000, 2500, 4500].forEach((ms) => {
+      chromeFlyoutTimers.push(setTimeout(() => {
+        if (chromeFlyoutWindow && !chromeFlyoutWindow.isDestroyed()) {
+          chromeFlyoutWindow.setAlwaysOnTop(true, 'screen-saver');
+          if (typeof chromeFlyoutWindow.moveTop === 'function') chromeFlyoutWindow.moveTop();
+        }
+      }, ms));
+    });
+  } catch (e) {
+    chromeFlyoutWindow = null;
+  }
+}
+
 function restoreKioskAfterPlugin() {
+  destroyChromeFlyoutWindow();
   activePluginProc = null;
   activePluginSpec = null;
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -781,15 +848,18 @@ app.whenReady().then(async () => {
       const chromeArgs = [
         `--user-data-dir=${chromeProfileDir}`,
         '--kiosk',
-        `--app=${targetUrl}`,
         '--start-fullscreen',
+        '--ozone-platform=x11',
+        '--disable-gpu-sandbox',
+        '--password-store=basic',
         '--no-first-run',
         '--no-default-browser-check',
         '--disable-infobars',
         '--disable-session-crashed-bubble',
         '--disable-features=TranslateUI',
         '--autoplay-policy=no-user-gesture-required',
-        '--enable-features=GamepadButtonAxisEvents'
+        '--enable-features=GamepadButtonAxisEvents',
+        targetUrl
       ];
 
       const logDir = path.join(os.homedir(), '.config', 'streaming-device');
@@ -810,6 +880,7 @@ app.whenReady().then(async () => {
 
       activePluginProc = child;
       activePluginSpec = { id: 'chrome-kiosk', chromeProfileDir };
+      createChromeFlyoutWindow();
 
       child.on('error', () => {
         restoreKioskAfterPlugin();
@@ -1561,6 +1632,49 @@ app.whenReady().then(async () => {
 
   ipcMain.on('viewer-flyout-state', (_event, isVisible) => {
     viewerFlyoutOpen = Boolean(isVisible);
+  });
+
+  ipcMain.on('chrome-flyout-state', (_event, isVisible) => {
+    if (!chromeFlyoutWindow || chromeFlyoutWindow.isDestroyed()) return;
+    try {
+      const primary = screen.getPrimaryDisplay();
+      const bounds = (primary && primary.bounds) ? primary.bounds : { x: 0, y: 0, width: 1920, height: 1080 };
+      const targetWidth = isVisible ? 96 : 16;
+      chromeFlyoutWindow.setBounds({
+        x: bounds.x,
+        y: bounds.y,
+        width: targetWidth,
+        height: bounds.height
+      });
+      if (isVisible) {
+        chromeFlyoutWindow.setAlwaysOnTop(true, 'screen-saver');
+        if (typeof chromeFlyoutWindow.moveTop === 'function') chromeFlyoutWindow.moveTop();
+      }
+    } catch (e) {}
+  });
+
+  ipcMain.handle('chrome-flyout-action', async (_event, action) => {
+    const act = String(action || '');
+    if (act === 'home') {
+      stopActivePluginSync();
+      if (mainWindow && !mainWindow.isDestroyed() && !isOnLoginScreen()) {
+        mainWindow.loadFile(path.join(__dirname, 'index.html')).catch(() => {});
+      }
+      return { ok: true };
+    }
+    if (act === 'back') {
+      runXdotool(['key', '--clearmodifiers', 'Alt+Left']);
+      return { ok: true };
+    }
+    if (act === 'forward') {
+      runXdotool(['key', '--clearmodifiers', 'Alt+Right']);
+      return { ok: true };
+    }
+    if (act === 'refresh') {
+      runXdotool(['key', '--clearmodifiers', 'F5']);
+      return { ok: true };
+    }
+    return { ok: false };
   });
 
   ipcMain.handle('get-phone-remote-info', async () => {
