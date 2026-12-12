@@ -52,7 +52,7 @@
 | :--- | :--- |
 | **Live Sports** (`stats/`) | Real-time ESPN scoreboards across Pro (NFL, NBA, MLB, NHL, WNBA), College, Soccer (MLS, Premier League, Champions League, La Liga, Bundesliga, Serie A, Liga MX), UFC, F1, PGA, and ATP/WTA with smart **Watch Now** service resolution. |
 | **Reservations** (`reservations/`) | Book shared screen time slots with live reservation status badges shown on the profile login screen and Home banner. |
-| **Clock & Alarms** (`clock/`) | Persistent background alarms, timers, and stopwatch that ring across all views and program Linux hardware RTC wakealarms (`/sys/class/rtc/rtc0/wakealarm`) to wake the system from sleep before an alarm fires. |
+| **Clock & Alarms** (`clock/`) | Persistent background alarms, timers, and stopwatch that ring across all views and program Linux hardware RTC wakealarms (`/sys/class/rtc/rtc0/wakealarm`) before an alarm fires. |
 | **Lists** (`lists/`) | Clean living-room list viewer and editor synced with a configurable Rowe Lists API endpoint. |
 
 ### Appliance Settings, Plugins & OTA Updates
@@ -100,7 +100,7 @@ curl -fsSL https://raw.githubusercontent.com/JakeRowe113/StreamingDevice-Host/ma
 
 1. **Display & Kiosk Session** — Installs X11, LightDM (with zero-timeout autologin), Openbox (borderless maximized windows), Mesa/VA-API GPU drivers, `unclutter`, and registers `/usr/local/bin/streaming-kiosk-session` with DPMS/blanking disabled, saved `xrandr` display restoration, and an automatic Electron respawn loop.
 2. **Audio Stack** — Configures PipeWire, `pipewire-pulse`, `pipewire-alsa`, WirePlumber, Bluetooth audio (`libspa-0.2-bluetooth`), and systemd user lingering so HDMI/analog/Bluetooth audio is ready on boot.
-3. **Networking, Bluetooth & Hardware Permissions** — Enables NetworkManager (`nmcli`), BlueZ (`bluetoothctl`), disables boot-blocking `wait-online` services, installs udev rules for USB/2.4 GHz/Bluetooth remotes & gamepads, and adds scoped Polkit & sudoers rules for passwordless reboot/suspend/hibernate, `rfkill`, `power-helper.sh`, and plugin helpers.
+3. **Networking, Bluetooth & Hardware Permissions** — Enables NetworkManager (`nmcli`), BlueZ (`bluetoothctl`), disables boot-blocking `wait-online` services, installs udev rules for USB/2.4 GHz/Bluetooth remotes & gamepads, and adds scoped Polkit & sudoers rules for passwordless shutdown, `rfkill`, `power-helper.sh`, and plugin helpers.
 4. **Runtime & DRM** — Installs Node.js 20 LTS, clones the repository, installs Electron, overlays the latest **CastLabs Widevine (`+wvcus`)** release, configures AppArmor/SUID sandbox permissions, pre-adds Flathub for plugins, and installs Google Chrome (`amd64`) as a strict Widevine VMP fallback.
 
 </details>

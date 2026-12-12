@@ -47,8 +47,6 @@
         'system_display_orientation',
         'system_startup_sound',
         'system_startup_sound_file',
-        'system_power_action',
-        'system_usb_wake_enabled',
         'system_timezone',
         'system_time_format',
         'system_device_name',

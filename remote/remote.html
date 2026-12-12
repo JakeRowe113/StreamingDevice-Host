@@ -1488,8 +1488,8 @@
                             <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15.5 14"></polyline></svg>
                         </div>
                         <div>
-                            <div class="more-card-title">Alarms &amp; Sleep Timer</div>
-                            <div class="more-card-sub" id="more-clock-summary">Set TV sleep countdown or alarms</div>
+                            <div class="more-card-title">Alarms &amp; Shut Down Timer</div>
+                            <div class="more-card-sub" id="more-clock-summary">Set TV shut down timer or alarms</div>
                         </div>
                     </div>
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#71717a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
@@ -1515,7 +1515,7 @@
                         </div>
                         <div>
                             <div class="more-card-title">Power</div>
-                            <div class="more-card-sub">Sleep, reboot, shut down, or reload TV</div>
+                            <div class="more-card-sub">Shut down or reload TV</div>
                         </div>
                     </div>
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#71717a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
@@ -1551,19 +1551,19 @@
                 </div>
             </div>
 
-            <!-- Alarms & Sleep Timer Sub-View -->
+            <!-- Alarms & Shut Down Timer Sub-View -->
             <div id="more-clock-view" class="more-subview" style="display: none; flex: 1; min-height: 0; flex-direction: column;">
                 <div class="sub-header clock-sub-header-mobile">
                     <button class="sub-back-btn" onclick="closeMoreSubViews()">&lsaquo; More</button>
-                    <span style="font-size: 0.9rem; font-weight: 600;">Alarms &amp; Sleep Timer</span>
+                    <span style="font-size: 0.9rem; font-weight: 600;">Alarms &amp; Shut Down Timer</span>
                     <span style="width: 56px;"></span>
                 </div>
 
                 <div class="more-scroll">
                     <div class="sleep-card">
-                        <div class="sub-section-title" style="margin-top: 0;">TV Sleep Timer</div>
+                        <div class="sub-section-title" style="margin-top: 0;">Auto Shut Down Timer</div>
                         <div id="sleep-active-bar" class="sleep-active-bar">
-                            <span id="sleep-countdown-text">Sleeping in --:--</span>
+                            <span id="sleep-countdown-text">Shutting down in --:--</span>
                             <button class="res-mini-btn danger" onclick="setPhoneSleepTimer(0)">Cancel</button>
                         </div>
                         <div class="sleep-presets">
@@ -1648,28 +1648,12 @@
                 </div>
 
                 <div class="more-scroll">
-                    <button class="power-card-btn primary" onclick="triggerPhonePower('sleep')">
-                        <div>
-                            <div class="more-card-title">Sleep</div>
-                            <div class="more-card-sub">Put TV device to sleep</div>
-                        </div>
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
-                    </button>
-
                     <button class="power-card-btn" onclick="triggerPhonePower('reload')">
                         <div>
                             <div class="more-card-title">Reload TV Home</div>
                             <div class="more-card-sub">Return to Home &amp; refresh UI</div>
                         </div>
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
-                    </button>
-
-                    <button class="power-card-btn" id="power-reboot-btn" onclick="triggerPhonePower('reboot')">
-                        <div>
-                            <div class="more-card-title" id="power-reboot-title">Reboot</div>
-                            <div class="more-card-sub">Restart the device</div>
-                        </div>
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></svg>
                     </button>
 
                     <button class="power-card-btn danger" id="power-shutdown-btn" onclick="triggerPhonePower('shutdown')">
@@ -2495,16 +2479,16 @@
                 const totalSec = Math.ceil(remMs / 1000);
                 const mins = Math.floor(totalSec / 60);
                 const secs = String(totalSec % 60).padStart(2, '0');
-                if (textEl) textEl.textContent = `Sleeping in ${mins}:${secs}`;
+                if (textEl) textEl.textContent = `Shutting down in ${mins}:${secs}`;
                 if (bar) bar.classList.add('visible');
-                if (summaryEl) summaryEl.textContent = `Sleep timer: ${mins}:${secs} remaining`;
+                if (summaryEl) summaryEl.textContent = `Shut down timer: ${mins}:${secs} remaining`;
             } else {
                 if (bar) bar.classList.remove('visible');
                 const enabledCount = (phoneClockData.alarms || []).filter(a => a.enabled).length;
                 if (summaryEl) {
                     summaryEl.textContent = enabledCount > 0
                         ? `${enabledCount} active alarm${enabledCount === 1 ? '' : 's'}`
-                        : 'Set TV sleep countdown or alarms';
+                        : 'Set TV shut down timer or alarms';
                 }
             }
         }
@@ -2624,12 +2608,12 @@
 
         async function triggerPhonePower(action) {
             const fb = document.getElementById('power-feedback');
-            if ((action === 'reboot' || action === 'shutdown') && pendingPowerConfirm !== action) {
+            if (action === 'shutdown' && pendingPowerConfirm !== action) {
                 resetPowerConfirm();
                 pendingPowerConfirm = action;
                 haptic(10);
-                const el = document.getElementById(action === 'reboot' ? 'power-reboot-title' : 'power-shutdown-title');
-                if (el) el.textContent = action === 'reboot' ? 'Tap again to Reboot' : 'Tap again to Shut Down';
+                const el = document.getElementById('power-shutdown-title');
+                if (el) el.textContent = 'Tap again to Shut Down';
                 powerConfirmTimer = setTimeout(resetPowerConfirm, 4000);
                 return;
             }
@@ -2644,7 +2628,7 @@
                 const data = await res.json();
                 if (fb) {
                     fb.style.color = data && data.ok ? '#4ade80' : '#f87171';
-                    const labels = { sleep: 'Putting TV to sleep...', reboot: 'Rebooting device...', shutdown: 'Shutting down...', reload: 'Reloading TV Home...' };
+                    const labels = { shutdown: 'Shutting down...', reload: 'Reloading TV Home...' };
                     fb.textContent = data && data.ok ? (labels[action] || 'Done') : ((data && data.error) || 'Failed');
                     setTimeout(() => { fb.textContent = ''; }, 3500);
                 }

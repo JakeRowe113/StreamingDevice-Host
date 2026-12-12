@@ -3,8 +3,7 @@
 # power-helper.sh
 # Privileged system power & Wake-from-USB helper for StreamingDevice-Host.
 # Subcommands:
-#   apply-power-key <suspend|hibernate|poweroff>
-#   set-usb-wake <enabled|disabled>
+#   apply-power-key poweroff
 #   set-rtc-wake <unix-epoch-seconds|0>
 # ==============================================================================
 
@@ -15,7 +14,7 @@ ACTION="${1:-}"
 apply_power_key() {
     local mode="${1:-poweroff}"
     case "${mode}" in
-        suspend|hibernate|poweroff) ;;
+        poweroff) ;;
         *)
             echo "Invalid power key mode: ${mode}" >&2
             exit 1
@@ -25,9 +24,9 @@ apply_power_key() {
     mkdir -p /etc/systemd/logind.conf.d
     cat > /etc/systemd/logind.conf.d/99-streaming-kiosk.conf <<EOF
 [Login]
-HandlePowerKey=${mode}
-HandleSuspendKey=suspend
-HandleHibernateKey=hibernate
+HandlePowerKey=poweroff
+HandleSuspendKey=ignore
+HandleHibernateKey=ignore
 EOF
     # Reload logind configuration without terminating active X11/kiosk sessions
     systemctl kill -s HUP systemd-logind >/dev/null 2>&1 || true
@@ -132,7 +131,7 @@ case "${ACTION}" in
         set_rtc_wake "${2:-0}"
         ;;
     *)
-        echo "Usage: $0 {apply-power-key <suspend|hibernate|poweroff>|set-usb-wake <enabled|disabled>|set-rtc-wake <epoch|0>}" >&2
+        echo "Usage: $0 {apply-power-key poweroff|set-rtc-wake <epoch|0>}" >&2
         exit 1
         ;;
 esac

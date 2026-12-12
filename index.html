@@ -1399,17 +1399,9 @@
             </div>
             <div class="modal-body">
                 <div class="power-options">
-                    <button class="power-option-btn primary" onclick="executeHomePower('sleep')">
-                        <span id="power-sleep-label">Sleep</span>
-                        <span class="power-option-sub">Wake with remote</span>
-                    </button>
-                    <button class="power-option-btn" onclick="executeHomePower('reboot')">
-                        <span>Reboot</span>
-                        <span class="power-option-sub">Restart device</span>
-                    </button>
                     <button class="power-option-btn danger" onclick="executeHomePower('shutdown')">
                         <span>Shut Down</span>
-                        <span class="power-option-sub">Power off</span>
+                        <span class="power-option-sub">Power off device</span>
                     </button>
                 </div>
             </div>
@@ -2049,9 +2041,6 @@
 
         function openPowerModal() {
             const modal = document.getElementById('power-modal');
-            const sleepLabel = document.getElementById('power-sleep-label');
-            const pref = localStorage.getItem('system_power_action') || 'suspend';
-            if (sleepLabel) sleepLabel.innerText = pref === 'hibernate' ? 'Hibernate' : 'Sleep';
             if (modal) {
                 modal.style.display = 'flex';
                 const firstBtn = modal.querySelector('.power-option-btn');
@@ -2081,29 +2070,7 @@
                     });
                 });
 
-                if (action === 'sleep') {
-                    const pref = localStorage.getItem('system_power_action') || 'suspend';
-                    const isHib = pref === 'hibernate';
-                    if (window.ClockService && typeof window.ClockService.syncRtcWake === 'function') {
-                        await window.ClockService.syncRtcWake(true);
-                    }
-                    if (localStorage.getItem('system_usb_wake_enabled') === 'true') {
-                        try {
-                            const { ipcRenderer } = require('electron');
-                            await ipcRenderer.invoke('run-power-helper', { action: 'set-usb-wake', value: 'enabled' });
-                        } catch (e) {}
-                    }
-                    showToast(isHib ? 'Hibernating' : 'Sleeping', 'Putting device to sleep...');
-                    let res = await runCmd('systemctl', [isHib ? 'hibernate' : 'suspend']);
-                    if (!res.ok) res = await runCmd('sudo', ['-n', 'systemctl', isHib ? 'hibernate' : 'suspend']);
-                    if (!res.ok) showToast('Power Action Failed', res.stderr.trim() || 'Permission required.');
-                } else if (action === 'reboot') {
-                    showToast('Rebooting', 'Restarting device...');
-                    let res = await runCmd('systemctl', ['reboot']);
-                    if (!res.ok) res = await runCmd('sudo', ['-n', 'systemctl', 'reboot']);
-                    if (!res.ok) res = await runCmd('shutdown', ['-r', 'now']);
-                    if (!res.ok) showToast('Reboot Failed', res.stderr.trim() || 'Permission required.');
-                } else if (action === 'shutdown') {
+                if (action === 'shutdown') {
                     showToast('Shutting Down', 'Powering off device...');
                     let res = await runCmd('systemctl', ['poweroff']);
                     if (!res.ok) res = await runCmd('sudo', ['-n', 'systemctl', 'poweroff']);

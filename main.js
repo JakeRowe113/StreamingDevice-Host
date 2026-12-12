@@ -788,8 +788,7 @@ app.whenReady().then(async () => {
     const action = String(payload.action || '').trim();
     const value = String(payload.value || '').trim();
     const valid =
-      (action === 'apply-power-key' && ['suspend', 'hibernate', 'poweroff'].includes(value)) ||
-      (action === 'set-usb-wake' && ['enabled', 'disabled'].includes(value)) ||
+      (action === 'apply-power-key' && value === 'poweroff') ||
       (action === 'set-rtc-wake' && /^\d+$/.test(value));
     if (!valid) {
       return { ok: false, stdout: '', stderr: 'Invalid power helper request.' };
@@ -1947,41 +1946,6 @@ app.whenReady().then(async () => {
       });
     });
 
-    if (action === 'sleep') {
-      let pref = 'suspend';
-      let usbWake = false;
-      try {
-        const settingsPath = path.join(os.homedir(), '.config', 'streaming-device', 'settings.json');
-        if (fs.existsSync(settingsPath)) {
-          const saved = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
-          if (saved && saved.system_power_action === 'hibernate') pref = 'hibernate';
-          if (saved && saved.system_usb_wake_enabled === 'true') usbWake = true;
-        }
-      } catch (e) {}
-
-      if (usbWake) {
-        const helperPath = resolvePrivilegedHelperPath('power-helper.sh', path.join(__dirname, 'power-helper.sh'));
-        if (fs.existsSync(helperPath)) {
-          await runPowerCmd('sudo', ['-n', helperPath, 'set-usb-wake', 'enabled']);
-        }
-      }
-
-      setTimeout(async () => {
-        let res = await runPowerCmd('systemctl', [pref]);
-        if (!res.ok) await runPowerCmd('sudo', ['-n', 'systemctl', pref]);
-      }, 250);
-      return { ok: true, mode: pref };
-    }
-
-    if (action === 'reboot') {
-      setTimeout(async () => {
-        let res = await runPowerCmd('systemctl', ['reboot']);
-        if (!res.ok) res = await runPowerCmd('sudo', ['-n', 'systemctl', 'reboot']);
-        if (!res.ok) await runPowerCmd('shutdown', ['-r', 'now']);
-      }, 250);
-      return { ok: true };
-    }
-
     if (action === 'shutdown') {
       setTimeout(async () => {
         let res = await runPowerCmd('systemctl', ['poweroff']);
@@ -2009,7 +1973,7 @@ app.whenReady().then(async () => {
     tvSleepTimerHandle = setTimeout(() => {
       tvSleepTimerHandle = null;
       tvSleepTimerEndMs = 0;
-      executeTvPowerAction('sleep');
+      executeTvPowerAction('shutdown');
     }, ms);
     return getTvSleepTimerState();
   }
@@ -2106,19 +2070,12 @@ app.whenReady().then(async () => {
   // Run installed plugins' background onBoot hooks without delaying UI
   plugins.runInstalledPluginBootHooks();
 
-  // Re-apply saved USB wakeup & power key preferences on boot (non-blocking)
+  // Ensure hardware power key is always configured to power off (non-blocking)
   if (process.platform === 'linux') {
     try {
-      const settingsPath = path.join(os.homedir(), '.config', 'streaming-device', 'settings.json');
       const helperPath = resolvePrivilegedHelperPath('power-helper.sh', path.join(__dirname, 'power-helper.sh'));
-      if (fs.existsSync(settingsPath) && fs.existsSync(helperPath)) {
-        const saved = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
-        if (saved && saved.system_usb_wake_enabled === 'true') {
-          execFile('sudo', ['-n', helperPath, 'set-usb-wake', 'enabled'], { timeout: 8000 }, () => {});
-        }
-        if (saved && ['suspend', 'hibernate', 'poweroff'].includes(saved.system_power_action)) {
-          execFile('sudo', ['-n', helperPath, 'apply-power-key', saved.system_power_action], { timeout: 8000 }, () => {});
-        }
+      if (fs.existsSync(helperPath)) {
+        execFile('sudo', ['-n', helperPath, 'apply-power-key', 'poweroff'], { timeout: 8000 }, () => {});
       }
     } catch (e) {}
   }

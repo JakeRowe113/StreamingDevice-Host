@@ -895,7 +895,7 @@ function createPhoneRemoteServer(options = {}) {
         if (req.method === 'POST' && urlPath === '/api/power') {
             readJsonBody(req).then(async (body) => {
                 const action = String(body.action || '').trim().toLowerCase();
-                if (!['sleep', 'reboot', 'shutdown', 'reload'].includes(action)) {
+                if (!['shutdown', 'reload'].includes(action)) {
                     res.writeHead(400, { 'Content-Type': 'application/json' });
                     res.end(JSON.stringify({ ok: false, error: 'Invalid power action' }));
                     return;

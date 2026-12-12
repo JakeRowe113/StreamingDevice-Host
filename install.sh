@@ -365,10 +365,6 @@ polkit.addRule(function(action, subject) {
             action.id === "org.freedesktop.login1.reboot-multiple-sessions" ||
             action.id === "org.freedesktop.login1.power-off" ||
             action.id === "org.freedesktop.login1.power-off-multiple-sessions" ||
-            action.id === "org.freedesktop.login1.suspend" ||
-            action.id === "org.freedesktop.login1.suspend-multiple-sessions" ||
-            action.id === "org.freedesktop.login1.hibernate" ||
-            action.id === "org.freedesktop.login1.hibernate-multiple-sessions" ||
             action.id.indexOf("org.freedesktop.NetworkManager.") === 0 ||
             action.id.indexOf("org.freedesktop.timedate1.") === 0 ||
             action.id.indexOf("org.bluez.") === 0 ||
@@ -386,20 +382,20 @@ mkdir -p /etc/polkit-1/localauthority/50-local.d
 cat > /etc/polkit-1/localauthority/50-local.d/49-streaming-kiosk.pkla <<EOF
 [Streaming Kiosk Power, Wi-Fi, and Bluetooth Permissions]
 Identity=unix-user:${KIOSK_USER}
-Action=org.freedesktop.login1.reboot;org.freedesktop.login1.reboot-multiple-sessions;org.freedesktop.login1.power-off;org.freedesktop.login1.power-off-multiple-sessions;org.freedesktop.login1.suspend;org.freedesktop.login1.suspend-multiple-sessions;org.freedesktop.login1.hibernate;org.freedesktop.login1.hibernate-multiple-sessions;org.freedesktop.NetworkManager.*;org.freedesktop.timedate1.*;org.bluez.*
+Action=org.freedesktop.login1.reboot;org.freedesktop.login1.reboot-multiple-sessions;org.freedesktop.login1.power-off;org.freedesktop.login1.power-off-multiple-sessions;org.freedesktop.NetworkManager.*;org.freedesktop.timedate1.*;org.bluez.*
 ResultAny=yes
 ResultInactive=yes
 ResultActive=yes
 EOF
 
-# Sudoers rules for shutdown/suspend/hibernate/rfkill and root-owned helper scripts ONLY
+# Sudoers rules for shutdown/rfkill and root-owned helper scripts ONLY
 LIBEXEC_DIR="/usr/local/libexec/streaming-device"
 mkdir -p "${LIBEXEC_DIR}"
 chown root:root "${LIBEXEC_DIR}"
 chmod 0755 "${LIBEXEC_DIR}"
 
 cat > /etc/sudoers.d/streaming-kiosk <<EOF
-${KIOSK_USER} ALL=(root) NOPASSWD: /sbin/shutdown, /usr/sbin/rfkill, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, /usr/bin/systemctl suspend, /usr/bin/systemctl hibernate, ${LIBEXEC_DIR}/power-helper.sh, ${LIBEXEC_DIR}/network-helper.sh, ${LIBEXEC_DIR}/travel-router-helper.sh
+${KIOSK_USER} ALL=(root) NOPASSWD: /sbin/shutdown, /usr/sbin/rfkill, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, ${LIBEXEC_DIR}/power-helper.sh, ${LIBEXEC_DIR}/network-helper.sh, ${LIBEXEC_DIR}/travel-router-helper.sh
 EOF
 chmod 0440 /etc/sudoers.d/streaming-kiosk
 
