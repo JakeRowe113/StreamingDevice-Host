@@ -61,6 +61,7 @@
         enabled: true,
         remoteEnabled: true,
         remoteMediaKeys: true,
+        oskMode: 'auto',          // 'auto' | 'physical' | 'always'
         profile: 'auto',          // 'auto' | 'xbox' | 'playstation' | 'switch' | 'generic'
         confirmLayout: 'auto',    // 'auto' | 'standard' | 'nintendo'
         vibration: true,
@@ -1766,10 +1767,29 @@
             ? '•'.repeat(curVal.length)
             : curVal;
 
+        function switchOskToPhysicalKeyboard() {
+            const target = activeOskInput;
+            if (!target || target.__webviewTarget) return false;
+            closeOsk(true);
+            setNavActive(false);
+            try {
+                target.focus();
+                if (typeof target.setSelectionRange === 'function') {
+                    const t = String(target.type || 'text').toLowerCase();
+                    if (!['number', 'date', 'time', 'email'].includes(t)) {
+                        const len = String(target.value || '').length;
+                        target.setSelectionRange(len, len);
+                    }
+                }
+            } catch (e) {}
+            return true;
+        }
+
         oskOverlayEl.innerHTML = `
             <div class="gp-osk-box" onclick="event.stopPropagation()">
-                <div class="gp-osk-preview">
-                    <div class="gp-osk-input-mirror" id="gp-osk-mirror">${escapeHtml(displayVal) || `<span style="color:#666">${escapeHtml(placeholderText)}</span>`}</div>
+                <div class="gp-osk-preview" style="display:flex; align-items:center; gap:10px;">
+                    <div class="gp-osk-input-mirror" id="gp-osk-mirror" style="flex:1; cursor:text;" title="Click to type with physical keyboard">${escapeHtml(displayVal) || `<span style="color:#666">${escapeHtml(placeholderText)}</span>`}</div>
+                    ${!activeOskInput.__webviewTarget ? `<button type="button" class="gp-osk-key" id="gp-osk-physical-btn" style="flex:0 0 auto; padding:0 14px; font-size:0.82rem; color:#a1a1aa;" title="Switch to direct physical keyboard typing">⌨ Type with Keyboard</button>` : ''}
                 </div>
                 ${rows.map(row => `
                     <div class="gp-osk-row">
@@ -1789,6 +1809,15 @@
                 `).join('')}
             </div>
         `;
+
+        const mirrorEl = oskOverlayEl.querySelector('#gp-osk-mirror');
+        if (mirrorEl && activeOskInput && !activeOskInput.__webviewTarget) {
+            mirrorEl.onclick = () => switchOskToPhysicalKeyboard();
+        }
+        const physBtn = oskOverlayEl.querySelector('#gp-osk-physical-btn');
+        if (physBtn) {
+            physBtn.onclick = () => switchOskToPhysicalKeyboard();
+        }
 
         oskOverlayEl.querySelectorAll('[data-osk-key]').forEach(btn => {
             btn.onclick = () => {
@@ -2420,11 +2449,27 @@
                 el.click();
                 return;
             }
+            if (settings.oskMode === 'physical') {
+                setNavActive(false);
+                try {
+                    el.focus();
+                    if (typeof el.setSelectionRange === 'function' && !['number', 'date', 'time', 'email'].includes(t)) {
+                        const len = String(el.value || '').length;
+                        el.setSelectionRange(len, len);
+                    }
+                } catch (e) {}
+                return;
+            }
             openOsk(el);
             return;
         }
 
         if (el.tagName === 'TEXTAREA') {
+            if (settings.oskMode === 'physical') {
+                setNavActive(false);
+                try { el.focus(); } catch (e) {}
+                return;
+            }
             openOsk(el);
             return;
         }
@@ -3161,16 +3206,39 @@
 
         if (settings.remoteEnabled === false) return;
 
-        // Don't hijack typing inside text inputs (except Escape to exit input, or Up/Down on single-line inputs to escape focus trap)
+        // If the On-Screen Keyboard is open and the user starts typing on a physical keyboard,
+        // seamlessly dismiss the OSK and focus the real input so physical typing works naturally.
+        if (oskOverlayEl && oskOverlayEl.style.display === 'flex' && activeOskInput && !activeOskInput.__webviewTarget && settings.oskMode !== 'always') {
+            const isPrintable = key.length === 1 && !e.altKey && !e.ctrlKey && !e.metaKey;
+            const isEditShortcut = (e.ctrlKey || e.metaKey) && ['a', 'c', 'v', 'x', 'z'].includes(key.toLowerCase());
+            const isDirectEditKey = isPrintable || isEditShortcut || key === 'Backspace' || key === 'Delete';
+            if (isDirectEditKey) {
+                const target = activeOskInput;
+                closeOsk(true);
+                setNavActive(false);
+                try {
+                    target.focus();
+                    if (typeof target.setSelectionRange === 'function') {
+                        const t = String(target.type || 'text').toLowerCase();
+                        if (!['number', 'date', 'time', 'email'].includes(t)) {
+                            const len = String(target.value || '').length;
+                            target.setSelectionRange(len, len);
+                        }
+                    }
+                } catch (err) {}
+                return;
+            }
+        }
+
+        // Don't hijack typing inside text inputs (Escape unfocuses cleanly; Up/Down only escape when remote/gamepad nav is active)
         if (isEditableElementFocused()) {
             const active = document.activeElement;
             if (key === 'Escape') {
                 e.preventDefault();
                 if (active && active.blur) active.blur();
-                handleBack();
                 return;
             }
-            if (active && active.tagName === 'INPUT' && (key === 'ArrowUp' || key === 'ArrowDown')) {
+            if (navActive && active && active.tagName === 'INPUT' && (key === 'ArrowUp' || key === 'ArrowDown')) {
                 e.preventDefault();
                 if (active.blur) active.blur();
                 setFocus(active);

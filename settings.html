@@ -1408,6 +1408,18 @@
                 </div>
 
                 <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Text Input / On-Screen Keyboard</span>
+                        <span class="setting-sub">Choose whether text fields open the on-screen keyboard or focus directly for a physical keyboard</span>
+                    </div>
+                    <select id="ctrl-osk-mode-select" class="custom-select" aria-label="On-Screen Keyboard Mode" onchange="saveCtrlSetting('oskMode', this.value)">
+                        <option value="auto">Auto (OSK + Physical Keyboard)</option>
+                        <option value="physical">Physical Keyboard Only</option>
+                        <option value="always">Always On-Screen Keyboard</option>
+                    </select>
+                </div>
+
+                <div class="setting-row">
                     <span class="setting-label">Gamepad Navigation</span>
                     <label class="toggle-switch">
                         <input type="checkbox" id="ctrl-enabled-toggle" checked onchange="saveCtrlSetting('enabled', this.checked)">
@@ -4905,6 +4917,7 @@
                 enabled: true,
                 remoteEnabled: true,
                 remoteMediaKeys: true,
+                oskMode: 'auto',
                 profile: 'auto',
                 confirmLayout: 'auto',
                 vibration: true,
@@ -4929,6 +4942,8 @@
             if (remoteEn) remoteEn.checked = s.remoteEnabled !== false;
             const remoteMedia = document.getElementById('ctrl-remote-media-toggle');
             if (remoteMedia) remoteMedia.checked = s.remoteMediaKeys !== false;
+            const oskModeSel = document.getElementById('ctrl-osk-mode-select');
+            if (oskModeSel) oskModeSel.value = s.oskMode || 'auto';
             document.getElementById('ctrl-enabled-toggle').checked = !!s.enabled;
             document.getElementById('ctrl-profile-select').value = s.profile || 'auto';
             document.getElementById('ctrl-confirm-select').value = s.confirmLayout || 'auto';
