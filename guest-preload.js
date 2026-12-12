@@ -296,3 +296,200 @@ const shim = `
 try {
   webFrame.executeJavaScript(shim, false).catch(() => {});
 } catch (e) {}
+
+// --- Watch Together HTML5 <video> Sync Bridge ---
+let watchSyncBridgeInjected = false;
+const watchSyncBridgeCode = `
+(function() {
+  if (window.__roweWatchSyncBridge) return;
+  let active = false;
+  let trackedVideo = null;
+  let suppressUntil = 0;
+  let driftTimer = null;
+  let heartbeatTimer = null;
+  let scanTimer = null;
+  let baseRate = 1;
+
+  function findPrimaryVideo() {
+    const vids = Array.from(document.querySelectorAll('video'));
+    if (vids.length === 0) return null;
+    let best = null;
+    let bestScore = -1;
+    for (const v of vids) {
+      const rect = v.getBoundingClientRect();
+      const area = Math.max(0, rect.width) * Math.max(0, rect.height);
+      const readyBonus = v.readyState >= 1 ? 1000000 : 0;
+      const score = area + readyBonus + (v.duration > 0 ? 500000 : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        best = v;
+      }
+    }
+    return best;
+  }
+
+  function emitVideoEvent(eventName, video) {
+    if (!active || !video) return;
+    if (Date.now() < suppressUntil && eventName !== 'heartbeat') return;
+    try {
+      window.postMessage({
+        __roweWatchSyncOut: true,
+        event: eventName,
+        url: window.location.href,
+        playing: !video.paused && !video.ended,
+        currentTime: Number(video.currentTime) || 0,
+        playbackRate: Number(baseRate || video.playbackRate) || 1
+      }, '*');
+    } catch (e) {}
+  }
+
+  const onPlay = (e) => emitVideoEvent('play', e.target);
+  const onPause = (e) => emitVideoEvent('pause', e.target);
+  const onSeeked = (e) => emitVideoEvent('seek', e.target);
+  const onRateChange = (e) => {
+    if (Date.now() < suppressUntil) return;
+    baseRate = Number(e.target.playbackRate) || 1;
+    emitVideoEvent('rate', e.target);
+  };
+
+  function bindVideo(v) {
+    if (trackedVideo === v) return;
+    if (trackedVideo) {
+      trackedVideo.removeEventListener('play', onPlay);
+      trackedVideo.removeEventListener('pause', onPause);
+      trackedVideo.removeEventListener('seeked', onSeeked);
+      trackedVideo.removeEventListener('ratechange', onRateChange);
+    }
+    trackedVideo = v;
+    if (trackedVideo) {
+      trackedVideo.addEventListener('play', onPlay);
+      trackedVideo.addEventListener('pause', onPause);
+      trackedVideo.addEventListener('seeked', onSeeked);
+      trackedVideo.addEventListener('ratechange', onRateChange);
+    }
+  }
+
+  function setActive(isActive) {
+    active = Boolean(isActive);
+    if (active) {
+      bindVideo(findPrimaryVideo());
+      if (!scanTimer) {
+        scanTimer = setInterval(() => {
+          if (!active) return;
+          const v = findPrimaryVideo();
+          if (v && v !== trackedVideo) bindVideo(v);
+        }, 1200);
+      }
+      if (!heartbeatTimer) {
+        heartbeatTimer = setInterval(() => {
+          if (!active) return;
+          const v = trackedVideo || findPrimaryVideo();
+          if (v && !v.paused && !v.ended && v.readyState >= 2) {
+            emitVideoEvent('heartbeat', v);
+          }
+        }, 2000);
+      }
+    } else {
+      if (scanTimer) { clearInterval(scanTimer); scanTimer = null; }
+      if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+      if (driftTimer) { clearTimeout(driftTimer); driftTimer = null; }
+      if (trackedVideo && trackedVideo.playbackRate !== baseRate) {
+        try { trackedVideo.playbackRate = baseRate || 1; } catch (e) {}
+      }
+      bindVideo(null);
+    }
+  }
+
+  function applyState(payload) {
+    if (!payload || !payload.state) return;
+    const st = payload.state;
+    const clockOffsetMs = Number(payload.clockOffsetMs) || 0;
+    const v = findPrimaryVideo();
+    if (!v) return;
+    bindVideo(v);
+
+    const rate = Number(st.playbackRate) || 1;
+    baseRate = rate;
+    const nowInHostClock = Date.now() + clockOffsetMs;
+    const elapsedSec = st.playing && st.hostTimeMs
+      ? Math.max(0, (nowInHostClock - Number(st.hostTimeMs)) / 1000)
+      : 0;
+    let targetTime = (Number(st.currentTime) || 0) + (elapsedSec * rate);
+    if (Number.isFinite(v.duration) && v.duration > 0) {
+      targetTime = Math.min(Math.max(0, targetTime), v.duration);
+    }
+
+    suppressUntil = Date.now() + 450;
+    if (driftTimer) { clearTimeout(driftTimer); driftTimer = null; }
+
+    const drift = targetTime - (Number(v.currentTime) || 0);
+    const absDrift = Math.abs(drift);
+    const forceSeek = st.event === 'seek' || !st.playing;
+
+    if (absDrift > 0.35 || (forceSeek && absDrift > 0.12)) {
+      try { v.currentTime = targetTime; } catch (e) {}
+      try { v.playbackRate = rate; } catch (e) {}
+    } else if (st.playing && absDrift > 0.06) {
+      // Smooth micro-drift correction without audio/video seek stutter
+      const nudge = drift > 0 ? Math.min(rate * 1.05, rate + 0.05) : Math.max(rate * 0.95, rate - 0.05);
+      try { v.playbackRate = nudge; } catch (e) {}
+      driftTimer = setTimeout(() => {
+        suppressUntil = Date.now() + 180;
+        try { if (trackedVideo) trackedVideo.playbackRate = rate; } catch (e) {}
+      }, Math.min(1400, Math.max(300, Math.round((absDrift / 0.05) * 1000))));
+    } else {
+      try { if (Math.abs(v.playbackRate - rate) > 0.005) v.playbackRate = rate; } catch (e) {}
+    }
+
+    if (st.playing && v.paused) {
+      try {
+        const p = v.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch (e) {}
+    } else if (!st.playing && !v.paused) {
+      try { v.pause(); } catch (e) {}
+    }
+  }
+
+  window.__roweWatchSyncBridge = { setActive, applyState };
+})();
+`;
+
+function ensureWatchSyncBridge() {
+  if (watchSyncBridgeInjected) return Promise.resolve();
+  watchSyncBridgeInjected = true;
+  return webFrame.executeJavaScript(watchSyncBridgeCode, false).catch(() => {
+    watchSyncBridgeInjected = false;
+  });
+}
+
+window.addEventListener('message', (event) => {
+  if (event.source !== window || !event.data || !event.data.__roweWatchSyncOut) return;
+  try {
+    ipcRenderer.send('watch-sync-video-event', {
+      event: event.data.event,
+      url: event.data.url,
+      playing: event.data.playing,
+      currentTime: event.data.currentTime,
+      playbackRate: event.data.playbackRate
+    });
+  } catch (e) {}
+});
+
+ipcRenderer.on('watch-sync-active', (_e, isActive) => {
+  ensureWatchSyncBridge().then(() => {
+    webFrame.executeJavaScript(
+      `window.__roweWatchSyncBridge && window.__roweWatchSyncBridge.setActive(${Boolean(isActive)});`,
+      false
+    ).catch(() => {});
+  });
+});
+
+ipcRenderer.on('watch-sync-command', (_e, payload) => {
+  ensureWatchSyncBridge().then(() => {
+    webFrame.executeJavaScript(
+      `window.__roweWatchSyncBridge && window.__roweWatchSyncBridge.applyState(${JSON.stringify(payload)});`,
+      false
+    ).catch(() => {});
+  });
+});

@@ -606,11 +606,17 @@ function createPhoneRemoteServer(options = {}) {
 
         if (req.method === 'GET' && urlPath === '/api/info') {
             resolveNetworkInfo(actualPort).then(info => {
+                let deviceName = os.hostname() || 'Rowe TV';
+                try {
+                    const disk = readSettingsDisk(settingsFile);
+                    const savedName = (disk.system_device_name || disk.system_cast_device_name || '').trim();
+                    if (savedName) deviceName = savedName;
+                } catch (e) {}
                 res.writeHead(200, {
                     'Content-Type': 'application/json',
                     'Cache-Control': 'no-store'
                 });
-                res.end(JSON.stringify(Object.assign({}, info, { clients: clients.size })));
+                res.end(JSON.stringify(Object.assign({}, info, { clients: clients.size, deviceName })));
             }).catch(() => {
                 res.writeHead(500, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ ok: false }));

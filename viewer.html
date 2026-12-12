@@ -188,11 +188,43 @@
             cursor: grabbing;
         }
 
+        #watch-sync-pill {
+            position: fixed;
+            top: 18px;
+            right: 20px;
+            z-index: 9997;
+            display: none;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 14px;
+            border-radius: 999px;
+            background: rgba(10, 10, 12, 0.82);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            color: #e4e4e7;
+            font-size: 0.78rem;
+            font-weight: 600;
+            letter-spacing: 0.01em;
+            pointer-events: none;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+        }
+
+        #watch-sync-pill .sync-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #38bdf8;
+            box-shadow: 0 0 8px #38bdf8;
+        }
+
     </style>
 </head>
 <body>
 
     <webview id="viewer-frame" allowpopups plugins></webview>
+
+    <div id="watch-sync-pill"><span class="sync-dot"></span><span id="watch-sync-pill-text">Watch Together</span></div>
 
     <div id="hover-trigger"></div>
 
@@ -264,7 +296,13 @@
 
         const chromeVer = (typeof process !== 'undefined' && process.versions && process.versions.chrome) ? process.versions.chrome : '134.0.0.0';
         if (isTv) {
-            const rawCastName = (localStorage.getItem('system_cast_device_name') || 'Rowe TV')
+            let defaultHostName = 'Rowe TV';
+            try {
+                const { ipcRenderer } = require('electron');
+                const fromMain = ipcRenderer.sendSync('get-device-name');
+                if (typeof fromMain === 'string' && fromMain.trim()) defaultHostName = fromMain.trim();
+            } catch (e) {}
+            const rawCastName = (localStorage.getItem('system_device_name') || localStorage.getItem('system_cast_device_name') || defaultHostName)
                 .replace(/[(),;\r\n]+/g, ' ')
                 .replace(/\s+/g, ' ')
                 .trim() || 'Rowe TV';
@@ -466,6 +504,30 @@
             document.removeEventListener('mouseup', stopDrag);
             resetHideTimer(); // Resume auto-hide after dropping
         }
+
+        // --- Watch Together Live Sync Pill ---
+        (function initWatchSyncPill() {
+            const pill = document.getElementById('watch-sync-pill');
+            const pillText = document.getElementById('watch-sync-pill-text');
+            if (!pill || !pillText) return;
+            const updatePill = (st) => {
+                if (!st || !st.active) {
+                    pill.style.display = 'none';
+                    return;
+                }
+                const count = Number(st.peerCount || 1);
+                const roleLabel = st.role === 'host'
+                    ? (st.roomCode ? `Host • Code ${st.roomCode}` : 'Host')
+                    : (st.hostInfo && st.hostInfo.deviceName ? `Synced • ${st.hostInfo.deviceName}` : 'Synced');
+                pillText.textContent = `${roleLabel} (${count})`;
+                pill.style.display = 'flex';
+            };
+            try {
+                const { ipcRenderer } = require('electron');
+                ipcRenderer.invoke('watch-sync-get-status').then(updatePill).catch(() => {});
+                ipcRenderer.on('watch-sync-status', (_e, st) => updatePill(st));
+            } catch (e) {}
+        })();
     </script>
     <script src="controller.js"></script>
 </body>

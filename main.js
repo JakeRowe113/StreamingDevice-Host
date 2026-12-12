@@ -8,6 +8,7 @@ const updater = require('./updater');
 const plugins = require('./plugins');
 const networkContext = require('./network-context');
 const { createPhoneRemoteServer } = require('./remote/remote-server');
+const { WatchSyncEngine } = require('./watch-sync');
 
 const ROOT_LIBEXEC_DIR = '/usr/local/libexec/streaming-device';
 
@@ -166,24 +167,43 @@ let mainWindow = null;
 let chromeFlyoutWindow = null;
 let chromeFlyoutTimers = [];
 let activeGuestWebContents = null;
-let cachedCastDeviceName = null;
+let watchSyncEngine = null;
+let suppressRemoteNavUntil = 0;
+let cachedDeviceName = null;
 
-function getCastDeviceName() {
-  if (cachedCastDeviceName) return cachedCastDeviceName;
+function slugifyHostname(rawName) {
+  return String(rawName || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 63);
+}
+
+function getDeviceName() {
+  if (cachedDeviceName) return cachedDeviceName;
   try {
     const settingsPath = path.join(os.homedir(), '.config', 'streaming-device', 'settings.json');
     if (fs.existsSync(settingsPath)) {
       const saved = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
-      const raw = saved && typeof saved.system_cast_device_name === 'string'
-        ? saved.system_cast_device_name.trim()
-        : '';
+      const raw = saved && typeof saved.system_device_name === 'string' && saved.system_device_name.trim()
+        ? saved.system_device_name.trim()
+        : (saved && typeof saved.system_cast_device_name === 'string' ? saved.system_cast_device_name.trim() : '');
       if (raw) {
-        cachedCastDeviceName = raw;
-        return cachedCastDeviceName;
+        cachedDeviceName = raw;
+        return cachedDeviceName;
       }
     }
   } catch (e) {}
+  try {
+    const host = (os.hostname() || '').trim();
+    if (host && host.toLowerCase() !== 'localhost') return host;
+  } catch (e) {}
   return 'Rowe TV';
+}
+
+function getCastDeviceName() {
+  return getDeviceName();
 }
 let viewerFlyoutOpen = false;
 let phoneRemoteServer = null;
@@ -536,10 +556,42 @@ function createWindow () {
       wc.setUserAgent(CLEAN_CHROME_UA);
     }
     attachRemoteKeyIntercept(wc, true);
+
+    // Watch Together sync hooks for guest webviews
+    const reportGuestNav = (_e, navUrl) => {
+      if (!watchSyncEngine || watchSyncEngine.role === 'idle') return;
+      if (Date.now() < suppressRemoteNavUntil) return;
+      if (!navUrl || !/^https?:\/\//i.test(navUrl)) return;
+      const uaNow = typeof wc.getUserAgent === 'function' ? wc.getUserAgent() : '';
+      const isTvMode = uaNow.includes('SMART-TV') || uaNow.includes('Cobalt/') || /youtube\.com\/tv/i.test(navUrl);
+      watchSyncEngine.reportLocalUrlChange(navUrl, isTvMode ? 'tv' : '');
+    };
+    wc.on('did-navigate', reportGuestNav);
+    wc.on('did-navigate-in-page', reportGuestNav);
+    wc.on('dom-ready', () => {
+      if (watchSyncEngine && watchSyncEngine.role !== 'idle') {
+        try { wc.send('watch-sync-active', true); } catch (e) {}
+        if (watchSyncEngine.roomState && watchSyncEngine.roomState.hostTimeMs) {
+          setTimeout(() => {
+            if (!wc.isDestroyed() && watchSyncEngine && watchSyncEngine.role !== 'idle') {
+              try {
+                wc.send('watch-sync-command', {
+                  state: watchSyncEngine.roomState,
+                  clockOffsetMs: watchSyncEngine.clockOffsetMs || 0
+                });
+              } catch (e) {}
+            }
+          }, 600);
+        }
+      }
+    });
   });
 
   mainWindow.on('closed', () => {
     destroyChromeFlyoutWindow();
+    if (watchSyncEngine) {
+      try { watchSyncEngine.leaveRoom(); watchSyncEngine.stopDiscovery(); } catch (e) {}
+    }
     activeGuestWebContents = null;
     viewerFlyoutOpen = false;
     mainWindow = null;
@@ -1653,13 +1705,62 @@ app.whenReady().then(async () => {
     viewerFlyoutOpen = Boolean(isVisible);
   });
 
+  ipcMain.on('get-device-name', (event) => {
+    event.returnValue = getDeviceName();
+  });
+
   ipcMain.on('get-cast-device-name', (event) => {
-    event.returnValue = getCastDeviceName();
+    event.returnValue = getDeviceName();
   });
 
   ipcMain.on('set-cast-device-name', (_event, name) => {
     const cleaned = String(name || '').trim();
-    cachedCastDeviceName = cleaned || 'Rowe TV';
+    cachedDeviceName = cleaned || null;
+  });
+
+  ipcMain.handle('set-device-name', async (_event, payload = {}) => {
+    const cleaned = String(payload && payload.name !== undefined ? payload.name : payload || '').trim();
+    const syncHostname = Boolean(payload && payload.syncHostname);
+    cachedDeviceName = cleaned || null;
+    const effectiveName = getDeviceName();
+
+    let hostnameSynced = false;
+    let hostnameError = '';
+    let currentHostname = '';
+    try { currentHostname = os.hostname() || ''; } catch (e) {}
+
+    if (syncHostname && process.platform === 'linux') {
+      const slug = slugifyHostname(effectiveName);
+      if (slug) {
+        const tryHostnamectl = (bin, args) => new Promise((resolve) => {
+          execFile(bin, args, { timeout: 5000 }, (err, _out, stderr) => {
+            resolve({ ok: !err, stderr: (stderr || (err && err.message) || '').trim() });
+          });
+        });
+        let res = await tryHostnamectl('hostnamectl', ['set-hostname', slug]);
+        if (!res.ok) {
+          res = await tryHostnamectl('sudo', ['-n', 'hostnamectl', 'set-hostname', slug]);
+        }
+        if (res.ok) {
+          hostnameSynced = true;
+          currentHostname = slug;
+        } else {
+          hostnameError = res.stderr || 'Insufficient permissions to change OS hostname.';
+        }
+      }
+    }
+
+    if (watchSyncEngine && typeof watchSyncEngine.setDeviceName === 'function') {
+      watchSyncEngine.setDeviceName(effectiveName);
+    }
+
+    return {
+      ok: true,
+      deviceName: effectiveName,
+      hostname: currentHostname,
+      hostnameSynced,
+      hostnameError
+    };
   });
 
   ipcMain.on('chrome-flyout-state', (_event, isVisible) => {
@@ -1703,6 +1804,78 @@ app.whenReady().then(async () => {
       return { ok: true };
     }
     return { ok: false };
+  });
+
+  // Watch Together LAN Sync Engine
+  watchSyncEngine = new WatchSyncEngine({ deviceName: getDeviceName() });
+  watchSyncEngine.on('status', (status) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      try { mainWindow.webContents.send('watch-sync-status', status); } catch (e) {}
+    }
+    if (activeGuestWebContents && !activeGuestWebContents.isDestroyed()) {
+      try { activeGuestWebContents.send('watch-sync-active', Boolean(status && status.active)); } catch (e) {}
+    }
+  });
+  watchSyncEngine.on('apply-state', (state) => {
+    if (activeGuestWebContents && !activeGuestWebContents.isDestroyed()) {
+      try {
+        activeGuestWebContents.send('watch-sync-command', {
+          state,
+          clockOffsetMs: watchSyncEngine.clockOffsetMs || 0
+        });
+      } catch (e) {}
+    }
+  });
+  watchSyncEngine.on('navigate', ({ url, ua }) => {
+    if (!url || !/^https?:\/\//i.test(url)) return;
+    if (!mainWindow || mainWindow.isDestroyed() || isOnLoginScreen()) return;
+    suppressRemoteNavUntil = Date.now() + 2500;
+    const query = { url };
+    if (ua === 'tv' || /youtube\.com\/tv/i.test(url)) query.ua = 'tv';
+    mainWindow.loadFile(path.join(__dirname, 'viewer.html'), { query }).catch(() => {});
+  });
+
+  ipcMain.handle('watch-sync-get-status', () => {
+    watchSyncEngine.startDiscovery();
+    return watchSyncEngine.getStatus();
+  });
+
+  ipcMain.handle('watch-sync-host', async (_event, opts = {}) => {
+    return await watchSyncEngine.hostRoom(opts);
+  });
+
+  ipcMain.handle('watch-sync-join', async (_event, opts = {}) => {
+    return await watchSyncEngine.joinRoom(opts);
+  });
+
+  ipcMain.handle('watch-sync-leave', () => {
+    watchSyncEngine.leaveRoom();
+    return { ok: true, status: watchSyncEngine.getStatus() };
+  });
+
+  ipcMain.handle('watch-sync-update-settings', (_event, opts = {}) => {
+    return watchSyncEngine.updateRoomSettings(opts);
+  });
+
+  ipcMain.handle('watch-sync-launch-url', (_event, payload = {}) => {
+    const url = String(payload.url || '').trim();
+    const ua = String(payload.ua || '').trim();
+    if (!/^https?:\/\//i.test(url)) return { ok: false, message: 'Invalid URL.' };
+    if (watchSyncEngine && watchSyncEngine.role !== 'idle') {
+      watchSyncEngine.reportLocalUrlChange(url, ua);
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      suppressRemoteNavUntil = Date.now() + 2500;
+      const query = { url };
+      if (ua === 'tv' || /youtube\.com\/tv/i.test(url)) query.ua = 'tv';
+      mainWindow.loadFile(path.join(__dirname, 'viewer.html'), { query }).catch(() => {});
+    }
+    return { ok: true };
+  });
+
+  ipcMain.on('watch-sync-video-event', (_event, evt) => {
+    if (!watchSyncEngine || watchSyncEngine.role === 'idle') return;
+    watchSyncEngine.reportLocalVideoEvent(evt);
   });
 
   ipcMain.handle('get-phone-remote-info', async () => {

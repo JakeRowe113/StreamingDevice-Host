@@ -51,6 +51,8 @@
         'system_usb_wake_enabled',
         'system_timezone',
         'system_time_format',
+        'system_device_name',
+        'system_device_name_sync_hostname',
         'system_cast_device_name',
         'clock_alarms_v1',
         'clock_timer_v1',

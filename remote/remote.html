@@ -1293,7 +1293,7 @@
                 <circle cx="12" cy="9" r="2.2"></circle>
                 <line x1="12" y1="15" x2="12.01" y2="15"></line>
             </svg>
-            <span>TV Remote</span>
+            <span id="remote-brand-name">TV Remote</span>
         </div>
         <div class="status-pill">
             <span class="status-dot" id="status-dot"></span>
@@ -1792,6 +1792,16 @@
             const label = document.getElementById('status-text');
             if (dot) dot.classList.toggle('connected', connected);
             if (label) label.textContent = text;
+            if (connected && !window.__remoteDeviceNameLoaded) {
+                window.__remoteDeviceNameLoaded = true;
+                apiFetch('/api/info').then(r => r.json()).then(info => {
+                    if (info && info.deviceName) {
+                        const brandEl = document.getElementById('remote-brand-name');
+                        if (brandEl) brandEl.textContent = info.deviceName;
+                        document.title = `${info.deviceName} — Remote`;
+                    }
+                }).catch(() => { window.__remoteDeviceNameLoaded = false; });
+            }
         }
 
         function connectWs() {

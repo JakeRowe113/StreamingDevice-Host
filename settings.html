@@ -876,6 +876,30 @@
                 </div>
             </div>
 
+            <!-- DEVICE NAME CARD -->
+            <div class="settings-card">
+                <div class="setting-row" style="gap: 12px; flex-wrap: wrap;">
+                    <div>
+                        <span class="setting-label">Device Name</span>
+                        <span class="setting-sub">Used across YouTube Cast, Phone Remote, Watch Together, and System settings</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <input type="text" id="system-device-name" class="api-input" style="max-width: 220px;" placeholder="e.g. Living Room TV" autocomplete="off" oninput="updateDeviceHostnamePreview()" onkeydown="if(event.key==='Enter') saveDeviceNameSetting()">
+                        <button class="btn-mini primary" onclick="saveDeviceNameSetting()">Save</button>
+                    </div>
+                </div>
+                <div class="setting-row">
+                    <div>
+                        <span class="setting-label">Sync OS Hostname</span>
+                        <span class="setting-sub" id="system-device-hostname-preview">Updates Linux hostname via hostnamectl</span>
+                    </div>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="system-device-name-sync-hostname" onchange="onDeviceHostnameSyncToggle()">
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+            </div>
+
             <!-- GITHUB SELF-UPDATER CARD -->
             <div class="settings-card">
                 <div class="setting-row">
@@ -1726,19 +1750,6 @@
                 </div>
             </div>
 
-            <div class="settings-card">
-                <div class="setting-row" style="gap: 12px; flex-wrap: wrap;">
-                    <div>
-                        <span class="setting-label">YouTube Cast Name</span>
-                        <span class="setting-sub">Device name shown in the YouTube Cast / Link with TV menu</span>
-                    </div>
-                    <div style="display: flex; align-items: center; gap: 8px;">
-                        <input type="text" id="system-cast-device-name" class="api-input" style="max-width: 220px;" placeholder="Rowe TV" autocomplete="off" onkeydown="if(event.key==='Enter') saveCastDeviceName()">
-                        <button class="btn-mini primary" onclick="saveCastDeviceName()">Save</button>
-                    </div>
-                </div>
-            </div>
-
             <div class="controls">
                 <button class="btn btn-primary" onclick="saveApiConfigSettings()">Save</button>
                 <button class="btn" onclick="testAllApiConnections()">Test All</button>
@@ -2501,26 +2512,76 @@
             notifySettingToast('Clock Format Saved', `Clock format set to ${label}.`);
         }
 
-        function initCastDeviceNameUi() {
-            const input = document.getElementById('system-cast-device-name');
-            if (!input) return;
-            const saved = (localStorage.getItem('system_cast_device_name') || '').trim();
-            input.value = saved || 'Rowe TV';
+        function slugifyDeviceHostname(raw) {
+            return String(raw || '')
+                .toLowerCase()
+                .replace(/[^a-z0-9-]+/g, '-')
+                .replace(/-+/g, '-')
+                .replace(/^-+|-+$/g, '')
+                .slice(0, 63);
         }
 
-        function saveCastDeviceName() {
-            const input = document.getElementById('system-cast-device-name');
+        function updateDeviceHostnamePreview() {
+            const input = document.getElementById('system-device-name');
+            const preview = document.getElementById('system-device-hostname-preview');
+            if (!preview) return;
+            const currentHost = (typeof os !== 'undefined' && typeof os.hostname === 'function') ? os.hostname() : '';
+            const slug = slugifyDeviceHostname(input ? input.value : '') || slugifyDeviceHostname(currentHost) || 'rowe-tv';
+            preview.innerText = `Current hostname: ${currentHost || '--'} → will set to "${slug}"`;
+        }
+
+        function onDeviceHostnameSyncToggle() {
+            const toggle = document.getElementById('system-device-name-sync-hostname');
+            if (!toggle) return;
+            localStorage.setItem('system_device_name_sync_hostname', toggle.checked ? 'true' : 'false');
+            updateDeviceHostnamePreview();
+        }
+
+        function initDeviceNameUi() {
+            const input = document.getElementById('system-device-name');
+            const toggle = document.getElementById('system-device-name-sync-hostname');
+            const hostFallback = (typeof os !== 'undefined' && typeof os.hostname === 'function' && os.hostname()) ? os.hostname() : 'Rowe TV';
+            if (input) {
+                const saved = (localStorage.getItem('system_device_name') || localStorage.getItem('system_cast_device_name') || '').trim();
+                input.value = saved || hostFallback;
+                input.placeholder = hostFallback;
+            }
+            if (toggle) {
+                toggle.checked = localStorage.getItem('system_device_name_sync_hostname') === 'true';
+            }
+            updateDeviceHostnamePreview();
+        }
+
+        async function saveDeviceNameSetting() {
+            const input = document.getElementById('system-device-name');
+            const toggle = document.getElementById('system-device-name-sync-hostname');
             if (!input) return;
-            const val = input.value.trim() || 'Rowe TV';
+            const hostFallback = (typeof os !== 'undefined' && typeof os.hostname === 'function' && os.hostname()) ? os.hostname() : 'Rowe TV';
+            const val = input.value.trim() || hostFallback;
+            const syncHostname = Boolean(toggle && toggle.checked);
             input.value = val;
+            localStorage.setItem('system_device_name', val);
             localStorage.setItem('system_cast_device_name', val);
+            localStorage.setItem('system_device_name_sync_hostname', syncHostname ? 'true' : 'false');
+
             try {
                 const { ipcRenderer } = require('electron');
-                ipcRenderer.send('set-cast-device-name', val);
-            } catch (e) {}
-            notifySettingToast('Cast Name Saved', `YouTube TV will appear as "${val}". Reopen YouTube to apply.`);
+                const res = await ipcRenderer.invoke('set-device-name', { name: val, syncHostname });
+                if (res && res.hostnameSynced) {
+                    const netHostEl = document.getElementById('net-hostname');
+                    if (netHostEl && res.hostname) netHostEl.innerText = res.hostname;
+                    updateDeviceHostnamePreview();
+                    notifySettingToast('Device Name & Hostname Saved', `Device set to "${val}" (hostname: ${res.hostname}).`);
+                } else if (syncHostname && res && res.hostnameError) {
+                    notifySettingToast('Device Name Saved (Hostname Skipped)', `App name set to "${val}". OS hostname requires polkit/sudoers permission.`);
+                } else {
+                    notifySettingToast('Device Name Saved', `Device name set to "${val}" across YouTube Cast, Remote, and Plugins.`);
+                }
+            } catch (e) {
+                notifySettingToast('Device Name Saved', `Device name set to "${val}".`);
+            }
         }
-        initCastDeviceNameUi();
+        initDeviceNameUi();
 
         async function onNtpToggle() {
             const ntpToggle = document.getElementById('system-ntp-toggle');
@@ -5638,6 +5699,8 @@
 
                 const iconInner = p.svgIcon === 'router'
                     ? `<svg viewBox="0 0 24 24" style="width: 22px; height: 22px; stroke: #4ade80; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="M8.5 11.5a5 5 0 0 1 7 0"></path><path d="M10.5 14a2 2 0 0 1 3 0"></path><line x1="12" y1="16.5" x2="12.01" y2="16.5"></line></svg>`
+                    : p.svgIcon === 'sync'
+                    ? `<svg viewBox="0 0 24 24" style="width: 22px; height: 22px; stroke: #38bdf8; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;"><rect x="2" y="4" width="13" height="10" rx="2"></rect><path d="M8 14v3M5 17h6"></path><rect x="11" y="10" width="11" height="9" rx="2" fill="#111114"></rect><polygon points="15.2 13 18.2 14.5 15.2 16" fill="#38bdf8" stroke="none"></polygon></svg>`
                     : `<img src="${escapeUiText(p.logo)}" alt="${escapeUiText(p.name)}" style="width: 100%; height: 100%; object-fit: contain;">`;
 
                 const logDisplay = (busy || logs.length > 0) ? 'block' : 'none';
