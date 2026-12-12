@@ -166,6 +166,25 @@ let mainWindow = null;
 let chromeFlyoutWindow = null;
 let chromeFlyoutTimers = [];
 let activeGuestWebContents = null;
+let cachedCastDeviceName = null;
+
+function getCastDeviceName() {
+  if (cachedCastDeviceName) return cachedCastDeviceName;
+  try {
+    const settingsPath = path.join(os.homedir(), '.config', 'streaming-device', 'settings.json');
+    if (fs.existsSync(settingsPath)) {
+      const saved = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+      const raw = saved && typeof saved.system_cast_device_name === 'string'
+        ? saved.system_cast_device_name.trim()
+        : '';
+      if (raw) {
+        cachedCastDeviceName = raw;
+        return cachedCastDeviceName;
+      }
+    }
+  } catch (e) {}
+  return 'Rowe TV';
+}
 let viewerFlyoutOpen = false;
 let phoneRemoteServer = null;
 const phoneCursor = { x: 640, y: 360, initialized: false };
@@ -1632,6 +1651,15 @@ app.whenReady().then(async () => {
 
   ipcMain.on('viewer-flyout-state', (_event, isVisible) => {
     viewerFlyoutOpen = Boolean(isVisible);
+  });
+
+  ipcMain.on('get-cast-device-name', (event) => {
+    event.returnValue = getCastDeviceName();
+  });
+
+  ipcMain.on('set-cast-device-name', (_event, name) => {
+    const cleaned = String(name || '').trim();
+    cachedCastDeviceName = cleaned || 'Rowe TV';
   });
 
   ipcMain.on('chrome-flyout-state', (_event, isVisible) => {

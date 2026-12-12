@@ -1726,6 +1726,19 @@
                 </div>
             </div>
 
+            <div class="settings-card">
+                <div class="setting-row" style="gap: 12px; flex-wrap: wrap;">
+                    <div>
+                        <span class="setting-label">YouTube Cast Name</span>
+                        <span class="setting-sub">Device name shown in the YouTube Cast / Link with TV menu</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <input type="text" id="system-cast-device-name" class="api-input" style="max-width: 220px;" placeholder="Rowe TV" autocomplete="off" onkeydown="if(event.key==='Enter') saveCastDeviceName()">
+                        <button class="btn-mini primary" onclick="saveCastDeviceName()">Save</button>
+                    </div>
+                </div>
+            </div>
+
             <div class="controls">
                 <button class="btn btn-primary" onclick="saveApiConfigSettings()">Save</button>
                 <button class="btn" onclick="testAllApiConnections()">Test All</button>
@@ -2487,6 +2500,27 @@
             const label = fmtSel.options[fmtSel.selectedIndex] ? fmtSel.options[fmtSel.selectedIndex].text : fmtSel.value;
             notifySettingToast('Clock Format Saved', `Clock format set to ${label}.`);
         }
+
+        function initCastDeviceNameUi() {
+            const input = document.getElementById('system-cast-device-name');
+            if (!input) return;
+            const saved = (localStorage.getItem('system_cast_device_name') || '').trim();
+            input.value = saved || 'Rowe TV';
+        }
+
+        function saveCastDeviceName() {
+            const input = document.getElementById('system-cast-device-name');
+            if (!input) return;
+            const val = input.value.trim() || 'Rowe TV';
+            input.value = val;
+            localStorage.setItem('system_cast_device_name', val);
+            try {
+                const { ipcRenderer } = require('electron');
+                ipcRenderer.send('set-cast-device-name', val);
+            } catch (e) {}
+            notifySettingToast('Cast Name Saved', `YouTube TV will appear as "${val}". Reopen YouTube to apply.`);
+        }
+        initCastDeviceNameUi();
 
         async function onNtpToggle() {
             const ntpToggle = document.getElementById('system-ntp-toggle');
