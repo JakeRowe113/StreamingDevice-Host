@@ -3624,13 +3624,19 @@
             const sub = document.getElementById('audio-sink-sub');
             if (!select) return;
 
-            const [jsonRes, defRes] = await Promise.all([
+            const [jsonRes, cardsRes, defRes] = await Promise.all([
                 runAudioCmd('pactl', ['-f', 'json', 'list', 'sinks'], 4000),
+                runAudioCmd('pactl', ['-f', 'json', 'list', 'cards'], 4000),
                 runAudioCmd('pactl', ['get-default-sink'], 3000)
             ]);
 
             const defaultSink = defRes.ok ? defRes.stdout.trim() : '';
-            const sinks = [];
+            const options = [];
+            const activeCardIds = new Set();
+
+            const cleanCardLabel = (raw) => String(raw || '')
+                .replace(/\s+(Analog Stereo|Digital Stereo(?:\s*\([^)]+\))?|Pro Audio)$/i, '')
+                .trim();
 
             if (jsonRes.ok && jsonRes.stdout.trim()) {
                 try {
@@ -3638,33 +3644,104 @@
                     if (Array.isArray(parsed)) {
                         parsed.forEach(s => {
                             if (!s || !s.name) return;
-                            const desc = s.description || (s.properties && (s.properties['device.description'] || s.properties['node.nick'])) || s.name;
-                            sinks.push({ name: s.name, label: desc });
+                            if (s.properties && s.properties['device.name']) {
+                                activeCardIds.add(String(s.properties['device.name']));
+                            }
+                            const baseDesc = s.description || (s.properties && (s.properties['device.description'] || s.properties['node.nick'])) || s.name;
+                            const shortDesc = cleanCardLabel(baseDesc) || baseDesc;
+                            const ports = Array.isArray(s.ports) ? s.ports : [];
+                            const usablePorts = ports.filter(p =>
+                                p && p.name && (p.availability !== 'not available' || p.name === s.active_port)
+                            );
+
+                            if (usablePorts.length > 0) {
+                                usablePorts.forEach(p => {
+                                    const portDesc = (p.description || p.name).trim();
+                                    const label = shortDesc && !portDesc.toLowerCase().includes(shortDesc.toLowerCase())
+                                        ? `${portDesc} — ${shortDesc}`
+                                        : portDesc;
+                                    const isSelected = (s.name === defaultSink) && (!s.active_port || p.name === s.active_port);
+                                    options.push({
+                                        value: `port::${s.name}::${p.name}`,
+                                        label,
+                                        selected: isSelected
+                                    });
+                                });
+                            } else {
+                                options.push({
+                                    value: s.name,
+                                    label: baseDesc,
+                                    selected: s.name === defaultSink
+                                });
+                            }
                         });
                     }
                 } catch (e) {}
             }
 
-            if (sinks.length === 0) {
+            // Also surface available output ports on cards whose active profile is currently "off" or not exposing them
+            if (cardsRes.ok && cardsRes.stdout.trim()) {
+                try {
+                    const cards = JSON.parse(cardsRes.stdout);
+                    if (Array.isArray(cards)) {
+                        const existingPortLabels = new Set(options.map(o => o.label.toLowerCase()));
+                        cards.forEach(c => {
+                            if (!c || !c.name || !c.ports) return;
+                            const cardDesc = cleanCardLabel((c.properties && (c.properties['device.description'] || c.properties['device.nick'])) || c.name);
+                            const profiles = c.profiles || {};
+                            Object.entries(c.ports).forEach(([portName, portInfo]) => {
+                                if (!portInfo || portInfo.type === 'Mic' || /input/i.test(portName)) return;
+                                if (portInfo.availability === 'not available') return;
+                                const portDesc = (portInfo.description || portName).trim();
+                                const label = cardDesc ? `${portDesc} — ${cardDesc}` : portDesc;
+                                if (existingPortLabels.has(label.toLowerCase())) return;
+                                const portProfiles = Array.isArray(portInfo.profiles) ? portInfo.profiles : [];
+                                // Pick the highest-priority available output profile that includes this port
+                                let bestProfile = '';
+                                let bestPrio = -1;
+                                portProfiles.forEach(pName => {
+                                    const pObj = profiles[pName];
+                                    if (!pObj || pObj.available === false || (pObj.sinks !== undefined && pObj.sinks <= 0)) return;
+                                    const prio = Number(pObj.priority) || 0;
+                                    if (prio > bestPrio) {
+                                        bestPrio = prio;
+                                        bestProfile = pName;
+                                    }
+                                });
+                                if (bestProfile && bestProfile !== c.active_profile) {
+                                    existingPortLabels.add(label.toLowerCase());
+                                    options.push({
+                                        value: `card::${c.name}::${bestProfile}::${portName}`,
+                                        label: `${label} (Activate)`,
+                                        selected: false
+                                    });
+                                }
+                            });
+                        });
+                    }
+                } catch (e) {}
+            }
+
+            if (options.length === 0) {
                 const shortRes = await runAudioCmd('pactl', ['list', 'short', 'sinks'], 3000);
                 if (shortRes.ok && shortRes.stdout.trim()) {
                     shortRes.stdout.trim().split('\n').forEach(line => {
                         const parts = line.split(/\s+/);
-                        if (parts[1]) sinks.push({ name: parts[1], label: parts[1] });
+                        if (parts[1]) options.push({ value: parts[1], label: parts[1], selected: parts[1] === defaultSink });
                     });
                 }
             }
 
             select.innerHTML = '';
-            if (sinks.length > 0) {
-                sinks.forEach(s => {
+            if (options.length > 0) {
+                options.forEach(o => {
                     const opt = document.createElement('option');
-                    opt.value = s.name;
-                    opt.innerText = s.label;
-                    if (s.name === defaultSink) opt.selected = true;
+                    opt.value = o.value;
+                    opt.innerText = o.label;
+                    if (o.selected) opt.selected = true;
                     select.appendChild(opt);
                 });
-                if (sub) sub.innerText = `${sinks.length} audio output device(s) available`;
+                if (sub) sub.innerText = `${options.length} audio output option(s) available`;
             } else {
                 let alsaFound = false;
                 try {
@@ -3694,16 +3771,57 @@
 
         async function setAudioSource(sinkVal) {
             if (!sinkVal || sinkVal === 'default' || sinkVal.startsWith('alsa:')) return;
+            const selectedLabel = document.getElementById('audio-source')?.selectedOptions[0]?.text || sinkVal;
 
-            const res = await runAudioCmd('pactl', ['set-default-sink', sinkVal], 4000);
+            let targetSink = sinkVal;
+            let targetPort = '';
+
+            if (sinkVal.startsWith('card::')) {
+                const [, cardName, profileName, portName] = sinkVal.split('::');
+                const profRes = await runAudioCmd('pactl', ['set-card-profile', cardName, profileName], 4000);
+                if (!profRes.ok) {
+                    notifySettingToast('Audio Switch Failed', profRes.stderr.trim() || 'Could not activate audio card profile.');
+                    return;
+                }
+                await new Promise(r => setTimeout(r, 350));
+                const listRes = await runAudioCmd('pactl', ['-f', 'json', 'list', 'sinks'], 4000);
+                targetSink = '';
+                if (listRes.ok && listRes.stdout.trim()) {
+                    try {
+                        const parsed = JSON.parse(listRes.stdout);
+                        const match = parsed.find(s =>
+                            (s.properties && s.properties['device.name'] === cardName) ||
+                            (Array.isArray(s.ports) && s.ports.some(p => p.name === portName))
+                        );
+                        if (match && match.name) targetSink = match.name;
+                    } catch (e) {}
+                }
+                targetPort = portName || '';
+                if (!targetSink) {
+                    await refreshAudioDevices();
+                    notifySettingToast('Audio Profile Activated', selectedLabel);
+                    return;
+                }
+            } else if (sinkVal.startsWith('port::')) {
+                const parts = sinkVal.split('::');
+                targetSink = parts[1] || '';
+                targetPort = parts[2] || '';
+            }
+
+            if (targetPort) {
+                await runAudioCmd('pactl', ['set-sink-port', targetSink, targetPort], 4000);
+            }
+
+            const res = await runAudioCmd('pactl', ['set-default-sink', targetSink], 4000);
             if (res.ok) {
                 const inputsRes = await runAudioCmd('pactl', ['list', 'short', 'sink-inputs'], 3000);
                 if (inputsRes.ok && inputsRes.stdout.trim()) {
                     const moves = inputsRes.stdout.trim().split('\n').map(l => l.split(/\s+/)[0]).filter(Boolean);
-                    await Promise.all(moves.map(id => runAudioCmd('pactl', ['move-sink-input', id, sinkVal], 3000)));
+                    await Promise.all(moves.map(id => runAudioCmd('pactl', ['move-sink-input', id, targetSink], 3000)));
                 }
                 await readSystemVolume();
-                notifySettingToast('Audio Output Switched', document.getElementById('audio-source').selectedOptions[0]?.text || sinkVal);
+                if (sinkVal.startsWith('card::')) await refreshAudioDevices();
+                notifySettingToast('Audio Output Switched', selectedLabel.replace(/\s*\(Activate\)$/, ''));
             } else {
                 notifySettingToast('Audio Switch Failed', res.stderr.trim() || 'Could not change audio output sink.');
             }

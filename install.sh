@@ -585,6 +585,8 @@ fi
 
 # Ensure PipeWire + PulseAudio compatibility layer + WirePlumber are running
 systemctl --user start pipewire.socket pipewire-pulse.socket pipewire.service pipewire-pulse.service wireplumber.service >/dev/null 2>&1 || true
+# Re-probe ALSA cards once this VT session is active (critical in --alongside-desktop mode)
+systemctl --user restart wireplumber.service >/dev/null 2>&1 || true
 if ! pgrep -u "\$(id -u)" -x pipewire >/dev/null 2>&1 && command -v pipewire >/dev/null 2>&1; then
     pipewire >/dev/null 2>&1 &
     sleep 0.5
