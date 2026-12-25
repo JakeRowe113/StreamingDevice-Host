@@ -311,6 +311,16 @@ for grp in "${KIOSK_GROUPS[@]}"; do
 done
 log_ok "Added '${KIOSK_USER}' to hardware, audio, input, and autologin groups"
 
+# Hide kiosk user from desktop login screens (GDM3, LightDM, SDDM) via AccountsService
+mkdir -p /var/lib/AccountsService/users
+cat > "/var/lib/AccountsService/users/${KIOSK_USER}" <<'EOF'
+[User]
+SystemAccount=true
+EOF
+chmod 0644 "/var/lib/AccountsService/users/${KIOSK_USER}"
+systemctl restart accounts-daemon.service >/dev/null 2>&1 || true
+log_ok "Hidden '${KIOSK_USER}' from desktop login screens"
+
 # ==============================================================================
 # 4. NetworkManager, Bluetooth, Udev & Polkit Privileges
 # ==============================================================================
