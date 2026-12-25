@@ -424,18 +424,24 @@ async function getPluginStatuses(forceRefresh = true) {
         }
     });
 
+    const compareSemver = (a, b) => {
+        const pa = String(a || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+        const pb = String(b || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+        const len = Math.max(pa.length, pb.length, 3);
+        for (let i = 0; i < len; i++) {
+            const diff = (pa[i] || 0) - (pb[i] || 0);
+            if (diff !== 0) return diff;
+        }
+        return 0;
+    };
+
     const results = [];
     for (const [id, item] of mergedMap.entries()) {
         const rec = installedMap.get(id) || null;
         const installed = !!rec;
         const installedVersion = rec ? (rec.version || (rec.manifest && rec.manifest.version) || '') : '';
         const latestVersion = item.version || '';
-        const installedSha = rec ? (rec.commitSha || '') : '';
-        const latestSha = regResult.commitSha || '';
-        const versionChanged = !!latestVersion && !!installedVersion && latestVersion !== installedVersion;
-        const shaChanged = !!latestSha && !!installedSha && latestSha !== installedSha;
-        const sameCommit = !!latestSha && !!installedSha && latestSha === installedSha;
-        const updateAvailable = installed && !sameCommit && (versionChanged || shaChanged);
+        const updateAvailable = installed && !!latestVersion && !!installedVersion && compareSemver(latestVersion, installedVersion) > 0;
 
         let pageUrl = '';
         if (installed && rec.manifest && rec.manifest.type === 'page' && rec.manifest.entryPage) {
