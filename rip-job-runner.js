@@ -281,13 +281,47 @@ class RipJobRunner extends EventEmitter {
     this._emitState(force);
   }
 
+  _killProcessTree(child) {
+    if (!child || !child.pid) return;
+    const pid = child.pid;
+    const send = (sig) => {
+      try { process.kill(-pid, sig); } catch (e) {
+        try { child.kill(sig); } catch (e2) {}
+      }
+    };
+    send('SIGTERM');
+    const timer = setTimeout(() => {
+      if (child.exitCode === null && !child.killed) {
+        send('SIGKILL');
+      }
+      // Also reap any snap-spawned makemkvcon/mmccextr/HandBrakeCLI owned by this user
+      const uid = typeof process.getuid === 'function' ? String(process.getuid()) : '';
+      if (uid) {
+        runCmd('pkill', ['-9', '-u', uid, '-x', 'makemkvcon'], 2000).catch(() => {});
+        runCmd('pkill', ['-9', '-u', uid, '-x', 'mmccextr'], 2000).catch(() => {});
+        runCmd('pkill', ['-9', '-u', uid, '-x', 'HandBrakeCLI'], 2000).catch(() => {});
+      }
+    }, 1500);
+    if (typeof timer.unref === 'function') timer.unref();
+  }
+
+  async _cleanupStaleRippers() {
+    const uid = typeof process.getuid === 'function' ? String(process.getuid()) : '';
+    if (!uid) return;
+    await Promise.all([
+      runCmd('pkill', ['-9', '-u', uid, '-x', 'makemkvcon'], 2000),
+      runCmd('pkill', ['-9', '-u', uid, '-x', 'mmccextr'], 2000),
+      runCmd('pkill', ['-9', '-u', uid, '-x', 'HandBrakeCLI'], 2000)
+    ]);
+  }
+
   _spawnTracked(bin, args, onLine) {
     return new Promise((resolve) => {
       if (this.cancelled) {
         resolve({ ok: false, code: -1, cancelled: true });
         return;
       }
-      const child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+      const child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'], detached: true });
       this.proc = child;
 
       let bufOut = '';
@@ -377,7 +411,7 @@ class RipJobRunner extends EventEmitter {
     if (!this.state.active) return { ok: false };
     this.cancelled = true;
     if (this.proc) {
-      try { this.proc.kill('SIGTERM'); } catch (e) {}
+      this._killProcessTree(this.proc);
     }
     this._log('! Rip cancelled by user.');
     return { ok: true };
@@ -407,6 +441,7 @@ class RipJobRunner extends EventEmitter {
     }
 
     const mode = payload.mode === 'tv' ? 'tv' : 'movie';
+    await this._cleanupStaleRippers();
     this.cancelled = false;
     this.state = {
       active: true,
@@ -457,7 +492,7 @@ class RipJobRunner extends EventEmitter {
 
       this._setProgress('Step 1 of 5', 'Extracting tracks with MakeMKV', 2, true);
       this._log(`MakeMKV -> ${tempDir}`);
-      const mkvRes = await this._spawnTracked(tools.makemkv, ['-r', '--progress=-same', 'mkv', 'disc:0', 'all', tempDir], (line) => {
+      const mkvRes = await this._spawnTracked(tools.makemkv, ['-r', '--progress=-same', '--minlength=300', 'mkv', 'disc:0', 'all', tempDir], (line) => {
         if (line.startsWith('PRGV:')) {
           const p = line.slice(5).split(',').map(Number);
           if (p.length >= 3 && p[2] > 0) {
@@ -562,7 +597,10 @@ class RipJobRunner extends EventEmitter {
       fs.mkdirSync(tempDir, { recursive: true });
 
       this._setProgress('Step 1 of 4', 'Extracting tracks with MakeMKV', 2, true);
-      const mkvRes = await this._spawnTracked(tools.makemkv, ['-r', '--progress=-same', 'mkv', 'disc:0', 'all', tempDir], (line) => {
+      const tvMkvArgs = ['-r', '--progress=-same'];
+      if (tvFilter !== '3') tvMkvArgs.push('--minlength=300');
+      tvMkvArgs.push('mkv', 'disc:0', 'all', tempDir);
+      const mkvRes = await this._spawnTracked(tools.makemkv, tvMkvArgs, (line) => {
         if (line.startsWith('PRGV:')) {
           const p = line.slice(5).split(',').map(Number);
           if (p.length >= 3 && p[2] > 0) {
