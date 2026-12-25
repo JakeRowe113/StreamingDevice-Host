@@ -379,14 +379,14 @@ class RipJobRunner extends EventEmitter {
     try {
       const movie = String(opts.movie || '').trim();
       const year = String(opts.year || '').trim();
-      const movieFormat = opts.format === 'd' ? 'd' : 'b';
+      const movieFormat = opts.format === 'u' ? 'u' : (opts.format === 'd' ? 'd' : 'b');
       const tempDir = String(opts.tempDir || '').trim();
       const movieLib = String(opts.movieLib || '').trim();
       if (!movie || !year || !tempDir || !movieLib) {
         throw new Error('Missing movie title, year, or directory paths.');
       }
 
-      const quality = movieFormat === 'b' ? '- 1080p' : '- 480p';
+      const quality = movieFormat === 'u' ? '- 2160p' : (movieFormat === 'b' ? '- 1080p' : '- 480p');
       const formatted = `${movie} ${year} ${quality}`.replace(/\s+/g, ' ').trim().toLowerCase().replace(/_/g, ' ');
       const outFile = path.join(tempDir, `${formatted}.mkv`);
       const yearDir = path.join(movieLib, year);
