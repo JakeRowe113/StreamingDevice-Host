@@ -59,13 +59,44 @@ async function moveFileSafe(src, destDir) {
   }
 }
 
-function cleanTempDir(dir) {
+function getTempDirStats(dir) {
+  let count = 0;
+  let bytes = 0;
   try {
-    for (const f of fs.readdirSync(dir)) {
-      const full = path.join(dir, f);
-      if (fs.statSync(full).isFile()) fs.unlinkSync(full);
+    if (dir && fs.existsSync(dir)) {
+      for (const f of fs.readdirSync(dir)) {
+        const full = path.join(dir, f);
+        try {
+          const st = fs.statSync(full);
+          if (st.isFile()) {
+            count++;
+            bytes += st.size;
+          }
+        } catch (e) {}
+      }
     }
   } catch (e) {}
+  return { count, bytes };
+}
+
+function cleanTempDir(dir) {
+  let removed = 0;
+  let freedBytes = 0;
+  try {
+    if (!dir || !fs.existsSync(dir)) return { removed, freedBytes };
+    for (const f of fs.readdirSync(dir)) {
+      const full = path.join(dir, f);
+      try {
+        const st = fs.statSync(full);
+        if (st.isFile()) {
+          fs.unlinkSync(full);
+          removed++;
+          freedBytes += st.size;
+        }
+      } catch (e) {}
+    }
+  } catch (e) {}
+  return { removed, freedBytes };
 }
 
 class RipJobRunner extends EventEmitter {
@@ -85,7 +116,10 @@ class RipJobRunner extends EventEmitter {
       doneTitle: '',
       doneSub: '',
       logs: [],
-      pendingTransfer: null
+      pendingTransfer: null,
+      lastTempDir: '',
+      tempFileCount: 0,
+      tempSizeBytes: 0
     };
     this._loadPendingTransfer();
   }
@@ -122,13 +156,37 @@ class RipJobRunner extends EventEmitter {
   discardPendingTransfer(cleanTemp = false) {
     if (this.state.active) return { ok: false, message: 'A rip is currently active.' };
     const p = this.state.pendingTransfer;
+    let stats = { removed: 0, freedBytes: 0 };
     if (cleanTemp && p && p.tempDir) {
-      cleanTempDir(p.tempDir);
+      stats = cleanTempDir(p.tempDir);
     }
     this._savePendingTransfer(null);
     this.state.done = false;
+    this._refreshTempStats();
     this._emitState(true);
-    return { ok: true, state: this.getState() };
+    return { ok: true, removed: stats.removed, freedBytes: stats.freedBytes, state: this.getState() };
+  }
+
+  _refreshTempStats(dirOverride = '') {
+    const dir = dirOverride || this.state.lastTempDir || (this.state.pendingTransfer && this.state.pendingTransfer.tempDir) || '';
+    this.state.lastTempDir = dir;
+    const stats = getTempDirStats(dir);
+    this.state.tempFileCount = stats.count;
+    this.state.tempSizeBytes = stats.bytes;
+  }
+
+  cleanLastTempDir() {
+    if (this.state.active) return { ok: false, message: 'Cannot clean temp files while a rip is active.' };
+    const dir = this.state.lastTempDir || (this.state.pendingTransfer && this.state.pendingTransfer.tempDir) || '';
+    if (!dir) return { ok: false, message: 'No temp directory recorded.' };
+    const res = cleanTempDir(dir);
+    if (this.state.pendingTransfer && this.state.pendingTransfer.tempDir === dir) {
+      this._savePendingTransfer(null);
+    }
+    this._refreshTempStats(dir);
+    this._log(`✓ Cleaned ${res.removed} temp file(s) from ${dir}`);
+    this._emitState(true);
+    return { ok: true, removed: res.removed, freedBytes: res.freedBytes, state: this.getState() };
   }
 
   async retryPendingTransfer(opts = {}) {
@@ -360,7 +418,11 @@ class RipJobRunner extends EventEmitter {
       pct: 1,
       doneTitle: '',
       doneSub: '',
-      logs: []
+      logs: [],
+      pendingTransfer: this.state.pendingTransfer,
+      lastTempDir: String(payload.tempDir || '').trim(),
+      tempFileCount: 0,
+      tempSizeBytes: 0
     };
     this._emitState(true);
 
@@ -482,6 +544,7 @@ class RipJobRunner extends EventEmitter {
       this.state.success = false;
       this.state.doneTitle = 'Movie Rip Failed';
       this.state.doneSub = err.message || 'Unknown error';
+      this._refreshTempStats(opts.tempDir);
       this._emitState(true);
     }
   }
@@ -621,6 +684,7 @@ class RipJobRunner extends EventEmitter {
       this.state.success = false;
       this.state.doneTitle = 'TV Rip Failed';
       this.state.doneSub = err.message || 'Unknown error';
+      this._refreshTempStats(opts.tempDir);
       this._emitState(true);
     }
   }

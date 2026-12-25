@@ -2112,6 +2112,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('rip-disc-clear-done', () => ripJobRunner.clearDone());
   ipcMain.handle('rip-disc-retry-transfer', async (_event, payload = {}) => await ripJobRunner.retryPendingTransfer(payload));
   ipcMain.handle('rip-disc-discard-pending', (_event, payload = {}) => ripJobRunner.discardPendingTransfer(Boolean(payload && payload.cleanTemp)));
+  ipcMain.handle('rip-disc-clean-temp', () => ripJobRunner.cleanLastTempDir());
 
   ipcMain.handle('get-phone-remote-info', async () => {
     if (!phoneRemoteServer) return { ok: false, enabled: false, running: false, clients: 0 };
