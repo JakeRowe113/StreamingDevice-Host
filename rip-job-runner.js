@@ -421,27 +421,82 @@ class RipJobRunner extends EventEmitter {
     return Number.isFinite(h) && h > 0 ? h : null;
   }
 
-  async _hasNvenc10Bit(handbrakeBin) {
-    try {
-      if (!fs.existsSync('/dev/nvidia0')) return false;
-    } catch (e) {
-      return false;
+  async detectHardwareProfile(handbrakeBin = null) {
+    const hb = handbrakeBin || await whichBin(['HandBrakeCLI']);
+    let hasNvidiaDev = false;
+    let hasDriRender = false;
+    try { hasNvidiaDev = fs.existsSync('/dev/nvidia0'); } catch (e) {}
+    try { hasDriRender = fs.existsSync('/dev/dri/renderD128'); } catch (e) {}
+
+    let gpuNames = [];
+    const lspciRes = await runCmd('lspci', [], 3000);
+    if (lspciRes.ok && lspciRes.stdout) {
+      gpuNames = lspciRes.stdout.split('\n')
+        .filter(l => /VGA|3D|Display/i.test(l))
+        .map(l => l.replace(/^[^:]+:\s*[^:]+:\s*/, '').replace(/\(rev [^)]+\)/i, '').trim())
+        .filter(Boolean);
     }
-    const res = await runCmd(handbrakeBin, ['--help'], 4000);
-    const out = `${res.stdout || ''}\n${res.stderr || ''}`;
-    return /\bnvenc_h265_10bit\b/.test(out);
+    const hasIntelGpu = gpuNames.some(g => /Intel/i.test(g));
+    const hasAmdGpu = gpuNames.some(g => /AMD|ATI|Radeon/i.test(g));
+    const hasNvidiaGpu = hasNvidiaDev || gpuNames.some(g => /NVIDIA/i.test(g));
+
+    let supported = '';
+    if (hb) {
+      const helpRes = await runCmd(hb, ['--help'], 4000);
+      supported = `${helpRes.stdout || ''}\n${helpRes.stderr || ''}`;
+    }
+    const hasEnc = (name) => new RegExp(`\\b${name}\\b`).test(supported);
+
+    let vendor = 'cpu';
+    let label = 'CPU Software';
+    let gpuName = gpuNames[0] || '';
+    let enc4k = 'x265_10bit';
+    let encHd = 'x264';
+
+    if (hasNvidiaDev && (hasEnc('nvenc_h265_10bit') || hasEnc('nvenc_h264'))) {
+      vendor = 'nvidia';
+      label = 'NVIDIA NVENC';
+      gpuName = gpuNames.find(g => /NVIDIA/i.test(g)) || 'NVIDIA GPU';
+      enc4k = hasEnc('nvenc_h265_10bit') ? 'nvenc_h265_10bit' : (hasEnc('nvenc_h265') ? 'nvenc_h265' : 'x265_10bit');
+      encHd = hasEnc('nvenc_h264') ? 'nvenc_h264' : 'x264';
+    } else if (hasDriRender && hasIntelGpu && (hasEnc('qsv_h265_10bit') || hasEnc('qsv_h264'))) {
+      vendor = 'intel';
+      label = 'Intel Quick Sync';
+      gpuName = gpuNames.find(g => /Intel/i.test(g)) || 'Intel GPU';
+      enc4k = hasEnc('qsv_h265_10bit') ? 'qsv_h265_10bit' : (hasEnc('qsv_h265') ? 'qsv_h265' : 'x265_10bit');
+      encHd = hasEnc('qsv_h264') ? 'qsv_h264' : 'x264';
+    } else if (hasDriRender && hasAmdGpu && (hasEnc('vce_h265_10bit') || hasEnc('vce_h264') || hasEnc('vaapi_h265') || hasEnc('vaapi_h264'))) {
+      vendor = 'amd';
+      label = hasEnc('vce_h264') ? 'AMD VCE' : 'AMD VA-API';
+      gpuName = gpuNames.find(g => /AMD|ATI|Radeon/i.test(g)) || 'AMD GPU';
+      enc4k = hasEnc('vce_h265_10bit') ? 'vce_h265_10bit' : (hasEnc('vaapi_h265') ? 'vaapi_h265' : 'x265_10bit');
+      encHd = hasEnc('vce_h264') ? 'vce_h264' : (hasEnc('vaapi_h264') ? 'vaapi_h264' : 'x264');
+    }
+
+    return {
+      vendor,
+      label,
+      gpuName,
+      hasGpu: vendor !== 'cpu',
+      hasNvidiaGpu,
+      hasIntelGpu,
+      hasAmdGpu,
+      enc4k,
+      encHd
+    };
   }
 
-  _buildHandBrakeArgs(inputFile, outFile, { isUhd = false, hasNvenc = false } = {}) {
+  _buildHandBrakeArgs(inputFile, outFile, { isUhd = false, encoder = null } = {}) {
+    const isHw = Boolean(encoder && /^(nvenc|qsv|vce|vaapi)_/.test(encoder));
     if (isUhd) {
-      const encoder = hasNvenc ? 'nvenc_h265_10bit' : 'x265_10bit';
-      const quality = hasNvenc ? '22' : '20';
+      const enc = encoder || 'x265_10bit';
+      const quality = isHw ? '22' : '20';
       return [
         '-i', inputFile,
         '-o', outFile,
         '-f', 'av_mkv',
         '--preset', 'H.265 MKV 2160p60 4K',
-        '-e', encoder,
+        '-e', enc,
         '-q', quality,
         '--all-subtitles',
         '--audio', '1,1,2,3,4,5,6,7,8,9,10,11',
@@ -449,12 +504,38 @@ class RipJobRunner extends EventEmitter {
         '--audio-fallback', 'ac3'
       ];
     }
-    return [
+    const args = [
       '-i', inputFile,
       '-o', outFile,
       '--all-subtitles',
       '--audio', '1,1,2,3,4,5,6,7,8,9,10,11'
     ];
+    if (encoder && isHw) {
+      args.push('-e', encoder, '-q', '20');
+    }
+    return args;
+  }
+
+  async _runHandBrakeWithFallback(handbrakeBin, inputFile, outFile, { isUhd, hwProfile, hwAccel, onProgress }) {
+    const useHw = hwAccel !== 'cpu' && hwProfile && hwProfile.hasGpu;
+    const primaryEnc = useHw ? (isUhd ? hwProfile.enc4k : hwProfile.encHd) : (isUhd ? 'x265_10bit' : 'x264');
+    const isHwEnc = /^(nvenc|qsv|vce|vaapi)_/.test(primaryEnc);
+
+    let res = await this._spawnTracked(handbrakeBin, this._buildHandBrakeArgs(inputFile, outFile, {
+      isUhd,
+      encoder: primaryEnc
+    }), onProgress);
+
+    if (!res.ok && !res.cancelled && isHwEnc) {
+      const fallbackEnc = isUhd ? 'x265_10bit' : 'x264';
+      this._log(`! Hardware encoder (${primaryEnc}) failed — automatically falling back to CPU (${fallbackEnc})...`);
+      try { if (fs.existsSync(outFile)) fs.unlinkSync(outFile); } catch (e) {}
+      res = await this._spawnTracked(handbrakeBin, this._buildHandBrakeArgs(inputFile, outFile, {
+        isUhd,
+        encoder: fallbackEnc
+      }), onProgress);
+    }
+    return res;
   }
 
   cancel() {
@@ -528,6 +609,7 @@ class RipJobRunner extends EventEmitter {
       const year = String(opts.year || '').trim();
       const movieFormat = opts.format === 'u' ? 'u' : (opts.format === 'd' ? 'd' : 'b');
       const uhdMode = opts.uhdMode === 'remux' ? 'remux' : 'encode';
+      const hwAccel = opts.hwAccel === 'cpu' ? 'cpu' : 'auto';
       const tempDir = String(opts.tempDir || '').trim();
       const movieLib = String(opts.movieLib || '').trim();
       if (!movie || !year || !tempDir || !movieLib) {
@@ -581,21 +663,26 @@ class RipJobRunner extends EventEmitter {
           fs.renameSync(mainFile, outFile);
         }
       } else {
-        const hasNvenc = isUhd ? await this._hasNvenc10Bit(tools.handbrake) : false;
+        const hwProfile = hwAccel === 'cpu' ? null : await this.detectHardwareProfile(tools.handbrake);
+        const activeEnc = (hwProfile && hwProfile.hasGpu)
+          ? (isUhd ? hwProfile.enc4k : hwProfile.encHd)
+          : (isUhd ? 'x265_10bit' : 'x264');
         const hbTitle = isUhd
-          ? `Transcoding 4K HDR10 (${hasNvenc ? 'NVENC 10-bit H.265' : 'x265 10-bit'})`
-          : 'Transcoding with HandBrakeCLI';
+          ? `Transcoding 4K HDR10 (${activeEnc})`
+          : `Transcoding (${activeEnc})`;
         this._setProgress('Step 4 of 5', hbTitle, 52, true);
-        if (isUhd) {
-          this._log(`4K UHD detected (${probedHeight || 2160}p) — encoding 10-bit H.265 HDR10 MKV with audio passthrough (${hasNvenc ? 'nvenc_h265_10bit' : 'x265_10bit'}).`);
-        }
-        const hbArgs = this._buildHandBrakeArgs(mainFile, outFile, { isUhd, hasNvenc });
-        const hbRes = await this._spawnTracked(tools.handbrake, hbArgs, (line) => {
-          const m = line.match(/,\s*(\d+(?:\.\d+)?)\s*%/);
-          if (m) {
-            this._setProgress('Step 4 of 5', hbTitle, 50 + parseFloat(m[1]) * 0.45);
-          } else if (/Encoding:|Encode done|error/i.test(line)) {
-            this._log(line);
+        this._log(`Encoder: ${activeEnc}${hwProfile && hwProfile.hasGpu ? ` (${hwProfile.label})` : ' (CPU)'}${isUhd ? ` • 4K UHD ${probedHeight || 2160}p HDR10` : ''}`);
+        const hbRes = await this._runHandBrakeWithFallback(tools.handbrake, mainFile, outFile, {
+          isUhd,
+          hwProfile,
+          hwAccel,
+          onProgress: (line) => {
+            const m = line.match(/,\s*(\d+(?:\.\d+)?)\s*%/);
+            if (m) {
+              this._setProgress('Step 4 of 5', hbTitle, 50 + parseFloat(m[1]) * 0.45);
+            } else if (/Encoding:|Encode done|error/i.test(line)) {
+              this._log(line);
+            }
           }
         });
         if (!hbRes.ok) throw new Error(hbRes.cancelled ? 'Rip cancelled.' : 'HandBrakeCLI transcoding failed.');
@@ -699,7 +786,8 @@ class RipJobRunner extends EventEmitter {
       }
 
       const uhdMode = opts.uhdMode === 'remux' ? 'remux' : 'encode';
-      let cachedNvenc = null;
+      const hwAccel = opts.hwAccel === 'cpu' ? 'cpu' : 'auto';
+      const hwProfile = hwAccel === 'cpu' ? null : await this.detectHardwareProfile(tools.handbrake);
       let processed = 0;
       for (let i = 0; i < matched.length; i++) {
         if (this.cancelled) throw new Error('Rip cancelled.');
@@ -717,15 +805,19 @@ class RipJobRunner extends EventEmitter {
           this._setProgress(`Step 3 of 4 • Episode ${i + 1}/${matched.length}`, `Remuxing 4K ${outName}`, basePct + spanPct * 0.85, true);
           if (item.file !== outFile) fs.renameSync(item.file, outFile);
         } else {
-          if (isUhdEp && cachedNvenc === null) {
-            cachedNvenc = await this._hasNvenc10Bit(tools.handbrake);
-          }
-          this._log(`Encoding ${outName}${isUhdEp ? ` (4K HDR10 ${cachedNvenc ? 'NVENC' : 'x265'})` : ''}...`);
-          const hbArgs = this._buildHandBrakeArgs(item.file, outFile, { isUhd: isUhdEp, hasNvenc: Boolean(cachedNvenc) });
-          const hbRes = await this._spawnTracked(tools.handbrake, hbArgs, (line) => {
-            const m = line.match(/,\s*(\d+(?:\.\d+)?)\s*%/);
-            if (m) {
-              this._setProgress(`Step 3 of 4 • Episode ${i + 1}/${matched.length}`, `Encoding ${outName}`, basePct + (parseFloat(m[1]) / 100) * spanPct);
+          const activeEnc = (hwProfile && hwProfile.hasGpu)
+            ? (isUhdEp ? hwProfile.enc4k : hwProfile.encHd)
+            : (isUhdEp ? 'x265_10bit' : 'x264');
+          this._log(`Encoding ${outName} (${activeEnc})...`);
+          const hbRes = await this._runHandBrakeWithFallback(tools.handbrake, item.file, outFile, {
+            isUhd: isUhdEp,
+            hwProfile,
+            hwAccel,
+            onProgress: (line) => {
+              const m = line.match(/,\s*(\d+(?:\.\d+)?)\s*%/);
+              if (m) {
+                this._setProgress(`Step 3 of 4 • Episode ${i + 1}/${matched.length}`, `Encoding ${outName}`, basePct + (parseFloat(m[1]) / 100) * spanPct);
+              }
             }
           });
           if (!hbRes.ok) throw new Error(hbRes.cancelled ? 'Rip cancelled.' : `HandBrakeCLI failed on ${outName}.`);

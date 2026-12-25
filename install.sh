@@ -196,10 +196,13 @@ PACKAGES=(
     cifs-utils
     xinit
     openbox
-    # GPU / VA-API / Mesa hardware acceleration
+    # GPU / VA-API / VDPAU / Mesa hardware acceleration (Intel, AMD, NVIDIA)
     libgl1-mesa-dri
     mesa-va-drivers
+    mesa-vdpau-drivers
     mesa-vulkan-drivers
+    libvdpau1
+    vainfo
     # Electron shared libraries & fonts
     libnss3
     libdrm2
