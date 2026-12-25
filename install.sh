@@ -193,6 +193,7 @@ PACKAGES=(
     xserver-xorg-input-all
     x11-xserver-utils
     xdotool
+    cifs-utils
     xinit
     openbox
     # GPU / VA-API / Mesa hardware acceleration
@@ -405,7 +406,7 @@ chown root:root "${LIBEXEC_DIR}"
 chmod 0755 "${LIBEXEC_DIR}"
 
 cat > /etc/sudoers.d/streaming-kiosk <<EOF
-${KIOSK_USER} ALL=(root) NOPASSWD: /sbin/shutdown, /usr/sbin/rfkill, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, ${LIBEXEC_DIR}/power-helper.sh, ${LIBEXEC_DIR}/network-helper.sh, ${LIBEXEC_DIR}/travel-router-helper.sh, ${LIBEXEC_DIR}/rip-disc-helper.sh
+${KIOSK_USER} ALL=(root) NOPASSWD: /sbin/shutdown, /usr/sbin/rfkill, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, ${LIBEXEC_DIR}/power-helper.sh, ${LIBEXEC_DIR}/network-helper.sh, ${LIBEXEC_DIR}/smb-helper.sh, ${LIBEXEC_DIR}/travel-router-helper.sh, ${LIBEXEC_DIR}/rip-disc-helper.sh
 EOF
 chmod 0440 /etc/sudoers.d/streaming-kiosk
 
@@ -445,7 +446,7 @@ fi
 chmod +x "${APP_DIR}/power-helper.sh" "${APP_DIR}/network-helper.sh" 2>/dev/null || true
 
 # Sync root-owned copies of privileged helper scripts into /usr/local/libexec/streaming-device
-for helper_name in power-helper.sh network-helper.sh; do
+for helper_name in power-helper.sh network-helper.sh smb-helper.sh; do
     if [[ -f "${APP_DIR}/${helper_name}" ]]; then
         install -o root -g root -m 0755 "${APP_DIR}/${helper_name}" "${LIBEXEC_DIR}/${helper_name}"
     fi

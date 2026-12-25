@@ -784,6 +784,167 @@ app.whenReady().then(async () => {
     return { clearedBytes: Math.max(0, beforeBytes - afterBytes), beforeBytes, afterBytes };
   });
 
+  ipcMain.handle('smb-list-mounts', async () => {
+    const byMountPoint = new Map();
+    const unescapeOctal = (s) => String(s || '').replace(/\\040/g, ' ').replace(/\\011/g, '\t');
+
+    // 1. Read saved fstab entries
+    try {
+      if (fs.existsSync('/etc/fstab')) {
+        const lines = fs.readFileSync('/etc/fstab', 'utf8').split('\n');
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line || line.startsWith('#')) continue;
+          const parts = line.split(/\s+/);
+          if (parts.length >= 3 && parts[2] === 'cifs') {
+            const share = unescapeOctal(parts[0]);
+            const mp = unescapeOctal(parts[1]);
+            const managed = rawLine.includes('# streaming-device-smb');
+            byMountPoint.set(mp, {
+              share,
+              mountPoint: mp,
+              mounted: false,
+              persistent: true,
+              managed,
+              freeSpace: ''
+            });
+          }
+        }
+      }
+    } catch (e) {}
+
+    // 2. Read active CIFS/SMB mounts from /proc/mounts
+    try {
+      if (fs.existsSync('/proc/mounts')) {
+        const lines = fs.readFileSync('/proc/mounts', 'utf8').split('\n');
+        for (const line of lines) {
+          const parts = line.trim().split(/\s+/);
+          if (parts.length >= 3 && (parts[2] === 'cifs' || parts[2] === 'smb3')) {
+            const share = unescapeOctal(parts[0]);
+            const mp = unescapeOctal(parts[1]);
+            const existing = byMountPoint.get(mp);
+            if (existing) {
+              existing.mounted = true;
+              existing.share = share || existing.share;
+            } else {
+              byMountPoint.set(mp, {
+                share,
+                mountPoint: mp,
+                mounted: true,
+                persistent: false,
+                managed: false,
+                freeSpace: ''
+              });
+            }
+          }
+        }
+      }
+    } catch (e) {}
+
+    const list = Array.from(byMountPoint.values());
+    await Promise.all(list.map((item) => new Promise((resolve) => {
+      if (!item.mounted) { resolve(); return; }
+      execFile('df', ['-h', item.mountPoint], { timeout: 2500 }, (err, stdout) => {
+        if (!err && stdout) {
+          const rows = stdout.toString().trim().split('\n');
+          if (rows.length >= 2) {
+            const cols = rows[1].trim().split(/\s+/);
+            if (cols.length >= 5) {
+              item.freeSpace = `${cols[3]} free (${cols[4]} used)`;
+            }
+          }
+        }
+        resolve();
+      });
+    })));
+
+    return { ok: true, mounts: list };
+  });
+
+  ipcMain.handle('smb-mount', async (_event, payload = {}) => {
+    let share = String(payload.share || '').trim().replace(/\\/g, '/');
+    if (share && !share.startsWith('//')) share = '//' + share.replace(/^\/+/, '');
+    const mountPoint = String(payload.mountPoint || '').trim();
+    const username = String(payload.username || '').replace(/[\r\n]/g, '');
+    const password = String(payload.password || '').replace(/[\r\n]/g, '');
+    const domain = String(payload.domain || '').replace(/[\r\n]/g, '');
+    const persist = payload.persist !== false ? '1' : '0';
+
+    if (!/^\/\/[^/\s]+\/.+$/.test(share) || share.includes('..')) {
+      return { ok: false, stderr: 'Invalid SMB share path (expected //server/share).' };
+    }
+    if (!/^\/mnt\/[a-zA-Z0-9._-]+$/.test(mountPoint)) {
+      return { ok: false, stderr: 'Mount point must be directly under /mnt/ (e.g. /mnt/nas).' };
+    }
+
+    const helperPath = resolvePrivilegedHelperPath('smb-helper.sh', path.join(__dirname, 'smb-helper.sh'));
+    if (!fs.existsSync(helperPath)) {
+      return { ok: false, stderr: `Helper script not found: ${helperPath}` };
+    }
+
+    const uid = typeof process.getuid === 'function' ? String(process.getuid()) : '1000';
+    const gid = typeof process.getgid === 'function' ? String(process.getgid()) : '1000';
+
+    return new Promise((resolve) => {
+      let stdoutBuf = '';
+      let stderrBuf = '';
+      let done = false;
+      const child = spawn('sudo', ['-n', helperPath, 'mount', share, mountPoint, uid, gid, persist], {
+        env: Object.assign({}, process.env, { LC_ALL: 'C', DEBIAN_FRONTEND: 'noninteractive' }),
+        stdio: ['pipe', 'pipe', 'pipe']
+      });
+
+      const timer = setTimeout(() => {
+        if (!done) {
+          done = true;
+          try { child.kill('SIGTERM'); } catch (e) {}
+          resolve({ ok: false, stdout: stdoutBuf, stderr: stderrBuf || 'Mount timed out (check host IP and credentials).' });
+        }
+      }, 30000);
+
+      child.stdout.on('data', d => { stdoutBuf += d.toString(); });
+      child.stderr.on('data', d => { stderrBuf += d.toString(); });
+      child.on('error', (err) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve({ ok: false, stdout: stdoutBuf, stderr: err.message });
+      });
+      child.on('close', (code) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve({ ok: code === 0, stdout: stdoutBuf.trim(), stderr: stderrBuf.trim() });
+      });
+
+      try {
+        child.stdin.write(`${username}\n${password}\n${domain}\n`);
+        child.stdin.end();
+      } catch (e) {}
+    });
+  });
+
+  ipcMain.handle('smb-unmount', async (_event, payload = {}) => {
+    const mountPoint = String(payload.mountPoint || '').trim();
+    const action = payload.remove ? 'remove' : 'unmount';
+    if (!/^\/mnt\/[a-zA-Z0-9._-]+$/.test(mountPoint)) {
+      return { ok: false, stderr: 'Mount point must be directly under /mnt/.' };
+    }
+    const helperPath = resolvePrivilegedHelperPath('smb-helper.sh', path.join(__dirname, 'smb-helper.sh'));
+    if (!fs.existsSync(helperPath)) {
+      return { ok: false, stderr: `Helper script not found: ${helperPath}` };
+    }
+    return new Promise((resolve) => {
+      execFile('sudo', ['-n', helperPath, action, mountPoint], { timeout: 15000, env: Object.assign({}, process.env, { LC_ALL: 'C' }) }, (err, stdout, stderr) => {
+        resolve({
+          ok: !err,
+          stdout: (stdout || '').toString().trim(),
+          stderr: (stderr || '').toString().trim()
+        });
+      });
+    });
+  });
+
   ipcMain.handle('run-power-helper', async (_event, payload = {}) => {
     const action = String(payload.action || '').trim();
     const value = String(payload.value || '').trim();
