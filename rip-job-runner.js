@@ -290,29 +290,47 @@ class RipJobRunner extends EventEmitter {
       }
     };
     send('SIGTERM');
-    const timer = setTimeout(() => {
-      if (child.exitCode === null && !child.killed) {
+
+    // Note: Snap's AppArmor profile (snap.makemkv.makemkvcon) denies signals from
+    // Electron's custom AppArmor profile (streaming-device-electron). Always invoke
+    // the privileged helper (which runs unconfined) to guarantee Snap makemkvcon dies.
+    const helper = resolveRipHelperPath();
+    const user = (() => { try { return os.userInfo().username; } catch (e) { return 'kiosk'; } })();
+    const escalate = () => {
+      if (child.exitCode === null) {
         send('SIGKILL');
       }
-      // Also reap any snap-spawned makemkvcon/mmccextr/HandBrakeCLI owned by this user
+      if (helper) {
+        runCmd('sudo', ['-n', helper, 'kill-rippers', user], 3000).catch(() => {});
+      }
       const uid = typeof process.getuid === 'function' ? String(process.getuid()) : '';
       if (uid) {
         runCmd('pkill', ['-9', '-u', uid, '-x', 'makemkvcon'], 2000).catch(() => {});
         runCmd('pkill', ['-9', '-u', uid, '-x', 'mmccextr'], 2000).catch(() => {});
         runCmd('pkill', ['-9', '-u', uid, '-x', 'HandBrakeCLI'], 2000).catch(() => {});
       }
-    }, 1500);
+    };
+
+    const timer = setTimeout(escalate, 400);
     if (typeof timer.unref === 'function') timer.unref();
   }
 
   async _cleanupStaleRippers() {
+    const helper = resolveRipHelperPath();
+    const user = (() => { try { return os.userInfo().username; } catch (e) { return 'kiosk'; } })();
+    const tasks = [];
+    if (helper) {
+      tasks.push(runCmd('sudo', ['-n', helper, 'kill-rippers', user], 3000));
+    }
     const uid = typeof process.getuid === 'function' ? String(process.getuid()) : '';
-    if (!uid) return;
-    await Promise.all([
-      runCmd('pkill', ['-9', '-u', uid, '-x', 'makemkvcon'], 2000),
-      runCmd('pkill', ['-9', '-u', uid, '-x', 'mmccextr'], 2000),
-      runCmd('pkill', ['-9', '-u', uid, '-x', 'HandBrakeCLI'], 2000)
-    ]);
+    if (uid) {
+      tasks.push(
+        runCmd('pkill', ['-9', '-u', uid, '-x', 'makemkvcon'], 2000),
+        runCmd('pkill', ['-9', '-u', uid, '-x', 'mmccextr'], 2000),
+        runCmd('pkill', ['-9', '-u', uid, '-x', 'HandBrakeCLI'], 2000)
+      );
+    }
+    await Promise.all(tasks);
   }
 
   _spawnTracked(bin, args, onLine) {

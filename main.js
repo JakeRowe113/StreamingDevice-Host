@@ -2424,6 +2424,9 @@ app.whenReady().then(async () => {
 });
 
 app.on('before-quit', () => {
+  if (ripJobRunner) {
+    try { ripJobRunner.cancel(); } catch (e) {}
+  }
   if (phoneRemoteServer) {
     phoneRemoteServer.stop();
   }
