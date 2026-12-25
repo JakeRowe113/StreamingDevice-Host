@@ -602,6 +602,116 @@ class RipJobRunner extends EventEmitter {
     return { ok: true, state: this.getState() };
   }
 
+  async scanDiscTitles(opts = {}) {
+    if (this.state.active) {
+      return { ok: false, message: 'Cannot scan while a rip is active.' };
+    }
+    const makemkv = await whichBin(['makemkvcon', 'makemkv.makemkvcon']);
+    if (!makemkv) {
+      return { ok: false, message: 'MakeMKV is not installed.' };
+    }
+
+    const minLength = Number.isFinite(Number(opts.minLength)) ? Math.max(0, parseInt(opts.minLength, 10)) : 300;
+    const args = ['-r'];
+    if (minLength > 0) args.push(`--minlength=${minLength}`);
+    args.push('info', 'disc:0');
+
+    const res = await new Promise((resolve) => {
+      execFile(makemkv, args, { timeout: 90000, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
+        resolve({
+          ok: !err,
+          stdout: (stdout || '').toString(),
+          stderr: (stderr || '').toString()
+        });
+      });
+    });
+
+    if (!res.ok && !res.stdout) {
+      return { ok: false, message: (res.stderr || 'Failed to scan disc with MakeMKV.').trim() };
+    }
+
+    const titlesMap = new Map();
+    const ensure = (id) => {
+      if (!titlesMap.has(id)) {
+        titlesMap.set(id, {
+          id,
+          name: '',
+          chapters: 0,
+          duration: '',
+          durationSec: 0,
+          durationMin: 0,
+          sizeText: '',
+          sizeBytes: 0,
+          sourceFile: '',
+          outputFile: '',
+          resolution: '',
+          codec: ''
+        });
+      }
+      return titlesMap.get(id);
+    };
+
+    const parseDurSec = (str) => {
+      const m = String(str || '').match(/^(\d+):(\d{2}):(\d{2})$/);
+      if (!m) return 0;
+      return parseInt(m[1], 10) * 3600 + parseInt(m[2], 10) * 60 + parseInt(m[3], 10);
+    };
+
+    let discName = '';
+    for (const rawLine of res.stdout.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      if (line.startsWith('CINFO:2,0,')) {
+        const m = line.match(/^CINFO:2,0,"(.*)"$/);
+        if (m) discName = m[1];
+      } else if (line.startsWith('TINFO:')) {
+        const m = line.match(/^TINFO:(\d+),(\d+),\d+,"(.*)"$/);
+        if (!m) continue;
+        const t = ensure(parseInt(m[1], 10));
+        const code = parseInt(m[2], 10);
+        const val = m[3];
+        if (code === 2) t.name = val;
+        else if (code === 8) t.chapters = parseInt(val, 10) || 0;
+        else if (code === 9) {
+          t.duration = val;
+          t.durationSec = parseDurSec(val);
+          t.durationMin = t.durationSec / 60;
+        } else if (code === 10) t.sizeText = val;
+        else if (code === 11) t.sizeBytes = parseInt(val, 10) || 0;
+        else if (code === 16) t.sourceFile = val;
+        else if (code === 27) t.outputFile = val;
+      } else if (line.startsWith('SINFO:')) {
+        const m = line.match(/^SINFO:(\d+),(\d+),(\d+),\d+,"(.*)"$/);
+        if (!m) continue;
+        const streamIdx = parseInt(m[2], 10);
+        if (streamIdx !== 0) continue;
+        const t = ensure(parseInt(m[1], 10));
+        const code = parseInt(m[3], 10);
+        const val = m[4];
+        if (code === 19) t.resolution = val;
+        else if (code === 6) t.codec = val;
+      }
+    }
+
+    const titles = Array.from(titlesMap.values())
+      .filter(t => t.durationSec > 0 || t.sizeBytes > 0)
+      .sort((a, b) => a.id - b.id);
+
+    let recommendedMainId = null;
+    if (titles.length > 0) {
+      const best = titles.slice().sort((a, b) => (b.sizeBytes - a.sizeBytes) || (b.durationSec - a.durationSec))[0];
+      recommendedMainId = best.id;
+    }
+
+    return {
+      ok: true,
+      discName,
+      minLength,
+      recommendedMainId,
+      titles
+    };
+  }
+
   async _runMoviePipeline(opts, tools) {
     const startMs = Date.now();
     try {
@@ -623,13 +733,22 @@ class RipJobRunner extends EventEmitter {
 
       fs.mkdirSync(tempDir, { recursive: true });
 
-      this._setProgress('Step 1 of 5', 'Extracting tracks with MakeMKV', 2, true);
-      this._log(`MakeMKV -> ${tempDir}`);
-      const mkvRes = await this._spawnTracked(tools.makemkv, ['-r', '--progress=-same', '--minlength=300', 'mkv', 'disc:0', 'all', tempDir], (line) => {
+      const selectedIds = Array.isArray(opts.selectedTitleIds)
+        ? opts.selectedTitleIds.map(n => parseInt(n, 10)).filter(n => Number.isFinite(n) && n >= 0)
+        : [];
+      const targetTitle = selectedIds.length > 0 ? String(selectedIds[0]) : 'all';
+      const scanMinLen = Number.isFinite(Number(opts.scanMinLength)) ? Math.max(0, parseInt(opts.scanMinLength, 10)) : 300;
+      const movieMkvArgs = ['-r', '--progress=-same'];
+      if (scanMinLen > 0) movieMkvArgs.push(`--minlength=${scanMinLen}`);
+      movieMkvArgs.push('mkv', 'disc:0', targetTitle, tempDir);
+
+      this._setProgress('Step 1 of 5', targetTitle === 'all' ? 'Extracting tracks with MakeMKV' : `Extracting Title #${targetTitle} with MakeMKV`, 2, true);
+      this._log(`MakeMKV (title: ${targetTitle}) -> ${tempDir}`);
+      const mkvRes = await this._spawnTracked(tools.makemkv, movieMkvArgs, (line) => {
         if (line.startsWith('PRGV:')) {
           const p = line.slice(5).split(',').map(Number);
           if (p.length >= 3 && p[2] > 0) {
-            this._setProgress('Step 1 of 5', 'Extracting tracks with MakeMKV', (p[1] / p[2]) * 45);
+            this._setProgress('Step 1 of 5', targetTitle === 'all' ? 'Extracting tracks with MakeMKV' : `Extracting Title #${targetTitle} with MakeMKV`, (p[1] / p[2]) * 45);
           }
         } else if (line.startsWith('MSG:')) {
           const m = line.match(/"([^"]+)"/);
@@ -748,22 +867,55 @@ class RipJobRunner extends EventEmitter {
 
       fs.mkdirSync(tempDir, { recursive: true });
 
-      this._setProgress('Step 1 of 4', 'Extracting tracks with MakeMKV', 2, true);
-      const tvMkvArgs = ['-r', '--progress=-same'];
-      if (tvFilter !== '3') tvMkvArgs.push('--minlength=300');
-      tvMkvArgs.push('mkv', 'disc:0', 'all', tempDir);
-      const mkvRes = await this._spawnTracked(tools.makemkv, tvMkvArgs, (line) => {
-        if (line.startsWith('PRGV:')) {
-          const p = line.slice(5).split(',').map(Number);
-          if (p.length >= 3 && p[2] > 0) {
-            this._setProgress('Step 1 of 4', 'Extracting tracks with MakeMKV', (p[1] / p[2]) * 40);
-          }
-        } else if (line.startsWith('MSG:')) {
-          const m = line.match(/"([^"]+)"/);
-          if (m) this._log(m[1]);
+      const selectedIds = Array.isArray(opts.selectedTitleIds)
+        ? opts.selectedTitleIds.map(n => parseInt(n, 10)).filter(n => Number.isFinite(n) && n >= 0)
+        : [];
+      const scanMinLen = Number.isFinite(Number(opts.scanMinLength))
+        ? Math.max(0, parseInt(opts.scanMinLength, 10))
+        : (tvFilter !== '3' ? 300 : 0);
+
+      if (selectedIds.length > 0) {
+        for (let tIdx = 0; tIdx < selectedIds.length; tIdx++) {
+          if (this.cancelled) throw new Error('Rip cancelled.');
+          const tid = String(selectedIds[tIdx]);
+          const basePct = (tIdx / selectedIds.length) * 40;
+          const spanPct = 40 / selectedIds.length;
+          const tvMkvArgs = ['-r', '--progress=-same'];
+          if (scanMinLen > 0) tvMkvArgs.push(`--minlength=${scanMinLen}`);
+          tvMkvArgs.push('mkv', 'disc:0', tid, tempDir);
+          this._setProgress('Step 1 of 4', `Extracting track ${tIdx + 1}/${selectedIds.length} (Title #${tid})`, Math.max(2, basePct), true);
+          this._log(`MakeMKV (Title #${tid}) -> ${tempDir}`);
+          const mkvRes = await this._spawnTracked(tools.makemkv, tvMkvArgs, (line) => {
+            if (line.startsWith('PRGV:')) {
+              const p = line.slice(5).split(',').map(Number);
+              if (p.length >= 3 && p[2] > 0) {
+                this._setProgress('Step 1 of 4', `Extracting track ${tIdx + 1}/${selectedIds.length} (Title #${tid})`, basePct + (p[1] / p[2]) * spanPct);
+              }
+            } else if (line.startsWith('MSG:')) {
+              const m = line.match(/"([^"]+)"/);
+              if (m) this._log(m[1]);
+            }
+          });
+          if (!mkvRes.ok) throw new Error(mkvRes.cancelled ? 'Rip cancelled.' : `MakeMKV extraction failed on Title #${tid}.`);
         }
-      });
-      if (!mkvRes.ok) throw new Error(mkvRes.cancelled ? 'Rip cancelled.' : 'MakeMKV extraction failed.');
+      } else {
+        this._setProgress('Step 1 of 4', 'Extracting tracks with MakeMKV', 2, true);
+        const tvMkvArgs = ['-r', '--progress=-same'];
+        if (tvFilter !== '3') tvMkvArgs.push('--minlength=300');
+        tvMkvArgs.push('mkv', 'disc:0', 'all', tempDir);
+        const mkvRes = await this._spawnTracked(tools.makemkv, tvMkvArgs, (line) => {
+          if (line.startsWith('PRGV:')) {
+            const p = line.slice(5).split(',').map(Number);
+            if (p.length >= 3 && p[2] > 0) {
+              this._setProgress('Step 1 of 4', 'Extracting tracks with MakeMKV', (p[1] / p[2]) * 40);
+            }
+          } else if (line.startsWith('MSG:')) {
+            const m = line.match(/"([^"]+)"/);
+            if (m) this._log(m[1]);
+          }
+        });
+        if (!mkvRes.ok) throw new Error(mkvRes.cancelled ? 'Rip cancelled.' : 'MakeMKV extraction failed.');
+      }
 
       this._setProgress('Step 2 of 4', 'Ejecting disc', 42, true);
       await this._ejectDisc();
@@ -777,7 +929,7 @@ class RipJobRunner extends EventEmitter {
       let skipped = 0;
       for (const f of mkvFiles) {
         const dur = await this._probeDurationMin(tools.ffprobe, f);
-        if (minMin > 0 && dur !== null && (dur < minMin || dur > maxMin)) {
+        if (selectedIds.length === 0 && minMin > 0 && dur !== null && (dur < minMin || dur > maxMin)) {
           this._log(`Skipping ${path.basename(f)} (${dur.toFixed(1)}m)`);
           skipped++;
         } else {

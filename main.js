@@ -2211,6 +2211,7 @@ app.whenReady().then(async () => {
   });
   ipcMain.handle('rip-disc-get-state', () => ripJobRunner.getState());
   ipcMain.handle('rip-disc-hw-info', async () => await ripJobRunner.detectHardwareProfile());
+  ipcMain.handle('rip-disc-scan-titles', async (_event, payload = {}) => await ripJobRunner.scanDiscTitles(payload));
   ipcMain.handle('rip-disc-start', async (_event, payload = {}) => await ripJobRunner.start(payload));
   ipcMain.handle('rip-disc-cancel', () => ripJobRunner.cancel());
   ipcMain.handle('rip-disc-clear-done', () => ripJobRunner.clearDone());
