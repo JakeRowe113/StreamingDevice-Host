@@ -780,6 +780,7 @@ class RipJobRunner extends EventEmitter {
 
       this._setProgress('Step 1 of 5', 'Reading Disc', 2, true);
       this._log(`MakeMKV (title: ${targetTitle}) -> ${tempDir}`);
+      let lastMkvErr = '';
       const mkvRes = await this._spawnTracked(tools.makemkv, movieMkvArgs, (line) => {
         if (line.startsWith('PRGV:')) {
           const p = line.slice(5).split(',').map(Number);
@@ -788,17 +789,24 @@ class RipJobRunner extends EventEmitter {
           }
         } else if (line.startsWith('MSG:')) {
           const m = line.match(/"([^"]+)"/);
-          if (m) this._log(m[1]);
+          if (m) {
+            this._log(m[1]);
+            if (/error|failed|corrupt|hash|key|expired|unreadable|unable|too old/i.test(m[1])) {
+              lastMkvErr = m[1];
+            }
+          }
         }
       });
-      if (!mkvRes.ok) throw new Error(mkvRes.cancelled ? 'Rip cancelled.' : 'MakeMKV extraction failed.');
+      if (!mkvRes.ok) throw new Error(mkvRes.cancelled ? 'Rip cancelled.' : (lastMkvErr || 'MakeMKV extraction failed.'));
 
       this._setProgress('Step 2 of 5', 'Selecting Feature', 48, true);
       const mkvs = fs.readdirSync(tempDir)
         .filter(f => f.toLowerCase().endsWith('.mkv'))
         .map(f => ({ name: f, full: path.join(tempDir, f), size: fs.statSync(path.join(tempDir, f)).size }))
         .sort((a, b) => b.size - a.size);
-      if (mkvs.length === 0) throw new Error('No MKV tracks found after MakeMKV extraction.');
+      if (mkvs.length === 0) {
+        throw new Error(lastMkvErr ? `No MKV tracks saved: ${lastMkvErr}` : 'No MKV tracks found after MakeMKV extraction.');
+      }
       const mainFile = mkvs[0].full;
       this._log(`Keeping ${mkvs[0].name} (${(mkvs[0].size / 1e9).toFixed(2)} GB)`);
       for (let i = 1; i < mkvs.length; i++) {
