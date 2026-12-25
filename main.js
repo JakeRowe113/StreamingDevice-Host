@@ -167,6 +167,9 @@ function configurePermissions(ses) {
 let mainWindow = null;
 let chromeFlyoutWindow = null;
 let chromeFlyoutTimers = [];
+let systemToastWindow = null;
+let systemToastHideTimer = null;
+let systemToastCloseTimer = null;
 let activeGuestWebContents = null;
 let watchSyncEngine = null;
 let ripJobRunner = null;
@@ -676,6 +679,73 @@ function destroyChromeFlyoutWindow() {
     try { chromeFlyoutWindow.close(); } catch (e) {}
   }
   chromeFlyoutWindow = null;
+}
+
+function destroySystemToastWindow() {
+  if (systemToastHideTimer) { clearTimeout(systemToastHideTimer); systemToastHideTimer = null; }
+  if (systemToastCloseTimer) { clearTimeout(systemToastCloseTimer); systemToastCloseTimer = null; }
+  if (systemToastWindow && !systemToastWindow.isDestroyed()) {
+    try { systemToastWindow.destroy(); } catch (e) {}
+  }
+  systemToastWindow = null;
+}
+
+function showSystemToast({ eyebrow = 'System Notification', title = '', body = '', type = 'info', durationMs = 7500 } = {}) {
+  destroySystemToastWindow();
+  try {
+    const primary = screen.getPrimaryDisplay();
+    const bounds = (primary && primary.bounds) ? primary.bounds : { x: 0, y: 0, width: 1920, height: 1080 };
+    const winWidth = 440;
+    const winHeight = 132;
+    systemToastWindow = new BrowserWindow({
+      x: bounds.x + Math.max(0, bounds.width - winWidth - 16),
+      y: bounds.y + 16,
+      width: winWidth,
+      height: winHeight,
+      frame: false,
+      transparent: true,
+      backgroundColor: '#00000000',
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      resizable: false,
+      movable: false,
+      focusable: false,
+      hasShadow: false,
+      show: false,
+      webPreferences: {
+        nodeIntegration: true,
+        contextIsolation: false
+      }
+    });
+    systemToastWindow.setIgnoreMouseEvents(true);
+    systemToastWindow.setAlwaysOnTop(true, 'screen-saver');
+    if (typeof systemToastWindow.setVisibleOnAllWorkspaces === 'function') {
+      systemToastWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    }
+    systemToastWindow.loadFile(path.join(__dirname, 'system-toast.html'));
+    systemToastWindow.webContents.once('did-finish-load', () => {
+      if (!systemToastWindow || systemToastWindow.isDestroyed()) return;
+      systemToastWindow.showInactive();
+      systemToastWindow.setAlwaysOnTop(true, 'screen-saver');
+      if (typeof systemToastWindow.moveTop === 'function') systemToastWindow.moveTop();
+      systemToastWindow.webContents.send('toast-show', { eyebrow, title, body, type });
+
+      const holdMs = Math.max(2500, Math.min(20000, Number(durationMs) || 7500));
+      systemToastHideTimer = setTimeout(() => {
+        if (systemToastWindow && !systemToastWindow.isDestroyed()) {
+          try { systemToastWindow.webContents.send('toast-hide'); } catch (e) {}
+        }
+        systemToastCloseTimer = setTimeout(() => {
+          destroySystemToastWindow();
+        }, 480);
+      }, holdMs);
+    });
+    systemToastWindow.on('closed', () => {
+      systemToastWindow = null;
+    });
+  } catch (e) {
+    systemToastWindow = null;
+  }
 }
 
 function createChromeFlyoutWindow() {
@@ -2204,10 +2274,29 @@ app.whenReady().then(async () => {
 
   // Persistent Background RipDisc Runner
   ripJobRunner = new RipJobRunner();
+  let lastRipActive = false;
   ripJobRunner.on('state', (st) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       try { mainWindow.webContents.send('rip-disc-state', st); } catch (e) {}
     }
+    // Fire a systemwide notification overlay once when a background rip transitions to done
+    if (lastRipActive && !st.active && st.done) {
+      const wasCancelled = /cancel/i.test(String(st.doneSub || ''));
+      if (!wasCancelled) {
+        showSystemToast({
+          eyebrow: 'Rowe Disc Ripper',
+          title: st.doneTitle || (st.success ? 'Disc Rip Complete' : 'Disc Rip Failed'),
+          body: st.doneSub || (st.success ? 'Added to your library.' : 'Open RipDisc for details.'),
+          type: st.success ? 'success' : 'error',
+          durationMs: st.success ? 8000 : 9500
+        });
+      }
+    }
+    lastRipActive = Boolean(st.active);
+  });
+  ipcMain.handle('show-system-toast', (_event, payload = {}) => {
+    showSystemToast(payload);
+    return { ok: true };
   });
   ipcMain.handle('rip-disc-get-state', () => ripJobRunner.getState());
   ipcMain.handle('rip-disc-hw-info', async () => await ripJobRunner.detectHardwareProfile());
@@ -2424,6 +2513,7 @@ app.whenReady().then(async () => {
 });
 
 app.on('before-quit', () => {
+  destroySystemToastWindow();
   if (ripJobRunner) {
     try { ripJobRunner.cancel(); } catch (e) {}
   }
