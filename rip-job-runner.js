@@ -407,6 +407,56 @@ class RipJobRunner extends EventEmitter {
     return Number.isFinite(secs) && secs > 0 ? secs / 60 : null;
   }
 
+  async _probeVideoHeight(ffprobeBin, filepath) {
+    if (!ffprobeBin) return null;
+    const res = await runCmd(ffprobeBin, [
+      '-v', 'error',
+      '-select_streams', 'v:0',
+      '-show_entries', 'stream=height',
+      '-of', 'default=noprint_wrappers=1:nokey=1',
+      filepath
+    ], 6000);
+    if (!res.ok) return null;
+    const h = parseInt(res.stdout.trim(), 10);
+    return Number.isFinite(h) && h > 0 ? h : null;
+  }
+
+  async _hasNvenc10Bit(handbrakeBin) {
+    try {
+      if (!fs.existsSync('/dev/nvidia0')) return false;
+    } catch (e) {
+      return false;
+    }
+    const res = await runCmd(handbrakeBin, ['--help'], 4000);
+    const out = `${res.stdout || ''}\n${res.stderr || ''}`;
+    return /\bnvenc_h265_10bit\b/.test(out);
+  }
+
+  _buildHandBrakeArgs(inputFile, outFile, { isUhd = false, hasNvenc = false } = {}) {
+    if (isUhd) {
+      const encoder = hasNvenc ? 'nvenc_h265_10bit' : 'x265_10bit';
+      const quality = hasNvenc ? '22' : '20';
+      return [
+        '-i', inputFile,
+        '-o', outFile,
+        '-f', 'av_mkv',
+        '--preset', 'H.265 MKV 2160p60 4K',
+        '-e', encoder,
+        '-q', quality,
+        '--all-subtitles',
+        '--audio', '1,1,2,3,4,5,6,7,8,9,10,11',
+        '--aencoder', 'copy:aac,copy:ac3,copy:eac3,copy:truehd,copy:dts,copy:dtshd',
+        '--audio-fallback', 'ac3'
+      ];
+    }
+    return [
+      '-i', inputFile,
+      '-o', outFile,
+      '--all-subtitles',
+      '--audio', '1,1,2,3,4,5,6,7,8,9,10,11'
+    ];
+  }
+
   cancel() {
     if (!this.state.active) return { ok: false };
     this.cancelled = true;
@@ -463,7 +513,7 @@ class RipJobRunner extends EventEmitter {
 
     // Run asynchronously in the background so IPC returns immediately
     if (mode === 'movie') {
-      this._runMoviePipeline(payload, { makemkv, handbrake }).catch(() => {});
+      this._runMoviePipeline(payload, { makemkv, handbrake, ffprobe }).catch(() => {});
     } else {
       this._runTvPipeline(payload, { makemkv, handbrake, ffprobe }).catch(() => {});
     }
@@ -477,6 +527,7 @@ class RipJobRunner extends EventEmitter {
       const movie = String(opts.movie || '').trim();
       const year = String(opts.year || '').trim();
       const movieFormat = opts.format === 'u' ? 'u' : (opts.format === 'd' ? 'd' : 'b');
+      const uhdMode = opts.uhdMode === 'remux' ? 'remux' : 'encode';
       const tempDir = String(opts.tempDir || '').trim();
       const movieLib = String(opts.movieLib || '').trim();
       if (!movie || !year || !tempDir || !movieLib) {
@@ -520,21 +571,35 @@ class RipJobRunner extends EventEmitter {
       this._setProgress('Step 3 of 5', 'Ejecting disc', 50, true);
       await this._ejectDisc();
 
-      this._setProgress('Step 4 of 5', 'Transcoding with HandBrakeCLI', 52, true);
-      const hbRes = await this._spawnTracked(tools.handbrake, [
-        '-i', mainFile,
-        '-o', outFile,
-        '--all-subtitles',
-        '--audio', '1,1,2,3,4,5,6,7,8,9,10,11'
-      ], (line) => {
-        const m = line.match(/,\s*(\d+(?:\.\d+)?)\s*%/);
-        if (m) {
-          this._setProgress('Step 4 of 5', 'Transcoding with HandBrakeCLI', 50 + parseFloat(m[1]) * 0.45);
-        } else if (/Encoding:|Encode done|error/i.test(line)) {
-          this._log(line);
+      const probedHeight = await this._probeVideoHeight(tools.ffprobe, mainFile);
+      const isUhd = movieFormat === 'u' || (probedHeight !== null && probedHeight >= 1600);
+
+      if (isUhd && uhdMode === 'remux') {
+        this._setProgress('Step 4 of 5', 'Preparing lossless 4K UHD remux', 92, true);
+        this._log(`4K UHD Remux mode: skipping re-encode to preserve untouched 2160p HDR/Dolby Vision + Atmos.`);
+        if (mainFile !== outFile) {
+          fs.renameSync(mainFile, outFile);
         }
-      });
-      if (!hbRes.ok) throw new Error(hbRes.cancelled ? 'Rip cancelled.' : 'HandBrakeCLI transcoding failed.');
+      } else {
+        const hasNvenc = isUhd ? await this._hasNvenc10Bit(tools.handbrake) : false;
+        const hbTitle = isUhd
+          ? `Transcoding 4K HDR10 (${hasNvenc ? 'NVENC 10-bit H.265' : 'x265 10-bit'})`
+          : 'Transcoding with HandBrakeCLI';
+        this._setProgress('Step 4 of 5', hbTitle, 52, true);
+        if (isUhd) {
+          this._log(`4K UHD detected (${probedHeight || 2160}p) — encoding 10-bit H.265 HDR10 MKV with audio passthrough (${hasNvenc ? 'nvenc_h265_10bit' : 'x265_10bit'}).`);
+        }
+        const hbArgs = this._buildHandBrakeArgs(mainFile, outFile, { isUhd, hasNvenc });
+        const hbRes = await this._spawnTracked(tools.handbrake, hbArgs, (line) => {
+          const m = line.match(/,\s*(\d+(?:\.\d+)?)\s*%/);
+          if (m) {
+            this._setProgress('Step 4 of 5', hbTitle, 50 + parseFloat(m[1]) * 0.45);
+          } else if (/Encoding:|Encode done|error/i.test(line)) {
+            this._log(line);
+          }
+        });
+        if (!hbRes.ok) throw new Error(hbRes.cancelled ? 'Rip cancelled.' : 'HandBrakeCLI transcoding failed.');
+      }
 
       this._setProgress('Step 5 of 5', 'Moving to Movies library', 97, true);
       try {
@@ -633,6 +698,8 @@ class RipJobRunner extends EventEmitter {
         }
       }
 
+      const uhdMode = opts.uhdMode === 'remux' ? 'remux' : 'encode';
+      let cachedNvenc = null;
       let processed = 0;
       for (let i = 0; i < matched.length; i++) {
         if (this.cancelled) throw new Error('Rip cancelled.');
@@ -642,20 +709,27 @@ class RipJobRunner extends EventEmitter {
         const outFile = path.join(tempDir, outName);
         const basePct = 45 + (i / Math.max(1, matched.length)) * 50;
         const spanPct = 50 / Math.max(1, matched.length);
-        this._log(`Encoding ${outName}...`);
+        const epHeight = await this._probeVideoHeight(tools.ffprobe, item.file);
+        const isUhdEp = epHeight !== null && epHeight >= 1600;
 
-        const hbRes = await this._spawnTracked(tools.handbrake, [
-          '-i', item.file,
-          '-o', outFile,
-          '--all-subtitles',
-          '--audio', '1,1,2,3,4,5,6,7,8,9,10,11'
-        ], (line) => {
-          const m = line.match(/,\s*(\d+(?:\.\d+)?)\s*%/);
-          if (m) {
-            this._setProgress(`Step 3 of 4 • Episode ${i + 1}/${matched.length}`, `Encoding ${outName}`, basePct + (parseFloat(m[1]) / 100) * spanPct);
+        if (isUhdEp && uhdMode === 'remux') {
+          this._log(`4K UHD Remux ${outName} (${epHeight}p, lossless)...`);
+          this._setProgress(`Step 3 of 4 • Episode ${i + 1}/${matched.length}`, `Remuxing 4K ${outName}`, basePct + spanPct * 0.85, true);
+          if (item.file !== outFile) fs.renameSync(item.file, outFile);
+        } else {
+          if (isUhdEp && cachedNvenc === null) {
+            cachedNvenc = await this._hasNvenc10Bit(tools.handbrake);
           }
-        });
-        if (!hbRes.ok) throw new Error(hbRes.cancelled ? 'Rip cancelled.' : `HandBrakeCLI failed on ${outName}.`);
+          this._log(`Encoding ${outName}${isUhdEp ? ` (4K HDR10 ${cachedNvenc ? 'NVENC' : 'x265'})` : ''}...`);
+          const hbArgs = this._buildHandBrakeArgs(item.file, outFile, { isUhd: isUhdEp, hasNvenc: Boolean(cachedNvenc) });
+          const hbRes = await this._spawnTracked(tools.handbrake, hbArgs, (line) => {
+            const m = line.match(/,\s*(\d+(?:\.\d+)?)\s*%/);
+            if (m) {
+              this._setProgress(`Step 3 of 4 • Episode ${i + 1}/${matched.length}`, `Encoding ${outName}`, basePct + (parseFloat(m[1]) / 100) * spanPct);
+            }
+          });
+          if (!hbRes.ok) throw new Error(hbRes.cancelled ? 'Rip cancelled.' : `HandBrakeCLI failed on ${outName}.`);
+        }
 
         try {
           await this._moveToLibrary(outFile, seasonFolder);

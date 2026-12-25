@@ -1113,7 +1113,7 @@ app.whenReady().then(async () => {
     if (!/^\/dev\/(sr\d+|cdrom|dvd)$/.test(dev)) {
       return { ok: false, message: 'Invalid optical drive path.' };
     }
-    const mediaType = ['dvd', 'bluray', 'cd'].includes(payload.mediaType) ? payload.mediaType : 'dvd';
+    const mediaType = ['dvd', 'bluray', 'uhd', 'cd'].includes(payload.mediaType) ? payload.mediaType : 'dvd';
     const useMenus = payload.menus !== false;
 
     const vlcBin = ['/usr/bin/vlc', '/usr/local/bin/vlc', '/snap/bin/vlc'].find(p => {
@@ -1134,9 +1134,10 @@ app.whenReady().then(async () => {
       '--fullscreen',
       '--no-video-title-show',
       '--play-and-exit',
-      '--qt-minimal-view'
+      '--qt-minimal-view',
+      '--avcodec-hw=any'
     ];
-    if (mediaType === 'bluray') {
+    if (mediaType === 'bluray' || mediaType === 'uhd') {
       mrl = `bluray://${dev}`;
       if (!useMenus) vlcArgs.push('--no-bluray-menu');
     } else if (mediaType === 'cd') {
@@ -1161,8 +1162,34 @@ app.whenReady().then(async () => {
         logFd = fs.openSync(path.join(logDir, 'disc-player.log'), 'w');
       } catch (e) {}
 
+      const vlcEnv = buildNativeSessionEnv();
+      // Enable 4K UHD & Blu-Ray AACS 2.0/2.1 + BD+ decryption via MakeMKV's libmmbd when available
+      if (mediaType === 'bluray' || mediaType === 'uhd') {
+        const mmbdPath = [
+          '/snap/makemkv/current/usr/lib/libmmbd.so.0',
+          '/usr/lib/libmmbd.so.0',
+          '/usr/lib/x86_64-linux-gnu/libmmbd.so.0',
+          '/usr/local/lib/libmmbd.so.0'
+        ].find(p => {
+          try { return fs.existsSync(p); } catch (e) { return false; }
+        });
+        if (mmbdPath) {
+          try {
+            const shimDir = path.join(logDir, 'mmbd-shim');
+            fs.mkdirSync(shimDir, { recursive: true, mode: 0o755 });
+            for (const linkName of ['libaacs.so.0', 'libbdplus.so.0']) {
+              const linkPath = path.join(shimDir, linkName);
+              try { fs.unlinkSync(linkPath); } catch (e) {}
+              fs.symlinkSync(mmbdPath, linkPath);
+            }
+            const mmbdDir = path.dirname(mmbdPath);
+            vlcEnv.LD_LIBRARY_PATH = [shimDir, mmbdDir, vlcEnv.LD_LIBRARY_PATH].filter(Boolean).join(':');
+          } catch (e) {}
+        }
+      }
+
       const child = spawn(vlcBin, vlcArgs, {
-        env: buildNativeSessionEnv(),
+        env: vlcEnv,
         stdio: ['ignore', logFd, logFd]
       });
       if (typeof logFd === 'number') {
