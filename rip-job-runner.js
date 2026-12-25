@@ -517,8 +517,9 @@ class RipJobRunner extends EventEmitter {
         '-e', enc,
         '-q', quality,
         '--all-subtitles',
-        '--audio', '1,1,2,3,4,5,6,7,8,9,10,11',
-        '--aencoder', 'copy:aac,copy:ac3,copy:eac3,copy:truehd,copy:dts,copy:dtshd',
+        '--all-audio',
+        '--aencoder', 'copy',
+        '--audio-copy-mask', 'aac,ac3,eac3,truehd,dts,dtshd,mp2,mp3,flac,opus',
         '--audio-fallback', 'ac3'
       ];
     }
@@ -598,7 +599,7 @@ class RipJobRunner extends EventEmitter {
       success: false,
       mode,
       stepEyebrow: 'Starting',
-      stepTitle: 'Preparing disc rip...',
+      stepTitle: 'Starting',
       pct: 1,
       doneTitle: '',
       doneSub: '',
@@ -777,13 +778,13 @@ class RipJobRunner extends EventEmitter {
       if (scanMinLen > 0) movieMkvArgs.push(`--minlength=${scanMinLen}`);
       movieMkvArgs.push('mkv', 'disc:0', targetTitle, tempDir);
 
-      this._setProgress('Step 1 of 5', targetTitle === 'all' ? 'Extracting tracks with MakeMKV' : `Extracting Title #${targetTitle} with MakeMKV`, 2, true);
+      this._setProgress('Step 1 of 5', 'Reading Disc', 2, true);
       this._log(`MakeMKV (title: ${targetTitle}) -> ${tempDir}`);
       const mkvRes = await this._spawnTracked(tools.makemkv, movieMkvArgs, (line) => {
         if (line.startsWith('PRGV:')) {
           const p = line.slice(5).split(',').map(Number);
           if (p.length >= 3 && p[2] > 0) {
-            this._setProgress('Step 1 of 5', targetTitle === 'all' ? 'Extracting tracks with MakeMKV' : `Extracting Title #${targetTitle} with MakeMKV`, (p[1] / p[2]) * 45);
+            this._setProgress('Step 1 of 5', 'Reading Disc', (p[1] / p[2]) * 45);
           }
         } else if (line.startsWith('MSG:')) {
           const m = line.match(/"([^"]+)"/);
@@ -792,7 +793,7 @@ class RipJobRunner extends EventEmitter {
       });
       if (!mkvRes.ok) throw new Error(mkvRes.cancelled ? 'Rip cancelled.' : 'MakeMKV extraction failed.');
 
-      this._setProgress('Step 2 of 5', 'Selecting main feature', 48, true);
+      this._setProgress('Step 2 of 5', 'Selecting Feature', 48, true);
       const mkvs = fs.readdirSync(tempDir)
         .filter(f => f.toLowerCase().endsWith('.mkv'))
         .map(f => ({ name: f, full: path.join(tempDir, f), size: fs.statSync(path.join(tempDir, f)).size }))
@@ -804,14 +805,14 @@ class RipJobRunner extends EventEmitter {
         try { fs.unlinkSync(mkvs[i].full); } catch (e) {}
       }
 
-      this._setProgress('Step 3 of 5', 'Ejecting disc', 50, true);
+      this._setProgress('Step 3 of 5', 'Ejecting Disc', 50, true);
       await this._ejectDisc();
 
       const probedHeight = await this._probeVideoHeight(tools.ffprobe, mainFile);
       const isUhd = movieFormat === 'u' || (probedHeight !== null && probedHeight >= 1600);
 
       if (isUhd && uhdMode === 'remux') {
-        this._setProgress('Step 4 of 5', 'Preparing lossless 4K UHD remux', 92, true);
+        this._setProgress('Step 4 of 5', 'Remuxing', 92, true);
         this._log(`4K UHD Remux mode: skipping re-encode to preserve untouched 2160p HDR/Dolby Vision + Atmos.`);
         if (mainFile !== outFile) {
           fs.renameSync(mainFile, outFile);
@@ -821,9 +822,7 @@ class RipJobRunner extends EventEmitter {
         const activeEnc = (hwProfile && hwProfile.hasGpu)
           ? (isUhd ? hwProfile.enc4k : hwProfile.encHd)
           : (isUhd ? 'x265_10bit' : 'x264');
-        const hbTitle = isUhd
-          ? `Transcoding 4K HDR10 (${activeEnc})`
-          : `Transcoding (${activeEnc})`;
+        const hbTitle = 'Transcoding';
         this._setProgress('Step 4 of 5', hbTitle, 52, true);
         this._log(`Encoder: ${activeEnc}${hwProfile && hwProfile.hasGpu ? ` (${hwProfile.label})` : ' (CPU)'}${isUhd ? ` • 4K UHD ${probedHeight || 2160}p HDR10` : ''}`);
         const hbRes = await this._runHandBrakeWithFallback(tools.handbrake, mainFile, outFile, {
@@ -842,7 +841,7 @@ class RipJobRunner extends EventEmitter {
         if (!hbRes.ok) throw new Error(hbRes.cancelled ? 'Rip cancelled.' : 'HandBrakeCLI transcoding failed.');
       }
 
-      this._setProgress('Step 5 of 5', 'Moving to Movies library', 97, true);
+      this._setProgress('Step 5 of 5', 'Saving to Library', 97, true);
       try {
         await this._moveToLibrary(outFile, yearDir);
       } catch (moveErr) {
@@ -918,13 +917,13 @@ class RipJobRunner extends EventEmitter {
           const tvMkvArgs = ['-r', '--progress=-same'];
           if (scanMinLen > 0) tvMkvArgs.push(`--minlength=${scanMinLen}`);
           tvMkvArgs.push('mkv', 'disc:0', tid, tempDir);
-          this._setProgress('Step 1 of 4', `Extracting track ${tIdx + 1}/${selectedIds.length} (Title #${tid})`, Math.max(2, basePct), true);
+          this._setProgress(`Step 1 of 4 • Track ${tIdx + 1}/${selectedIds.length}`, 'Reading Disc', Math.max(2, basePct), true);
           this._log(`MakeMKV (Title #${tid}) -> ${tempDir}`);
           const mkvRes = await this._spawnTracked(tools.makemkv, tvMkvArgs, (line) => {
             if (line.startsWith('PRGV:')) {
               const p = line.slice(5).split(',').map(Number);
               if (p.length >= 3 && p[2] > 0) {
-                this._setProgress('Step 1 of 4', `Extracting track ${tIdx + 1}/${selectedIds.length} (Title #${tid})`, basePct + (p[1] / p[2]) * spanPct);
+                this._setProgress(`Step 1 of 4 • Track ${tIdx + 1}/${selectedIds.length}`, 'Reading Disc', basePct + (p[1] / p[2]) * spanPct);
               }
             } else if (line.startsWith('MSG:')) {
               const m = line.match(/"([^"]+)"/);
@@ -934,7 +933,7 @@ class RipJobRunner extends EventEmitter {
           if (!mkvRes.ok) throw new Error(mkvRes.cancelled ? 'Rip cancelled.' : `MakeMKV extraction failed on Title #${tid}.`);
         }
       } else {
-        this._setProgress('Step 1 of 4', 'Extracting tracks with MakeMKV', 2, true);
+        this._setProgress('Step 1 of 4', 'Reading Disc', 2, true);
         const tvMkvArgs = ['-r', '--progress=-same'];
         if (tvFilter !== '3') tvMkvArgs.push('--minlength=300');
         tvMkvArgs.push('mkv', 'disc:0', 'all', tempDir);
@@ -942,7 +941,7 @@ class RipJobRunner extends EventEmitter {
           if (line.startsWith('PRGV:')) {
             const p = line.slice(5).split(',').map(Number);
             if (p.length >= 3 && p[2] > 0) {
-              this._setProgress('Step 1 of 4', 'Extracting tracks with MakeMKV', (p[1] / p[2]) * 40);
+              this._setProgress('Step 1 of 4', 'Reading Disc', (p[1] / p[2]) * 40);
             }
           } else if (line.startsWith('MSG:')) {
             const m = line.match(/"([^"]+)"/);
@@ -952,7 +951,7 @@ class RipJobRunner extends EventEmitter {
         if (!mkvRes.ok) throw new Error(mkvRes.cancelled ? 'Rip cancelled.' : 'MakeMKV extraction failed.');
       }
 
-      this._setProgress('Step 2 of 4', 'Ejecting disc', 42, true);
+      this._setProgress('Step 2 of 4', 'Ejecting Disc', 42, true);
       await this._ejectDisc();
 
       const mkvFiles = fs.readdirSync(tempDir)
@@ -989,7 +988,7 @@ class RipJobRunner extends EventEmitter {
 
         if (isUhdEp && uhdMode === 'remux') {
           this._log(`4K UHD Remux ${outName} (${epHeight}p, lossless)...`);
-          this._setProgress(`Step 3 of 4 • Episode ${i + 1}/${matched.length}`, `Remuxing 4K ${outName}`, basePct + spanPct * 0.85, true);
+          this._setProgress(`Step 3 of 4 • Episode ${i + 1}/${matched.length}`, 'Remuxing', basePct + spanPct * 0.85, true);
           if (item.file !== outFile) fs.renameSync(item.file, outFile);
         } else {
           const activeEnc = (hwProfile && hwProfile.hasGpu)
@@ -1003,7 +1002,7 @@ class RipJobRunner extends EventEmitter {
             onProgress: (line) => {
               const m = line.match(/,\s*(\d+(?:\.\d+)?)\s*%/);
               if (m) {
-                this._setProgress(`Step 3 of 4 • Episode ${i + 1}/${matched.length}`, `Encoding ${outName}`, basePct + (parseFloat(m[1]) / 100) * spanPct);
+                this._setProgress(`Step 3 of 4 • Episode ${i + 1}/${matched.length}`, 'Transcoding', basePct + (parseFloat(m[1]) / 100) * spanPct);
               }
             }
           });
@@ -1034,7 +1033,7 @@ class RipJobRunner extends EventEmitter {
         processed++;
       }
 
-      this._setProgress('Step 4 of 4', 'Cleaning up temporary files', 98, true);
+      this._setProgress('Step 4 of 4', 'Cleaning Up', 98, true);
       if (processed > 0) {
         this._savePendingTransfer(null);
         cleanTempDir(tempDir);
