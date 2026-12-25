@@ -5,9 +5,22 @@
  * navigates away from the RipDisc plugin page (e.g. to Home or another streaming app).
  */
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
 const EventEmitter = require('events');
+
+const ROOT_LIBEXEC_DIR = '/usr/local/libexec/streaming-device';
+
+function resolveRipHelperPath() {
+  const candidates = [
+    path.join(ROOT_LIBEXEC_DIR, 'rip-disc-helper.sh'),
+    path.join(os.homedir(), '.config', 'streaming-device', 'plugins', 'rip-disc', 'rip-disc-helper.sh')
+  ];
+  return candidates.find(p => {
+    try { return fs.existsSync(p); } catch (e) { return false; }
+  }) || null;
+}
 
 function runCmd(bin, args, timeout = 6000) {
   return new Promise((resolve) => {
@@ -141,10 +154,45 @@ class RipJobRunner extends EventEmitter {
     });
   }
 
+  async _moveToLibrary(src, destDir) {
+    try {
+      return await moveFileSafe(src, destDir);
+    } catch (err) {
+      if (err && (err.code === 'EACCES' || err.code === 'EPERM')) {
+        const helper = resolveRipHelperPath();
+        if (helper) {
+          this._log('Elevated helper fallback for library destination...');
+          const res = await runCmd('sudo', ['-n', helper, 'move-to-library', src, destDir], 120000);
+          if (res.ok) {
+            return path.join(destDir, path.basename(src));
+          }
+          throw new Error(`Permission denied writing to ${destDir}. (${res.stderr.trim() || 'Re-run install.sh to authorize rip-disc-helper.sh, or mount share with dir_mode=0777.'})`);
+        }
+        throw new Error(`Permission denied writing to ${destDir}. Mount the share with dir_mode=0777 or re-run install.sh to install rip-disc-helper.sh.`);
+      }
+      throw err;
+    }
+  }
+
   async _ejectDisc() {
-    let res = await runCmd('eject', ['/dev/cdrom'], 6000);
+    // Allow optical drive handle to settle after MakeMKV exits
+    await new Promise(r => setTimeout(r, 800));
+    const dev = ['/dev/sr0', '/dev/cdrom', '/dev/dvd'].find(d => {
+      try { return fs.existsSync(d); } catch (e) { return false; }
+    }) || '/dev/sr0';
+
+    await runCmd('udisksctl', ['unmount', '-b', dev], 3000);
+    await runCmd('eject', ['-i', 'off', dev], 3000);
+    let res = await runCmd('eject', [dev], 6000);
+    if (!res.ok) res = await runCmd('eject', ['/dev/cdrom'], 6000);
     if (!res.ok) res = await runCmd('eject', [], 6000);
-    this._log(res.ok ? '✓ Disc ejected' : '! Could not eject disc automatically');
+    if (!res.ok) {
+      const helper = resolveRipHelperPath();
+      if (helper) {
+        res = await runCmd('sudo', ['-n', helper, 'eject-disc'], 8000);
+      }
+    }
+    this._log(res.ok ? '✓ Disc ejected' : `! Could not eject disc automatically (${(res.stderr || '').trim() || 'drive busy/permission'})`);
   }
 
   async _probeDurationMin(ffprobeBin, filepath) {
@@ -285,7 +333,7 @@ class RipJobRunner extends EventEmitter {
       if (!hbRes.ok) throw new Error(hbRes.cancelled ? 'Rip cancelled.' : 'HandBrakeCLI transcoding failed.');
 
       this._setProgress('Step 5 of 5', 'Moving to Movies library', 97, true);
-      await moveFileSafe(outFile, yearDir);
+      await this._moveToLibrary(outFile, yearDir);
       cleanTempDir(tempDir);
       const mins = ((Date.now() - startMs) / 60000).toFixed(1);
 
@@ -327,7 +375,6 @@ class RipJobRunner extends EventEmitter {
       const maxMin = tvFilter === '1' ? 35 : (tvFilter === '2' ? 65 : 0);
 
       fs.mkdirSync(tempDir, { recursive: true });
-      fs.mkdirSync(seasonFolder, { recursive: true });
 
       this._setProgress('Step 1 of 4', 'Extracting tracks with MakeMKV', 2, true);
       const mkvRes = await this._spawnTracked(tools.makemkv, ['-r', '--progress=-same', 'mkv', 'disc:0', 'all', tempDir], (line) => {
@@ -387,7 +434,7 @@ class RipJobRunner extends EventEmitter {
         });
         if (!hbRes.ok) throw new Error(hbRes.cancelled ? 'Rip cancelled.' : `HandBrakeCLI failed on ${outName}.`);
 
-        await moveFileSafe(outFile, seasonFolder);
+        await this._moveToLibrary(outFile, seasonFolder);
         epNum++;
         processed++;
       }

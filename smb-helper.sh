@@ -86,7 +86,7 @@ do_mount() {
 
     local cred_path
     cred_path="$(cred_file_for "${mp}")"
-    local mount_opts="uid=${uid},gid=${gid},iocharset=utf8,file_mode=0664,dir_mode=0775"
+    local mount_opts="uid=${uid},gid=${gid},iocharset=utf8,file_mode=0666,dir_mode=0777"
 
     if [[ -n "${smb_user}" ]]; then
         {
