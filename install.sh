@@ -303,7 +303,7 @@ else
     log_ok "User '${KIOSK_USER}' already exists"
 fi
 
-KIOSK_GROUPS=(video render audio input plugdev bluetooth netdev dialout nopasswdlogin)
+KIOSK_GROUPS=(video render audio input plugdev bluetooth netdev dialout cdrom nopasswdlogin)
 for grp in "${KIOSK_GROUPS[@]}"; do
     if getent group "$grp" >/dev/null 2>&1; then
         usermod -aG "$grp" "${KIOSK_USER}"
@@ -405,7 +405,7 @@ chown root:root "${LIBEXEC_DIR}"
 chmod 0755 "${LIBEXEC_DIR}"
 
 cat > /etc/sudoers.d/streaming-kiosk <<EOF
-${KIOSK_USER} ALL=(root) NOPASSWD: /sbin/shutdown, /usr/sbin/rfkill, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, ${LIBEXEC_DIR}/power-helper.sh, ${LIBEXEC_DIR}/network-helper.sh, ${LIBEXEC_DIR}/travel-router-helper.sh
+${KIOSK_USER} ALL=(root) NOPASSWD: /sbin/shutdown, /usr/sbin/rfkill, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, ${LIBEXEC_DIR}/power-helper.sh, ${LIBEXEC_DIR}/network-helper.sh, ${LIBEXEC_DIR}/travel-router-helper.sh, ${LIBEXEC_DIR}/rip-disc-helper.sh
 EOF
 chmod 0440 /etc/sudoers.d/streaming-kiosk
 
@@ -453,6 +453,10 @@ done
 TR_PLUGIN_HELPER="/home/${KIOSK_USER}/.config/streaming-device/plugins/travel-router/travel-router-helper.sh"
 if [[ -f "${TR_PLUGIN_HELPER}" ]]; then
     install -o root -g root -m 0755 "${TR_PLUGIN_HELPER}" "${LIBEXEC_DIR}/travel-router-helper.sh"
+fi
+RIP_PLUGIN_HELPER="/home/${KIOSK_USER}/.config/streaming-device/plugins/rip-disc/rip-disc-helper.sh"
+if [[ -f "${RIP_PLUGIN_HELPER}" ]]; then
+    install -o root -g root -m 0755 "${RIP_PLUGIN_HELPER}" "${LIBEXEC_DIR}/rip-disc-helper.sh"
 fi
 log_ok "Installed root-owned privileged helpers in ${LIBEXEC_DIR}"
 
