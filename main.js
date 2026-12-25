@@ -1108,6 +1108,82 @@ app.whenReady().then(async () => {
     }) || null;
   }
 
+  ipcMain.handle('launch-disc-player', async (_event, payload = {}) => {
+    const dev = String(payload.device || '/dev/sr0').trim();
+    if (!/^\/dev\/(sr\d+|cdrom|dvd)$/.test(dev)) {
+      return { ok: false, message: 'Invalid optical drive path.' };
+    }
+    const mediaType = ['dvd', 'bluray', 'cd'].includes(payload.mediaType) ? payload.mediaType : 'dvd';
+    const useMenus = payload.menus !== false;
+
+    const vlcBin = ['/usr/bin/vlc', '/usr/local/bin/vlc', '/snap/bin/vlc'].find(p => {
+      try { return fs.existsSync(p); } catch (e) { return false; }
+    });
+    if (!vlcBin) {
+      return { ok: false, message: 'VLC is not installed. Open Settings (⚙) to install VLC & disc playback libraries.' };
+    }
+
+    if (activePluginProc) {
+      try { activePluginProc.kill('SIGTERM'); } catch (e) {}
+      activePluginProc = null;
+      activePluginSpec = null;
+    }
+
+    let mrl = `dvd://${dev}`;
+    const vlcArgs = [
+      '--fullscreen',
+      '--no-video-title-show',
+      '--play-and-exit',
+      '--qt-minimal-view'
+    ];
+    if (mediaType === 'bluray') {
+      mrl = `bluray://${dev}`;
+      if (!useMenus) vlcArgs.push('--no-bluray-menu');
+    } else if (mediaType === 'cd') {
+      mrl = `cdda://${dev}`;
+    } else {
+      mrl = useMenus ? `dvd://${dev}` : `dvdsimple://${dev}`;
+    }
+    vlcArgs.push(mrl);
+
+    try {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('native-plugin-state', { active: true, pluginId: 'disc-player' });
+        mainWindow.setAlwaysOnTop(false);
+        mainWindow.setKiosk(false);
+        mainWindow.hide();
+      }
+
+      const logDir = path.join(os.homedir(), '.config', 'streaming-device');
+      let logFd = 'ignore';
+      try {
+        if (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true, mode: 0o700 });
+        logFd = fs.openSync(path.join(logDir, 'disc-player.log'), 'w');
+      } catch (e) {}
+
+      const child = spawn(vlcBin, vlcArgs, {
+        env: buildNativeSessionEnv(),
+        stdio: ['ignore', logFd, logFd]
+      });
+      if (typeof logFd === 'number') {
+        child.on('close', () => { try { fs.closeSync(logFd); } catch (e) {} });
+        child.on('error', () => { try { fs.closeSync(logFd); } catch (e) {} });
+      }
+
+      activePluginProc = child;
+      activePluginSpec = { id: 'disc-player', mrl };
+      createChromeFlyoutWindow();
+
+      child.on('error', () => { restoreKioskAfterPlugin(); });
+      child.on('close', () => { restoreKioskAfterPlugin(); });
+
+      return { ok: true, mrl };
+    } catch (err) {
+      restoreKioskAfterPlugin();
+      return { ok: false, message: err.message || 'Failed to launch VLC disc player.' };
+    }
+  });
+
   ipcMain.handle('launch-chrome-kiosk', async (_event, payload = {}) => {
     const targetUrl = String(payload.url || '').trim();
     const profileId = String(payload.profileId || 'default').replace(/[^a-z0-9_-]/gi, '') || 'default';
