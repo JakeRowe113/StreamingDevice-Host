@@ -611,21 +611,38 @@ class RipJobRunner extends EventEmitter {
       return { ok: false, message: 'MakeMKV is not installed.' };
     }
 
+    // Clear any orphaned makemkvcon left over from a prior restart/crash that could lock /dev/sr0
+    await this._cleanupStaleRippers();
+
     const minLength = Number.isFinite(Number(opts.minLength)) ? Math.max(0, parseInt(opts.minLength, 10)) : 300;
     const args = ['-r'];
     if (minLength > 0) args.push(`--minlength=${minLength}`);
     args.push('info', 'disc:0');
 
     const res = await new Promise((resolve) => {
-      execFile(makemkv, args, { timeout: 90000, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
-        resolve({
-          ok: !err,
-          stdout: (stdout || '').toString(),
-          stderr: (stderr || '').toString()
-        });
+      const child = spawn(makemkv, args, { stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+      let stdout = '';
+      let stderr = '';
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        this._killProcessTree(child);
+      }, 60000);
+      child.stdout.on('data', d => { stdout += d.toString('utf8'); });
+      child.stderr.on('data', d => { stderr += d.toString('utf8'); });
+      child.on('error', (err) => {
+        clearTimeout(timer);
+        resolve({ ok: false, timedOut: false, stdout, stderr: err.message });
+      });
+      child.on('close', (code) => {
+        clearTimeout(timer);
+        resolve({ ok: code === 0 && !timedOut, timedOut, stdout, stderr });
       });
     });
 
+    if (res.timedOut) {
+      return { ok: false, message: 'Timed out scanning disc (drive busy or unreadable). Try Rescan.' };
+    }
     if (!res.ok && !res.stdout) {
       return { ok: false, message: (res.stderr || 'Failed to scan disc with MakeMKV.').trim() };
     }
