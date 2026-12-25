@@ -393,13 +393,22 @@ class RipJobRunner extends EventEmitter {
 
       fs.mkdirSync(tempDir, { recursive: true });
 
-      this._setProgress('Step 1 of 5', 'Extracting tracks with MakeMKV', 2, true);
+      this._setProgress('Step 1 of 5', 'Scanning disc with MakeMKV', 1, true);
       this._log(`MakeMKV -> ${tempDir}`);
+      let mkvSaving = false;
       const mkvRes = await this._spawnTracked(tools.makemkv, ['-r', '--progress=-same', 'mkv', 'disc:0', 'all', tempDir], (line) => {
-        if (line.startsWith('PRGV:')) {
+        if (line.startsWith('PRGC:') || line.startsWith('PRGT:')) {
+          if (/saving|copying|extracting/i.test(line)) {
+            mkvSaving = true;
+            this._setProgress('Step 1 of 5', 'Extracting tracks with MakeMKV', Math.max(this.state.pct, 8), true);
+          }
+        } else if (line.startsWith('PRGV:')) {
           const p = line.slice(5).split(',').map(Number);
           if (p.length >= 3 && p[2] > 0) {
-            this._setProgress('Step 1 of 5', 'Extracting tracks with MakeMKV', (p[1] / p[2]) * 45);
+            const frac = Math.max(0, Math.min(1, p[1] / p[2]));
+            const mapped = mkvSaving ? (8 + frac * 37) : (1 + frac * 7);
+            const title = mkvSaving ? 'Extracting tracks with MakeMKV' : 'Scanning disc with MakeMKV';
+            this._setProgress('Step 1 of 5', title, Math.max(this.state.pct, mapped));
           }
         } else if (line.startsWith('MSG:')) {
           const m = line.match(/"([^"]+)"/);
@@ -498,12 +507,21 @@ class RipJobRunner extends EventEmitter {
 
       fs.mkdirSync(tempDir, { recursive: true });
 
-      this._setProgress('Step 1 of 4', 'Extracting tracks with MakeMKV', 2, true);
+      this._setProgress('Step 1 of 4', 'Scanning disc with MakeMKV', 1, true);
+      let mkvSavingTv = false;
       const mkvRes = await this._spawnTracked(tools.makemkv, ['-r', '--progress=-same', 'mkv', 'disc:0', 'all', tempDir], (line) => {
-        if (line.startsWith('PRGV:')) {
+        if (line.startsWith('PRGC:') || line.startsWith('PRGT:')) {
+          if (/saving|copying|extracting/i.test(line)) {
+            mkvSavingTv = true;
+            this._setProgress('Step 1 of 4', 'Extracting tracks with MakeMKV', Math.max(this.state.pct, 8), true);
+          }
+        } else if (line.startsWith('PRGV:')) {
           const p = line.slice(5).split(',').map(Number);
           if (p.length >= 3 && p[2] > 0) {
-            this._setProgress('Step 1 of 4', 'Extracting tracks with MakeMKV', (p[1] / p[2]) * 40);
+            const frac = Math.max(0, Math.min(1, p[1] / p[2]));
+            const mapped = mkvSavingTv ? (8 + frac * 32) : (1 + frac * 7);
+            const title = mkvSavingTv ? 'Extracting tracks with MakeMKV' : 'Scanning disc with MakeMKV';
+            this._setProgress('Step 1 of 4', title, Math.max(this.state.pct, mapped));
           }
         } else if (line.startsWith('MSG:')) {
           const m = line.match(/"([^"]+)"/);
