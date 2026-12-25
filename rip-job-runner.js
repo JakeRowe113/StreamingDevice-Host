@@ -11,6 +11,7 @@ const { execFile, spawn } = require('child_process');
 const EventEmitter = require('events');
 
 const ROOT_LIBEXEC_DIR = '/usr/local/libexec/streaming-device';
+const PENDING_FILE = path.join(os.homedir(), '.config', 'streaming-device', 'rip-pending-transfer.json');
 
 function resolveRipHelperPath() {
   const candidates = [
@@ -83,8 +84,114 @@ class RipJobRunner extends EventEmitter {
       pct: 0,
       doneTitle: '',
       doneSub: '',
-      logs: []
+      logs: [],
+      pendingTransfer: null
     };
+    this._loadPendingTransfer();
+  }
+
+  _loadPendingTransfer() {
+    try {
+      if (!fs.existsSync(PENDING_FILE)) return;
+      const parsed = JSON.parse(fs.readFileSync(PENDING_FILE, 'utf8'));
+      if (!parsed || !Array.isArray(parsed.files)) return;
+      const existing = parsed.files.filter(f => {
+        try { return fs.existsSync(f) && fs.statSync(f).isFile(); } catch (e) { return false; }
+      });
+      if (existing.length === 0) {
+        try { fs.unlinkSync(PENDING_FILE); } catch (e) {}
+        return;
+      }
+      parsed.files = existing;
+      this.state.pendingTransfer = parsed;
+    } catch (e) {}
+  }
+
+  _savePendingTransfer(pending) {
+    this.state.pendingTransfer = pending || null;
+    try {
+      if (pending) {
+        fs.mkdirSync(path.dirname(PENDING_FILE), { recursive: true, mode: 0o700 });
+        fs.writeFileSync(PENDING_FILE, JSON.stringify(pending, null, 2), { mode: 0o600 });
+      } else if (fs.existsSync(PENDING_FILE)) {
+        fs.unlinkSync(PENDING_FILE);
+      }
+    } catch (e) {}
+  }
+
+  discardPendingTransfer(cleanTemp = false) {
+    if (this.state.active) return { ok: false, message: 'A rip is currently active.' };
+    const p = this.state.pendingTransfer;
+    if (cleanTemp && p && p.tempDir) {
+      cleanTempDir(p.tempDir);
+    }
+    this._savePendingTransfer(null);
+    this.state.done = false;
+    this._emitState(true);
+    return { ok: true, state: this.getState() };
+  }
+
+  async retryPendingTransfer(opts = {}) {
+    if (this.state.active) return { ok: false, message: 'A rip is already running.' };
+    this._loadPendingTransfer();
+    const pending = this.state.pendingTransfer;
+    if (!pending || !Array.isArray(pending.files) || pending.files.length === 0) {
+      return { ok: false, message: 'No pending rip files found to transfer.' };
+    }
+
+    let destDir = pending.destDir;
+    if (pending.mode === 'movie' && opts.movieLib && pending.subPath) {
+      destDir = path.join(String(opts.movieLib).trim(), pending.subPath);
+    } else if (pending.mode === 'tv' && opts.tvLib && pending.subPath) {
+      destDir = path.join(String(opts.tvLib).trim(), pending.subPath);
+    }
+
+    this.cancelled = false;
+    this.state.active = true;
+    this.state.done = false;
+    this.state.success = false;
+    this.state.stepEyebrow = 'Retrying Transfer';
+    this.state.stepTitle = `Moving ${pending.files.length} file${pending.files.length === 1 ? '' : 's'} to ${destDir}`;
+    this.state.pct = 80;
+    this._log(`Retrying transfer to ${destDir}...`);
+    this._emitState(true);
+
+    try {
+      const remaining = [];
+      for (let i = 0; i < pending.files.length; i++) {
+        const src = pending.files[i];
+        if (!fs.existsSync(src)) continue;
+        this._setProgress('Retrying Transfer', `Moving ${path.basename(src)}`, 80 + ((i + 1) / pending.files.length) * 18, true);
+        try {
+          await this._moveToLibrary(src, destDir);
+          this._log(`✓ Moved ${path.basename(src)} → ${destDir}`);
+        } catch (err) {
+          remaining.push(...pending.files.slice(i));
+          throw err;
+        }
+      }
+
+      if (pending.tempDir) cleanTempDir(pending.tempDir);
+      this._savePendingTransfer(null);
+      this.state.active = false;
+      this.state.done = true;
+      this.state.success = true;
+      this.state.pct = 100;
+      this.state.doneTitle = 'Transfer Complete';
+      this.state.doneSub = `${pending.summary || path.basename(pending.files[0])} → ${destDir}`;
+      this._emitState(true);
+      return { ok: true, state: this.getState() };
+    } catch (err) {
+      this._log(`✗ Retry failed: ${err.message}`);
+      this._savePendingTransfer(Object.assign({}, pending, { destDir, error: err.message }));
+      this.state.active = false;
+      this.state.done = true;
+      this.state.success = false;
+      this.state.doneTitle = 'Transfer Still Failed';
+      this.state.doneSub = err.message || 'Could not write to SMB share.';
+      this._emitState(true);
+      return { ok: false, message: err.message, state: this.getState() };
+    }
   }
 
   getState() {
@@ -333,7 +440,22 @@ class RipJobRunner extends EventEmitter {
       if (!hbRes.ok) throw new Error(hbRes.cancelled ? 'Rip cancelled.' : 'HandBrakeCLI transcoding failed.');
 
       this._setProgress('Step 5 of 5', 'Moving to Movies library', 97, true);
-      await this._moveToLibrary(outFile, yearDir);
+      try {
+        await this._moveToLibrary(outFile, yearDir);
+      } catch (moveErr) {
+        this._savePendingTransfer({
+          mode: 'movie',
+          tempDir,
+          destDir: yearDir,
+          subPath: year,
+          files: [outFile],
+          summary: `${formatted}.mkv`,
+          error: moveErr.message,
+          savedAt: new Date().toISOString()
+        });
+        throw moveErr;
+      }
+      this._savePendingTransfer(null);
       cleanTempDir(tempDir);
       const mins = ((Date.now() - startMs) / 60000).toFixed(1);
 
@@ -434,13 +556,35 @@ class RipJobRunner extends EventEmitter {
         });
         if (!hbRes.ok) throw new Error(hbRes.cancelled ? 'Rip cancelled.' : `HandBrakeCLI failed on ${outName}.`);
 
-        await this._moveToLibrary(outFile, seasonFolder);
+        try {
+          await this._moveToLibrary(outFile, seasonFolder);
+        } catch (moveErr) {
+          const pendingFiles = fs.readdirSync(tempDir)
+            .filter(f => f.toLowerCase().endsWith('.mkv') && f.startsWith(`${show} - S${sPad}`))
+            .sort()
+            .map(f => path.join(tempDir, f));
+          if (!pendingFiles.includes(outFile) && fs.existsSync(outFile)) pendingFiles.push(outFile);
+          this._savePendingTransfer({
+            mode: 'tv',
+            tempDir,
+            destDir: seasonFolder,
+            subPath: path.join(show, `Season ${seasonNum}`),
+            files: pendingFiles,
+            summary: `${show} — ${outName}`,
+            error: moveErr.message,
+            savedAt: new Date().toISOString()
+          });
+          throw moveErr;
+        }
         epNum++;
         processed++;
       }
 
       this._setProgress('Step 4 of 4', 'Cleaning up temporary files', 98, true);
-      if (processed > 0) cleanTempDir(tempDir);
+      if (processed > 0) {
+        this._savePendingTransfer(null);
+        cleanTempDir(tempDir);
+      }
       const mins = ((Date.now() - startMs) / 60000).toFixed(1);
       const sStr = `S${sPad}E${String(startEp).padStart(2, '0')}`;
       const rangeStr = processed > 1 ? `${sStr}–E${String(epNum - 1).padStart(2, '0')}` : (processed === 1 ? sStr : '0 episodes');

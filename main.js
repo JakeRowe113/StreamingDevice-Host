@@ -926,6 +926,65 @@ app.whenReady().then(async () => {
     });
   });
 
+  ipcMain.handle('smb-verify', async (_event, payload = {}) => {
+    const mountPoint = String(payload.mountPoint || '').trim();
+    if (!mountPoint || !mountPoint.startsWith('/')) {
+      return { ok: false, mounted: false, readable: false, writable: false, message: 'Invalid mount point.' };
+    }
+
+    let mounted = false;
+    try {
+      if (fs.existsSync('/proc/mounts')) {
+        const lines = fs.readFileSync('/proc/mounts', 'utf8').split('\n');
+        for (const line of lines) {
+          const parts = line.trim().split(/\s+/);
+          if (parts.length >= 3 && (parts[2] === 'cifs' || parts[2] === 'smb3')) {
+            const mp = parts[1].replace(/\\040/g, ' ');
+            if (mp === mountPoint) { mounted = true; break; }
+          }
+        }
+      }
+    } catch (e) {}
+
+    if (!mounted) {
+      return { ok: false, mounted: false, readable: false, writable: false, message: `${mountPoint} is not currently mounted.` };
+    }
+
+    let readable = false;
+    let entryCount = 0;
+    try {
+      const entries = fs.readdirSync(mountPoint);
+      readable = true;
+      entryCount = entries.length;
+    } catch (err) {
+      return { ok: false, mounted: true, readable: false, writable: false, message: `Mounted, but unreadable: ${err.message}` };
+    }
+
+    let writable = false;
+    let writeError = '';
+    const probePath = path.join(mountPoint, `.streaming_device_write_test_${process.pid}_${Date.now()}`);
+    try {
+      fs.writeFileSync(probePath, 'ok');
+      fs.unlinkSync(probePath);
+      writable = true;
+    } catch (err) {
+      writeError = err.code || err.message || 'Permission denied';
+    }
+
+    const message = writable
+      ? `Online • Read/Write OK (${entryCount} items)`
+      : `Online • Read-Only (${writeError})`;
+
+    return {
+      ok: readable,
+      mounted,
+      readable,
+      writable,
+      entryCount,
+      message
+    };
+  });
+
   ipcMain.handle('smb-unmount', async (_event, payload = {}) => {
     const mountPoint = String(payload.mountPoint || '').trim();
     const action = payload.remove ? 'remove' : 'unmount';
@@ -2051,6 +2110,8 @@ app.whenReady().then(async () => {
   ipcMain.handle('rip-disc-start', async (_event, payload = {}) => await ripJobRunner.start(payload));
   ipcMain.handle('rip-disc-cancel', () => ripJobRunner.cancel());
   ipcMain.handle('rip-disc-clear-done', () => ripJobRunner.clearDone());
+  ipcMain.handle('rip-disc-retry-transfer', async (_event, payload = {}) => await ripJobRunner.retryPendingTransfer(payload));
+  ipcMain.handle('rip-disc-discard-pending', (_event, payload = {}) => ripJobRunner.discardPendingTransfer(Boolean(payload && payload.cleanTemp)));
 
   ipcMain.handle('get-phone-remote-info', async () => {
     if (!phoneRemoteServer) return { ok: false, enabled: false, running: false, clients: 0 };

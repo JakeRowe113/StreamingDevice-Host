@@ -1182,7 +1182,10 @@
                         <span class="setting-label">Network Shares (SMB)</span>
                         <span class="setting-sub" id="smb-mounts-sub">Mount SMB / CIFS shares under /mnt/</span>
                     </div>
-                    <button class="btn-mini primary" id="btn-toggle-smb-form" onclick="toggleAddSmbForm()">+ Add SMB Mount</button>
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <button class="btn-mini" id="btn-verify-all-smb" onclick="verifyAllSmbMounts()">Verify All</button>
+                        <button class="btn-mini primary" id="btn-toggle-smb-form" onclick="toggleAddSmbForm()">+ Add SMB Mount</button>
+                    </div>
                 </div>
 
                 <div id="smb-add-form" style="display: none; flex-direction: column; gap: 12px; padding: 14px; background: #09090c; border: 1px solid var(--border-subtle); border-radius: 12px; margin-top: 4px;">
@@ -3460,22 +3463,23 @@
                     const metaParts = [safeShare];
                     if (m.freeSpace) metaParts.push(escapeUiText(m.freeSpace));
                     if (m.persistent) metaParts.push('Auto-mount');
-                    const actions = isUnderMnt
-                        ? (m.mounted
-                            ? `<button class="btn-mini" onclick="unmountSmbShare('${safeMp}', false)">Unmount</button>
-                               <button class="btn-mini danger" onclick="unmountSmbShare('${safeMp}', true)">Remove</button>`
-                            : `<button class="btn-mini danger" onclick="unmountSmbShare('${safeMp}', true)">Remove</button>`)
-                        : '';
+                    const actions = [
+                        `<button class="btn-mini" onclick="verifySmbShare('${safeMp}')">Verify</button>`,
+                        isUnderMnt && m.mounted ? `<button class="btn-mini" onclick="unmountSmbShare('${safeMp}', false)">Unmount</button>` : '',
+                        isUnderMnt ? `<button class="btn-mini danger" onclick="unmountSmbShare('${safeMp}', true)">Remove</button>` : ''
+                    ].filter(Boolean).join('');
+                    const verifyId = `smb-verify-${encodeURIComponent(m.mountPoint).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
                     return `
                         <div class="setting-row" style="gap: 12px; flex-wrap: wrap;">
                             <div style="min-width: 0; flex: 1;">
                                 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                                     <span class="setting-label" style="font-family: monospace;">${safeMp}</span>
                                     ${badge}
+                                    <span class="status-badge muted" id="${verifyId}" style="display: none;"></span>
                                 </div>
                                 <span class="setting-sub">${metaParts.join(' • ')}</span>
                             </div>
-                            <div style="display: flex; align-items: center; gap: 6px;">
+                            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                                 ${actions}
                             </div>
                         </div>
@@ -3549,6 +3553,65 @@
             } else {
                 notifySettingToast('SMB Action Failed', (res && res.stderr) || 'Operation failed.');
             }
+        }
+
+        async function verifySmbShare(mountPoint, silent = false) {
+            if (!ipcRenderer || !mountPoint) return null;
+            const verifyId = `smb-verify-${encodeURIComponent(mountPoint).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+            const badge = document.getElementById(verifyId);
+            if (badge) {
+                badge.style.display = '';
+                badge.className = 'status-badge muted';
+                badge.innerText = 'Verifying...';
+            }
+            try {
+                const res = await ipcRenderer.invoke('smb-verify', { mountPoint });
+                if (badge) {
+                    badge.style.display = '';
+                    if (res && res.mounted && res.readable && res.writable) {
+                        badge.className = 'status-badge success';
+                        badge.innerText = 'Read/Write OK';
+                    } else if (res && res.mounted && res.readable) {
+                        badge.className = 'status-badge warn';
+                        badge.innerText = 'Read-Only';
+                    } else {
+                        badge.className = 'status-badge danger';
+                        badge.innerText = 'Unreachable';
+                    }
+                }
+                if (!silent) {
+                    notifySettingToast(
+                        res && res.writable ? 'SMB Verified (Read/Write)' : (res && res.readable ? 'SMB Verified (Read-Only)' : 'SMB Verification Failed'),
+                        `${mountPoint}: ${(res && res.message) || 'Check network and mount permissions.'}`
+                    );
+                }
+                return res;
+            } catch (e) {
+                if (badge) {
+                    badge.style.display = '';
+                    badge.className = 'status-badge danger';
+                    badge.innerText = 'Error';
+                }
+                return null;
+            }
+        }
+
+        async function verifyAllSmbMounts() {
+            if (!ipcRenderer) return;
+            const res = await ipcRenderer.invoke('smb-list-mounts');
+            const mounts = (res && Array.isArray(res.mounts)) ? res.mounts : [];
+            if (mounts.length === 0) {
+                notifySettingToast('No SMB Shares', 'Add an SMB mount first to verify.');
+                return;
+            }
+            const results = await Promise.all(mounts.map(m => verifySmbShare(m.mountPoint, true)));
+            const rwCount = results.filter(r => r && r.writable).length;
+            const roCount = results.filter(r => r && r.readable && !r.writable).length;
+            const failCount = results.length - rwCount - roCount;
+            notifySettingToast(
+                'SMB Verification Complete',
+                `${rwCount} Read/Write • ${roCount} Read-Only • ${failCount} Offline`
+            );
         }
 
         async function clearApplicationCache() {
