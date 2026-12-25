@@ -9,6 +9,7 @@ const plugins = require('./plugins');
 const networkContext = require('./network-context');
 const { createPhoneRemoteServer } = require('./remote/remote-server');
 const { WatchSyncEngine } = require('./watch-sync');
+const { RipJobRunner } = require('./rip-job-runner');
 
 const ROOT_LIBEXEC_DIR = '/usr/local/libexec/streaming-device';
 
@@ -168,6 +169,7 @@ let chromeFlyoutWindow = null;
 let chromeFlyoutTimers = [];
 let activeGuestWebContents = null;
 let watchSyncEngine = null;
+let ripJobRunner = null;
 let suppressRemoteNavUntil = 0;
 let cachedDeviceName = null;
 
@@ -2037,6 +2039,18 @@ app.whenReady().then(async () => {
     if (!watchSyncEngine || watchSyncEngine.role === 'idle') return;
     watchSyncEngine.reportLocalVideoEvent(evt);
   });
+
+  // Persistent Background RipDisc Runner
+  ripJobRunner = new RipJobRunner();
+  ripJobRunner.on('state', (st) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      try { mainWindow.webContents.send('rip-disc-state', st); } catch (e) {}
+    }
+  });
+  ipcMain.handle('rip-disc-get-state', () => ripJobRunner.getState());
+  ipcMain.handle('rip-disc-start', async (_event, payload = {}) => await ripJobRunner.start(payload));
+  ipcMain.handle('rip-disc-cancel', () => ripJobRunner.cancel());
+  ipcMain.handle('rip-disc-clear-done', () => ripJobRunner.clearDone());
 
   ipcMain.handle('get-phone-remote-info', async () => {
     if (!phoneRemoteServer) return { ok: false, enabled: false, running: false, clients: 0 };
