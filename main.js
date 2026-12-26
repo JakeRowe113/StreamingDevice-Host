@@ -2284,7 +2284,7 @@ app.whenReady().then(async () => {
       const wasCancelled = /cancel/i.test(String(st.doneSub || ''));
       if (!wasCancelled) {
         showSystemToast({
-          eyebrow: 'Rowe Disc Ripper',
+          eyebrow: 'RipDisc',
           title: st.doneTitle || (st.success ? 'Disc Rip Complete' : 'Disc Rip Failed'),
           body: st.doneSub || (st.success ? 'Added to your library.' : 'Open RipDisc for details.'),
           type: st.success ? 'success' : 'error',
