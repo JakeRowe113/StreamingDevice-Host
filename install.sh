@@ -409,7 +409,7 @@ chown root:root "${LIBEXEC_DIR}"
 chmod 0755 "${LIBEXEC_DIR}"
 
 cat > /etc/sudoers.d/streaming-kiosk <<EOF
-${KIOSK_USER} ALL=(root) NOPASSWD: /sbin/shutdown, /usr/sbin/rfkill, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, ${LIBEXEC_DIR}/power-helper.sh, ${LIBEXEC_DIR}/network-helper.sh, ${LIBEXEC_DIR}/smb-helper.sh, ${LIBEXEC_DIR}/travel-router-helper.sh, ${LIBEXEC_DIR}/rip-disc-helper.sh, ${LIBEXEC_DIR}/disc-player-helper.sh
+${KIOSK_USER} ALL=(root) NOPASSWD: /sbin/shutdown, /usr/sbin/rfkill, /usr/bin/systemctl reboot, /usr/bin/systemctl poweroff, ${LIBEXEC_DIR}/*-helper.sh
 EOF
 chmod 0440 /etc/sudoers.d/streaming-kiosk
 
@@ -454,18 +454,12 @@ for helper_name in power-helper.sh network-helper.sh smb-helper.sh; do
         install -o root -g root -m 0755 "${APP_DIR}/${helper_name}" "${LIBEXEC_DIR}/${helper_name}"
     fi
 done
-TR_PLUGIN_HELPER="/home/${KIOSK_USER}/.config/streaming-device/plugins/travel-router/travel-router-helper.sh"
-if [[ -f "${TR_PLUGIN_HELPER}" ]]; then
-    install -o root -g root -m 0755 "${TR_PLUGIN_HELPER}" "${LIBEXEC_DIR}/travel-router-helper.sh"
-fi
-RIP_PLUGIN_HELPER="/home/${KIOSK_USER}/.config/streaming-device/plugins/rip-disc/rip-disc-helper.sh"
-if [[ -f "${RIP_PLUGIN_HELPER}" ]]; then
-    install -o root -g root -m 0755 "${RIP_PLUGIN_HELPER}" "${LIBEXEC_DIR}/rip-disc-helper.sh"
-fi
-DP_PLUGIN_HELPER="/home/${KIOSK_USER}/.config/streaming-device/plugins/disc-player/disc-player-helper.sh"
-if [[ -f "${DP_PLUGIN_HELPER}" ]]; then
-    install -o root -g root -m 0755 "${DP_PLUGIN_HELPER}" "${LIBEXEC_DIR}/disc-player-helper.sh"
-fi
+# Automatically install any installed plugin's *-helper.sh script (no hardcoded plugin list in Host)
+shopt -s nullglob
+for plugin_helper in /home/${KIOSK_USER}/.config/streaming-device/plugins/*/*-helper.sh; do
+    install -o root -g root -m 0755 "${plugin_helper}" "${LIBEXEC_DIR}/$(basename "${plugin_helper}")"
+done
+shopt -u nullglob
 log_ok "Installed root-owned privileged helpers in ${LIBEXEC_DIR}"
 
 # Create untracked local package.json (preserved across OTA git updates)

@@ -591,6 +591,11 @@ async function installPlugin(pluginId, onLog = null) {
         { mode: 0o600 }
     );
 
+    try {
+        const { ipcRenderer } = require('electron');
+        await ipcRenderer.invoke('plugins-reload-backends');
+    } catch (e) {}
+
     log(`${manifest.name || pluginId} installed successfully!`);
     return {
         ok: true,
@@ -649,6 +654,11 @@ async function uninstallPlugin(pluginId, onLog = null) {
         if (netState && netState.pluginId === pluginId && fs.existsSync(NETWORK_STATE_FILE)) {
             fs.unlinkSync(NETWORK_STATE_FILE);
         }
+    } catch (e) {}
+
+    try {
+        const { ipcRenderer } = require('electron');
+        await ipcRenderer.invoke('plugins-reload-backends');
     } catch (e) {}
 
     log(`${manifest.name || pluginId} uninstalled cleanly.`);

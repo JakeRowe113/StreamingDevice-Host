@@ -8,8 +8,7 @@ const updater = require('./updater');
 const plugins = require('./plugins');
 const networkContext = require('./network-context');
 const { createPhoneRemoteServer } = require('./remote/remote-server');
-const { WatchSyncEngine } = require('./watch-sync');
-const { RipJobRunner } = require('./rip-job-runner');
+const { PluginHost } = require('./plugin-host');
 
 const ROOT_LIBEXEC_DIR = '/usr/local/libexec/streaming-device';
 
@@ -171,8 +170,8 @@ let systemToastWindow = null;
 let systemToastHideTimer = null;
 let systemToastCloseTimer = null;
 let activeGuestWebContents = null;
-let watchSyncEngine = null;
-let ripJobRunner = null;
+let pluginHost = null;
+const pluginEventBus = new (require('events'))();
 let suppressRemoteNavUntil = 0;
 let cachedDeviceName = null;
 
@@ -562,40 +561,25 @@ function createWindow () {
     }
     attachRemoteKeyIntercept(wc, true);
 
-    // Watch Together sync hooks for guest webviews
+    // Generic guest webview lifecycle hooks for installed plugin backends (e.g. Watch Together)
     const reportGuestNav = (_e, navUrl) => {
-      if (!watchSyncEngine || watchSyncEngine.role === 'idle') return;
       if (Date.now() < suppressRemoteNavUntil) return;
       if (!navUrl || !/^https?:\/\//i.test(navUrl)) return;
       const uaNow = typeof wc.getUserAgent === 'function' ? wc.getUserAgent() : '';
       const isTvMode = uaNow.includes('SMART-TV') || uaNow.includes('Cobalt/') || /youtube\.com\/tv/i.test(navUrl);
-      watchSyncEngine.reportLocalUrlChange(navUrl, isTvMode ? 'tv' : '');
+      pluginEventBus.emit('guest-navigate', { url: navUrl, ua: isTvMode ? 'tv' : '' });
     };
     wc.on('did-navigate', reportGuestNav);
     wc.on('did-navigate-in-page', reportGuestNav);
     wc.on('dom-ready', () => {
-      if (watchSyncEngine && watchSyncEngine.role !== 'idle') {
-        try { wc.send('watch-sync-active', true); } catch (e) {}
-        if (watchSyncEngine.roomState && watchSyncEngine.roomState.hostTimeMs) {
-          setTimeout(() => {
-            if (!wc.isDestroyed() && watchSyncEngine && watchSyncEngine.role !== 'idle') {
-              try {
-                wc.send('watch-sync-command', {
-                  state: watchSyncEngine.roomState,
-                  clockOffsetMs: watchSyncEngine.clockOffsetMs || 0
-                });
-              } catch (e) {}
-            }
-          }, 600);
-        }
-      }
+      pluginEventBus.emit('guest-attach', wc);
     });
   });
 
   mainWindow.on('closed', () => {
     destroyChromeFlyoutWindow();
-    if (watchSyncEngine) {
-      try { watchSyncEngine.leaveRoom(); watchSyncEngine.stopDiscovery(); } catch (e) {}
+    if (pluginHost) {
+      try { pluginHost.unloadAll(); } catch (e) {}
     }
     activeGuestWebContents = null;
     viewerFlyoutOpen = false;
@@ -1178,48 +1162,16 @@ app.whenReady().then(async () => {
     }) || null;
   }
 
-  ipcMain.handle('launch-disc-player', async (_event, payload = {}) => {
-    const dev = String(payload.device || '/dev/sr0').trim();
-    if (!/^\/dev\/(sr\d+|cdrom|dvd)$/.test(dev)) {
-      return { ok: false, message: 'Invalid optical drive path.' };
-    }
-    const mediaType = ['dvd', 'bluray', 'uhd', 'cd'].includes(payload.mediaType) ? payload.mediaType : 'dvd';
-    const useMenus = payload.menus !== false;
-
-    const vlcBin = ['/usr/bin/vlc', '/usr/local/bin/vlc', '/snap/bin/vlc'].find(p => {
-      try { return fs.existsSync(p); } catch (e) { return false; }
-    });
-    if (!vlcBin) {
-      return { ok: false, message: 'VLC is not installed. Open Settings (⚙) to install VLC & disc playback libraries.' };
-    }
-
+  function launchFullscreenApp({ id = 'plugin', bin, args = [], extraEnv = {}, logFile = '', meta = {} } = {}) {
+    if (!bin) return { ok: false, message: 'Missing executable path.' };
     if (activePluginProc) {
       try { activePluginProc.kill('SIGTERM'); } catch (e) {}
       activePluginProc = null;
       activePluginSpec = null;
     }
-
-    let mrl = `dvd://${dev}`;
-    const vlcArgs = [
-      '--fullscreen',
-      '--no-video-title-show',
-      '--play-and-exit',
-      '--qt-minimal-view',
-      '--avcodec-hw=any'
-    ];
-    if (mediaType === 'bluray' || mediaType === 'uhd') {
-      mrl = `bluray://${dev}`;
-      if (!useMenus) vlcArgs.push('--no-bluray-menu');
-    } else if (mediaType === 'cd') {
-      mrl = `cdda://${dev}`;
-    } else {
-      mrl = useMenus ? `dvd://${dev}` : `dvdsimple://${dev}`;
-    }
-    vlcArgs.push(mrl);
-
     try {
       if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('native-plugin-state', { active: true, pluginId: 'disc-player' });
+        mainWindow.webContents.send('native-plugin-state', { active: true, pluginId: id });
         mainWindow.setAlwaysOnTop(false);
         mainWindow.setKiosk(false);
         mainWindow.hide();
@@ -1227,39 +1179,16 @@ app.whenReady().then(async () => {
 
       const logDir = path.join(os.homedir(), '.config', 'streaming-device');
       let logFd = 'ignore';
-      try {
-        if (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true, mode: 0o700 });
-        logFd = fs.openSync(path.join(logDir, 'disc-player.log'), 'w');
-      } catch (e) {}
-
-      const vlcEnv = buildNativeSessionEnv();
-      // Enable 4K UHD & Blu-Ray AACS 2.0/2.1 + BD+ decryption via MakeMKV's libmmbd when available
-      if (mediaType === 'bluray' || mediaType === 'uhd') {
-        const mmbdPath = [
-          '/snap/makemkv/current/usr/lib/libmmbd.so.0',
-          '/usr/lib/libmmbd.so.0',
-          '/usr/lib/x86_64-linux-gnu/libmmbd.so.0',
-          '/usr/local/lib/libmmbd.so.0'
-        ].find(p => {
-          try { return fs.existsSync(p); } catch (e) { return false; }
-        });
-        if (mmbdPath) {
-          try {
-            const shimDir = path.join(logDir, 'mmbd-shim');
-            fs.mkdirSync(shimDir, { recursive: true, mode: 0o755 });
-            for (const linkName of ['libaacs.so.0', 'libbdplus.so.0']) {
-              const linkPath = path.join(shimDir, linkName);
-              try { fs.unlinkSync(linkPath); } catch (e) {}
-              fs.symlinkSync(mmbdPath, linkPath);
-            }
-            const mmbdDir = path.dirname(mmbdPath);
-            vlcEnv.LD_LIBRARY_PATH = [shimDir, mmbdDir, vlcEnv.LD_LIBRARY_PATH].filter(Boolean).join(':');
-          } catch (e) {}
-        }
+      if (logFile) {
+        try {
+          if (!fs.existsSync(logDir)) fs.mkdirSync(logDir, { recursive: true, mode: 0o700 });
+          logFd = fs.openSync(path.join(logDir, path.basename(logFile)), 'w');
+        } catch (e) {}
       }
 
-      const child = spawn(vlcBin, vlcArgs, {
-        env: vlcEnv,
+      const env = Object.assign(buildNativeSessionEnv(), extraEnv || {});
+      const child = spawn(bin, args, {
+        env,
         stdio: ['ignore', logFd, logFd]
       });
       if (typeof logFd === 'number') {
@@ -1268,18 +1197,18 @@ app.whenReady().then(async () => {
       }
 
       activePluginProc = child;
-      activePluginSpec = { id: 'disc-player', mrl };
+      activePluginSpec = Object.assign({ id }, meta);
       createChromeFlyoutWindow();
 
       child.on('error', () => { restoreKioskAfterPlugin(); });
       child.on('close', () => { restoreKioskAfterPlugin(); });
 
-      return { ok: true, mrl };
+      return Object.assign({ ok: true }, meta);
     } catch (err) {
       restoreKioskAfterPlugin();
-      return { ok: false, message: err.message || 'Failed to launch VLC disc player.' };
+      return { ok: false, message: err.message || `Failed to launch ${id}.` };
     }
-  });
+  }
 
   ipcMain.handle('launch-chrome-kiosk', async (_event, payload = {}) => {
     const targetUrl = String(payload.url || '').trim();
@@ -2144,9 +2073,7 @@ app.whenReady().then(async () => {
       }
     }
 
-    if (watchSyncEngine && typeof watchSyncEngine.setDeviceName === 'function') {
-      watchSyncEngine.setDeviceName(effectiveName);
-    }
+    pluginEventBus.emit('device-name-changed', effectiveName);
 
     return {
       ok: true,
@@ -2200,113 +2127,50 @@ app.whenReady().then(async () => {
     return { ok: false };
   });
 
-  // Watch Together LAN Sync Engine
-  watchSyncEngine = new WatchSyncEngine({ deviceName: getDeviceName() });
-  watchSyncEngine.on('status', (status) => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      try { mainWindow.webContents.send('watch-sync-status', status); } catch (e) {}
-    }
-    if (activeGuestWebContents && !activeGuestWebContents.isDestroyed()) {
-      try { activeGuestWebContents.send('watch-sync-active', Boolean(status && status.active)); } catch (e) {}
-    }
-  });
-  watchSyncEngine.on('apply-state', (state) => {
-    if (activeGuestWebContents && !activeGuestWebContents.isDestroyed()) {
-      try {
-        activeGuestWebContents.send('watch-sync-command', {
-          state,
-          clockOffsetMs: watchSyncEngine.clockOffsetMs || 0
-        });
-      } catch (e) {}
-    }
-  });
-  watchSyncEngine.on('navigate', ({ url, ua }) => {
-    if (!url || !/^https?:\/\//i.test(url)) return;
-    if (!mainWindow || mainWindow.isDestroyed() || isOnLoginScreen()) return;
-    suppressRemoteNavUntil = Date.now() + 2500;
-    const query = { url };
-    if (ua === 'tv' || /youtube\.com\/tv/i.test(url)) query.ua = 'tv';
-    mainWindow.loadFile(path.join(__dirname, 'viewer.html'), { query }).catch(() => {});
-  });
-
-  ipcMain.handle('watch-sync-get-status', () => {
-    watchSyncEngine.startDiscovery();
-    return watchSyncEngine.getStatus();
-  });
-
-  ipcMain.handle('watch-sync-host', async (_event, opts = {}) => {
-    return await watchSyncEngine.hostRoom(opts);
-  });
-
-  ipcMain.handle('watch-sync-join', async (_event, opts = {}) => {
-    return await watchSyncEngine.joinRoom(opts);
-  });
-
-  ipcMain.handle('watch-sync-leave', () => {
-    watchSyncEngine.leaveRoom();
-    return { ok: true, status: watchSyncEngine.getStatus() };
-  });
-
-  ipcMain.handle('watch-sync-update-settings', (_event, opts = {}) => {
-    return watchSyncEngine.updateRoomSettings(opts);
-  });
-
-  ipcMain.handle('watch-sync-launch-url', (_event, payload = {}) => {
-    const url = String(payload.url || '').trim();
-    const ua = String(payload.ua || '').trim();
-    if (!/^https?:\/\//i.test(url)) return { ok: false, message: 'Invalid URL.' };
-    if (watchSyncEngine && watchSyncEngine.role !== 'idle') {
-      watchSyncEngine.reportLocalUrlChange(url, ua);
-    }
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      suppressRemoteNavUntil = Date.now() + 2500;
-      const query = { url };
-      if (ua === 'tv' || /youtube\.com\/tv/i.test(url)) query.ua = 'tv';
-      mainWindow.loadFile(path.join(__dirname, 'viewer.html'), { query }).catch(() => {});
-    }
-    return { ok: true };
-  });
-
-  ipcMain.on('watch-sync-video-event', (_event, evt) => {
-    if (!watchSyncEngine || watchSyncEngine.role === 'idle') return;
-    watchSyncEngine.reportLocalVideoEvent(evt);
-  });
-
-  // Persistent Background RipDisc Runner
-  ripJobRunner = new RipJobRunner();
-  let lastRipActive = false;
-  ripJobRunner.on('state', (st) => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      try { mainWindow.webContents.send('rip-disc-state', st); } catch (e) {}
-    }
-    // Fire a systemwide notification overlay once when a background rip transitions to done
-    if (lastRipActive && !st.active && st.done) {
-      const wasCancelled = /cancel/i.test(String(st.doneSub || ''));
-      if (!wasCancelled) {
-        showSystemToast({
-          eyebrow: 'RipDisc',
-          title: st.doneTitle || (st.success ? 'Disc Rip Complete' : 'Disc Rip Failed'),
-          body: st.doneSub || (st.success ? 'Added to your library.' : 'Open RipDisc for details.'),
-          type: st.success ? 'success' : 'error',
-          durationMs: st.success ? 8000 : 9500
-        });
-      }
-    }
-    lastRipActive = Boolean(st.active);
-  });
   ipcMain.handle('show-system-toast', (_event, payload = {}) => {
     showSystemToast(payload);
     return { ok: true };
   });
-  ipcMain.handle('rip-disc-get-state', () => ripJobRunner.getState());
-  ipcMain.handle('rip-disc-hw-info', async () => await ripJobRunner.detectHardwareProfile());
-  ipcMain.handle('rip-disc-scan-titles', async (_event, payload = {}) => await ripJobRunner.scanDiscTitles(payload));
-  ipcMain.handle('rip-disc-start', async (_event, payload = {}) => await ripJobRunner.start(payload));
-  ipcMain.handle('rip-disc-cancel', () => ripJobRunner.cancel());
-  ipcMain.handle('rip-disc-clear-done', () => ripJobRunner.clearDone());
-  ipcMain.handle('rip-disc-retry-transfer', async (_event, payload = {}) => await ripJobRunner.retryPendingTransfer(payload));
-  ipcMain.handle('rip-disc-discard-pending', (_event, payload = {}) => ripJobRunner.discardPendingTransfer(Boolean(payload && payload.cleanTemp)));
-  ipcMain.handle('rip-disc-clean-temp', () => ripJobRunner.cleanLastTempDir());
+
+  // Generic Plugin Backend Host — dynamically loads mainModule for any installed plugin
+  pluginHost = new PluginHost(() => ({
+    ipcMain,
+    sendToMain: (channel, payload) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        try { mainWindow.webContents.send(channel, payload); } catch (e) {}
+      }
+    },
+    showSystemToast,
+    launchFullscreenApp,
+    getDeviceName,
+    getActiveGuestWebContents: () => activeGuestWebContents,
+    loadViewerUrl: (url, ua = '') => {
+      if (!url || !/^https?:\/\//i.test(url)) return;
+      if (!mainWindow || mainWindow.isDestroyed() || isOnLoginScreen()) return;
+      suppressRemoteNavUntil = Date.now() + 2500;
+      const query = { url };
+      if (ua === 'tv' || /youtube\.com\/tv/i.test(url)) query.ua = 'tv';
+      mainWindow.loadFile(path.join(__dirname, 'viewer.html'), { query }).catch(() => {});
+    },
+    onDeviceNameChanged: (cb) => {
+      pluginEventBus.on('device-name-changed', cb);
+      return () => pluginEventBus.removeListener('device-name-changed', cb);
+    },
+    onGuestNavigate: (cb) => {
+      pluginEventBus.on('guest-navigate', cb);
+      return () => pluginEventBus.removeListener('guest-navigate', cb);
+    },
+    onGuestAttach: (cb) => {
+      pluginEventBus.on('guest-attach', cb);
+      return () => pluginEventBus.removeListener('guest-attach', cb);
+    }
+  }));
+  pluginHost.syncInstalled();
+
+  ipcMain.handle('plugins-reload-backends', () => {
+    if (pluginHost) pluginHost.syncInstalled();
+    return { ok: true };
+  });
 
   ipcMain.handle('get-phone-remote-info', async () => {
     if (!phoneRemoteServer) return { ok: false, enabled: false, running: false, clients: 0 };
@@ -2514,8 +2378,8 @@ app.whenReady().then(async () => {
 
 app.on('before-quit', () => {
   destroySystemToastWindow();
-  if (ripJobRunner) {
-    try { ripJobRunner.cancel(); } catch (e) {}
+  if (pluginHost) {
+    try { pluginHost.unloadAll(); } catch (e) {}
   }
   if (phoneRemoteServer) {
     phoneRemoteServer.stop();
