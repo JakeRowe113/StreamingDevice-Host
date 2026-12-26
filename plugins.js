@@ -686,6 +686,25 @@ function getLaunchSpec(pluginId) {
     return null;
 }
 
+function getInstalledBannerProviders() {
+    const records = listInstalledRecordsSync();
+    const out = [];
+    records.forEach(rec => {
+        const m = rec && rec.manifest;
+        if (!m || !m.bannerProvider) return;
+        const pluginDir = getPluginDir(rec.id);
+        const modPath = path.join(pluginDir, m.bannerProvider);
+        if (fs.existsSync(modPath)) {
+            out.push({
+                id: rec.id,
+                name: m.name || rec.id,
+                filePath: modPath
+            });
+        }
+    });
+    return out;
+}
+
 function runInstalledPluginBootHooks() {
     const records = listInstalledRecordsSync();
     records.forEach(rec => {
@@ -719,6 +738,7 @@ module.exports = {
     loadPluginsConfig,
     savePluginsConfig,
     getInstalledHomeApps,
+    getInstalledBannerProviders,
     getPluginPageUrl,
     getNetworkRouterPlugin,
     readNetworkStateFileSync,

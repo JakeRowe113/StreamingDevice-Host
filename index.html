@@ -7,7 +7,6 @@
     <script src="storage.js"></script>
     <script src="profiles/profiles-store.js"></script>
     <script src="stats/broadcast-services.js"></script>
-    <script src="twitch.js"></script>
     <script>
         (function() {
             const savedScale = localStorage.getItem('system_display_scale');
@@ -1807,6 +1806,9 @@
             if (app.svgIcon === 'disc-play') {
                 return `<svg class="card-logo" viewBox="0 0 24 24" style="stroke: #4ade80; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;"><circle cx="12" cy="12" r="10"></circle><polygon points="10 8 16.5 12 10 16 10 8" fill="#4ade80" stroke="none"></polygon></svg>`;
             }
+            if (app.svgIcon === 'twitch') {
+                return `<svg class="card-logo" viewBox="0 0 24 24" style="stroke: #9146FF; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;"><path d="M21 2H3v16h5v4l4-4h5l4-4V2z"></path><line x1="11" y1="7" x2="11" y2="12"></line><line x1="16" y1="7" x2="16" y2="12"></line></svg>`;
+            }
             if (app.svgIcon === 'settings') {
                 return `<svg class="card-logo" viewBox="0 0 24 24" style="stroke: #ffffff; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>`;
             }
@@ -2427,7 +2429,7 @@
         }
         const BANNER_SOURCES_META = [
             { key: 'espn', label: 'ESPN Live Sports' },
-            { key: 'twitch', label: 'Twitch Live' },
+            { key: 'plugins', label: 'Plugin Live Feeds' },
             { key: 'theaters', label: 'In Theaters (TMDB)' },
             { key: 'trending', label: 'Trending Now (TMDB)' },
             { key: 'jellyfin', label: 'From Your Library' }
@@ -2736,43 +2738,27 @@
             }
         }
 
-        function buildTwitchLiveSlide(stream) {
-            const watchUrl = `viewer.html?url=${encodeURIComponent(stream.streamUrl)}`;
-            const viewers = window.TwitchHelper ? window.TwitchHelper.formatViewers(stream.viewerCount) : '';
-            const safeTitle = String(stream.title || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-            const safeName = String(stream.userName || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-            const safeGame = String(stream.gameName || 'Live').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-            return `
-                <div class="banner-slide" style="background-image: linear-gradient(to right, rgba(8,6,14,0.94) 0%, rgba(18,10,34,0.58) 52%, rgba(0,0,0,0.22) 100%), url('${stream.thumbnailUrl}');">
-                    <div class="banner-content">
-                        <div class="banner-tag-group">
-                            <span class="espn-live-dot" aria-label="Live" title="Live"></span>
-                            <span class="banner-tag" style="background-color: #9146FF; color: #fff;">TWITCH LIVE</span>
-                            <span class="broadcast-pill">${safeGame}</span>
-                            ${viewers ? `<span class="broadcast-pill">${viewers}</span>` : ''}
-                        </div>
-                        <h2 class="banner-title">${safeName}</h2>
-                        <p class="banner-desc">${safeTitle}</p>
-                        <div class="banner-btn-group">
-                            <a href="${watchUrl}" class="banner-btn" style="background: #9146FF; color: #ffffff;">
-                                <svg viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>
-                                Watch Live
-                            </a>
-                        </div>
-                    </div>
-                </div>
-            `;
-        }
-
-        async function fetchTwitchLive() {
+        async function fetchPluginBannerSlides() {
+            const liveSlides = [];
+            const mediaSlides = [];
             try {
-                if (!window.TwitchHelper) return [];
-                const streams = await window.TwitchHelper.fetchFollowedLiveStreams(4);
-                return streams.map(buildTwitchLiveSlide);
-            } catch (err) {
-                console.warn('Twitch live fetch failed:', err.message);
-                return [];
-            }
+                const pm = require('./plugins');
+                const providers = typeof pm.getInstalledBannerProviders === 'function' ? pm.getInstalledBannerProviders() : [];
+                await Promise.all(providers.map(async (prov) => {
+                    try {
+                        delete require.cache[require.resolve(prov.filePath)];
+                        const mod = require(prov.filePath);
+                        if (!mod || typeof mod.fetchBannerSlides !== 'function') return;
+                        const slides = await mod.fetchBannerSlides();
+                        if (!Array.isArray(slides) || slides.length === 0) return;
+                        if (mod.bucket === 'media') mediaSlides.push(...slides);
+                        else liveSlides.push(...slides);
+                    } catch (err) {
+                        console.warn(`[PluginBanner] ${prov.id} failed:`, err && err.message ? err.message : err);
+                    }
+                }));
+            } catch (e) {}
+            return { liveSlides, mediaSlides };
         }
 
         async function fetchSystemUpdateSlide() {
@@ -3057,16 +3043,16 @@
                 if (updateHtml.length > 0) {
                     allSlides = updateHtml;
                 } else {
-                    const [theaterHtml, trendingHtml, jellyfinHtml, espnHtml, twitchHtml] = await Promise.all([
+                    const [theaterHtml, trendingHtml, jellyfinHtml, espnHtml, pluginBanners] = await Promise.all([
                         bannerCfg.sources.theaters ? fetchInTheaters() : Promise.resolve([]),
                         bannerCfg.sources.trending ? fetchTrending() : Promise.resolve([]),
                         bannerCfg.sources.jellyfin ? fetchJellyfin() : Promise.resolve([]),
                         bannerCfg.sources.espn ? fetchESPN(bannerCfg) : Promise.resolve([]),
-                        bannerCfg.sources.twitch ? fetchTwitchLive() : Promise.resolve([])
+                        bannerCfg.sources.plugins !== false ? fetchPluginBannerSlides() : Promise.resolve({ liveSlides: [], mediaSlides: [] })
                     ]);
 
-                    // Interleave live sources (Upcoming Reservations + ESPN Sports + Twitch Live) and media sources
-                    const liveBuckets = [resBanners.upcomingSlides, espnHtml, twitchHtml].filter(b => b.length > 0);
+                    // Interleave live sources (Upcoming Reservations + ESPN Sports + Plugin Live Feeds) and media sources
+                    const liveBuckets = [resBanners.upcomingSlides, espnHtml, pluginBanners.liveSlides].filter(b => b.length > 0);
                     const liveSlides = [];
                     let lIdx = 0;
                     while (liveBuckets.some(b => lIdx < b.length)) {
@@ -3076,7 +3062,7 @@
                         lIdx++;
                     }
 
-                    const mediaBuckets = [theaterHtml, trendingHtml, jellyfinHtml].filter(b => b.length > 0);
+                    const mediaBuckets = [theaterHtml, trendingHtml, jellyfinHtml, pluginBanners.mediaSlides].filter(b => b.length > 0);
                     const mediaSlides = [];
                     let mIdx = 0;
                     while (mediaBuckets.some(b => mIdx < b.length)) {
