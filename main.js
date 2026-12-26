@@ -679,11 +679,11 @@ function showSystemToast({ eyebrow = 'System Notification', title = '', body = '
   try {
     const primary = screen.getPrimaryDisplay();
     const bounds = (primary && primary.bounds) ? primary.bounds : { x: 0, y: 0, width: 1920, height: 1080 };
-    const winWidth = 440;
-    const winHeight = 132;
+    const winWidth = 416;
+    const winHeight = 96;
     systemToastWindow = new BrowserWindow({
-      x: bounds.x + Math.max(0, bounds.width - winWidth - 16),
-      y: bounds.y + 16,
+      x: bounds.x + Math.max(0, bounds.width - winWidth - 20),
+      y: bounds.y + 20,
       width: winWidth,
       height: winHeight,
       frame: false,
@@ -732,16 +732,31 @@ function showSystemToast({ eyebrow = 'System Notification', title = '', body = '
   }
 }
 
+function getChromeFlyoutBounds(mode = 'pill') {
+  const primary = screen.getPrimaryDisplay();
+  const bounds = (primary && primary.bounds) ? primary.bounds : { x: 0, y: 0, width: 1920, height: 1080 };
+  if (mode === 'expanded' || mode === true) {
+    const h = 290;
+    return { x: bounds.x + 12, y: bounds.y + Math.round((bounds.height - h) / 2), width: 52, height: h };
+  }
+  if (mode === 'pill') {
+    const h = 52;
+    return { x: bounds.x + 12, y: bounds.y + Math.round((bounds.height - h) / 2), width: 52, height: h };
+  }
+  // Hidden / collapsed edge trigger — 4px sliver centered on left edge
+  const h = 180;
+  return { x: bounds.x, y: bounds.y + Math.round((bounds.height - h) / 2), width: 4, height: h };
+}
+
 function createChromeFlyoutWindow() {
   destroyChromeFlyoutWindow();
   try {
-    const primary = screen.getPrimaryDisplay();
-    const bounds = (primary && primary.bounds) ? primary.bounds : { x: 0, y: 0, width: 1920, height: 1080 };
+    const initBounds = getChromeFlyoutBounds('pill');
     chromeFlyoutWindow = new BrowserWindow({
-      x: bounds.x,
-      y: bounds.y,
-      width: 96,
-      height: bounds.height,
+      x: initBounds.x,
+      y: initBounds.y,
+      width: initBounds.width,
+      height: initBounds.height,
       frame: false,
       transparent: true,
       backgroundColor: '#00000000',
@@ -2084,19 +2099,12 @@ app.whenReady().then(async () => {
     };
   });
 
-  ipcMain.on('chrome-flyout-state', (_event, isVisible) => {
+  ipcMain.on('chrome-flyout-state', (_event, mode) => {
     if (!chromeFlyoutWindow || chromeFlyoutWindow.isDestroyed()) return;
     try {
-      const primary = screen.getPrimaryDisplay();
-      const bounds = (primary && primary.bounds) ? primary.bounds : { x: 0, y: 0, width: 1920, height: 1080 };
-      const targetWidth = isVisible ? 96 : 16;
-      chromeFlyoutWindow.setBounds({
-        x: bounds.x,
-        y: bounds.y,
-        width: targetWidth,
-        height: bounds.height
-      });
-      if (isVisible) {
+      const target = getChromeFlyoutBounds(mode);
+      chromeFlyoutWindow.setBounds(target);
+      if (mode && mode !== 'hidden') {
         chromeFlyoutWindow.setAlwaysOnTop(true, 'screen-saver');
         if (typeof chromeFlyoutWindow.moveTop === 'function') chromeFlyoutWindow.moveTop();
       }

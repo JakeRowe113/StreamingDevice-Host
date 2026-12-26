@@ -196,6 +196,7 @@ PACKAGES=(
     cifs-utils
     xinit
     openbox
+    picom
     # GPU / VA-API / VDPAU / Mesa hardware acceleration (Intel, AMD, NVIDIA)
     libgl1-mesa-dri
     mesa-va-drivers
@@ -315,7 +316,7 @@ for grp in "${KIOSK_GROUPS[@]}"; do
 done
 log_ok "Added '${KIOSK_USER}' to hardware, audio, input, and autologin groups"
 
-# Hide kiosk user from desktop login screens (GDM3, LightDM, SDDM) via AccountsService
+# Hide kiosk user from desktop login screens (GDM3, LightDM, SDDM)
 mkdir -p /var/lib/AccountsService/users
 cat > "/var/lib/AccountsService/users/${KIOSK_USER}" <<'EOF'
 [User]
@@ -323,7 +324,35 @@ SystemAccount=true
 EOF
 chmod 0644 "/var/lib/AccountsService/users/${KIOSK_USER}"
 systemctl restart accounts-daemon.service >/dev/null 2>&1 || true
-log_ok "Hidden '${KIOSK_USER}' from desktop login screens"
+
+# LightDM also checks /etc/lightdm/users.conf -> [UserList] hidden-users
+if [[ -d /etc/lightdm ]]; then
+    if [[ -f /etc/lightdm/users.conf ]]; then
+        if grep -qE '^hidden-users=' /etc/lightdm/users.conf; then
+            if ! grep -qE "^hidden-users=.*\b${KIOSK_USER}\b" /etc/lightdm/users.conf; then
+                sed -i -E "s|^hidden-users=(.*)$|hidden-users=\1 ${KIOSK_USER}|" /etc/lightdm/users.conf
+            fi
+        else
+            printf '\n[UserList]\nhidden-users=%s\n' "${KIOSK_USER}" >> /etc/lightdm/users.conf
+        fi
+    else
+        cat > /etc/lightdm/users.conf <<EOF
+[UserList]
+minimum-uid=500
+hidden-users=nobody nobody4 noaccess ${KIOSK_USER}
+hidden-shells=/bin/false /usr/sbin/nologin /sbin/nologin
+EOF
+    fi
+fi
+
+# SDDM (if present)
+if [[ -d /etc/sddm.conf.d ]]; then
+    cat > /etc/sddm.conf.d/99-hide-kiosk.conf <<EOF
+[Users]
+HideUsers=${KIOSK_USER}
+EOF
+fi
+log_ok "Hidden '${KIOSK_USER}' from desktop login screens (AccountsService, LightDM, SDDM)"
 
 # ==============================================================================
 # 4. NetworkManager, Bluetooth, Udev & Polkit Privileges
@@ -633,6 +662,11 @@ fi
 # Set solid black root window background
 xsetroot -solid "#000000" >/dev/null 2>&1 || true
 
+# Start lightweight X11 compositor so transparent overlays (Chrome flyout, system toasts) render without black boxes
+if command -v picom >/dev/null 2>&1; then
+    picom --backend xrender --no-fading-openclose --daemon >/dev/null 2>&1 || true
+fi
+
 # Hide mouse cursor after 4 seconds of inactivity (reappears immediately on move)
 if command -v unclutter >/dev/null 2>&1; then
     unclutter -idle 4 -root >/dev/null 2>&1 &
@@ -766,13 +800,13 @@ Exec=/usr/local/bin/streaming-kiosk-session
 Type=Application
 EOF
 
-    # Pin AccountsService session for the kiosk user
+    # Pin AccountsService session for the kiosk user (keep hidden from greeter user lists)
     mkdir -p /var/lib/AccountsService/users
     cat > "/var/lib/AccountsService/users/${KIOSK_USER}" <<'EOF'
 [User]
 Session=streaming-kiosk
 XSession=streaming-kiosk
-SystemAccount=false
+SystemAccount=true
 EOF
 
     # Configure LightDM autologin

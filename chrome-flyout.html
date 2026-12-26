@@ -25,45 +25,38 @@
 
         #hover-trigger {
             position: fixed;
-            left: 0;
-            top: 0;
-            width: 24px;
-            height: 100vh;
+            inset: 0;
             z-index: 9998;
             background: transparent;
         }
 
         .flyout-wrapper {
             position: fixed;
-            top: 50%;
-            left: 20px;
-            transform: translateY(-50%);
+            inset: 0;
             z-index: 9999;
             display: flex;
             flex-direction: column;
             align-items: center;
             background-color: var(--panel-bg);
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            border-radius: 999px;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-radius: 16px;
             padding: 4px;
-            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
-            width: 48px;
-            height: 48px;
+            width: 100%;
+            height: 100%;
             box-sizing: border-box;
             overflow: hidden;
-            transition: height 0.32s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.3s ease, transform 0.3s ease;
+            transition: opacity 0.25s ease;
             opacity: 1;
         }
 
         .flyout-wrapper.hidden {
             opacity: 0;
             pointer-events: none;
-            transform: translate(-24px, -50%);
         }
 
         .flyout-wrapper:hover,
         .flyout-wrapper.active {
-            height: 286px;
+            opacity: 1;
         }
 
         .flyout-wrapper.dragging {
@@ -207,26 +200,27 @@
         let startY = 0;
         let startTop = 0;
 
-        function reportFlyoutState(visible) {
+        function reportFlyoutState(mode) {
             try {
-                ipcRenderer.send('chrome-flyout-state', Boolean(visible));
+                ipcRenderer.send('chrome-flyout-state', mode);
             } catch (e) {}
         }
 
         function sendAction(action) {
-            resetHideTimer();
+            resetHideTimer(true);
             ipcRenderer.invoke('chrome-flyout-action', action).catch(() => {});
         }
 
         function toggleMenu() {
-            flyout.classList.toggle('active');
-            resetHideTimer();
+            const expanded = flyout.classList.toggle('active');
+            resetHideTimer(expanded);
         }
 
-        function resetHideTimer() {
+        function resetHideTimer(expanded = false) {
             clearTimeout(hideTimeout);
             flyout.classList.remove('hidden');
-            reportFlyoutState(true);
+            if (expanded) flyout.classList.add('active');
+            reportFlyoutState(flyout.classList.contains('active') || flyout.matches(':hover') ? 'expanded' : 'pill');
 
             hideTimeout = setTimeout(() => {
                 if (!flyout.matches(':hover') && !isDragging) {
@@ -234,17 +228,20 @@
                     flyout.classList.remove('active');
                     setTimeout(() => {
                         if (flyout.classList.contains('hidden')) {
-                            reportFlyoutState(false);
+                            reportFlyoutState('hidden');
                         }
-                    }, 320);
+                    }, 260);
                 }
             }, 3000);
         }
 
-        hoverTrigger.addEventListener('mouseenter', resetHideTimer);
-        flyout.addEventListener('mouseenter', resetHideTimer);
-        flyout.addEventListener('mouseleave', resetHideTimer);
-        resetHideTimer();
+        hoverTrigger.addEventListener('mouseenter', () => resetHideTimer(true));
+        flyout.addEventListener('mouseenter', () => resetHideTimer(true));
+        flyout.addEventListener('mouseleave', () => {
+            flyout.classList.remove('active');
+            resetHideTimer(false);
+        });
+        resetHideTimer(false);
 
         function startDrag(e) {
             e.preventDefault();
