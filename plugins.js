@@ -531,7 +531,7 @@ async function installPlugin(pluginId, onLog = null) {
         }
     }
 
-    if (manifest.type === 'flatpak' && manifest.flatpak && manifest.flatpak.appId) {
+    if (manifest.flatpak && manifest.flatpak.appId) {
         const appId = manifest.flatpak.appId;
         const fpReady = await ensureFlatpakAvailable(log);
         if (!fpReady.ok) return fpReady;
@@ -628,7 +628,7 @@ async function uninstallPlugin(pluginId, onLog = null) {
         }
     }
 
-    if (manifest.type === 'flatpak' && manifest.flatpak && manifest.flatpak.appId) {
+    if (manifest.flatpak && manifest.flatpak.appId) {
         const appId = manifest.flatpak.appId;
         const fpCheck = isFlatpakAppInstalledSync(appId);
         if (fpCheck.scope === 'user') {

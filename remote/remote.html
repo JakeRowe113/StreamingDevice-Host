@@ -1662,43 +1662,14 @@
 
                 <div class="more-scroll" style="gap: 12px;">
                     <div class="sleep-card" id="phone-discord-status-card">
-                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
-                            <div>
-                                <div style="font-size: 0.95rem; font-weight: 700;" id="phone-discord-title">Loading Discord...</div>
-                                <div style="font-size: 0.78rem; color: var(--muted); margin-top: 2px;" id="phone-discord-sub">Checking status on TV</div>
-                            </div>
-                            <button class="pill-btn" style="padding: 7px 11px; font-size: 0.76rem;" onclick="phoneDiscordAct('open-page')">Open on TV</button>
-                        </div>
+                        <div style="font-size: 0.95rem; font-weight: 700;" id="phone-discord-title">Discord Desktop</div>
+                        <div style="font-size: 0.78rem; color: var(--muted); margin-top: 2px;" id="phone-discord-sub">Checking status on TV...</div>
                     </div>
 
-                    <!-- Picker (when signed in & not in VC) -->
-                    <div class="sleep-card" id="phone-discord-picker" style="display: none; flex-direction: column; gap: 10px;">
-                        <div class="res-field">
-                            <label for="phone-discord-guild">1. Server</label>
-                            <select id="phone-discord-guild" class="res-select" onchange="onPhoneDiscordGuildChange(this.value)"></select>
-                        </div>
-                        <div class="res-field">
-                            <label for="phone-discord-channel">2. Voice Channel</label>
-                            <select id="phone-discord-channel" class="res-select"></select>
-                        </div>
-                        <button class="sub-primary-btn" id="phone-discord-stream-btn" style="background: #5865F2; color: #fff; padding: 12px; border-radius: 12px; width: 100%;" onclick="phoneDiscordConnect(true)">▶ Stream TV to Channel</button>
-                        <button class="pill-btn" style="padding: 9px; width: 100%;" onclick="phoneDiscordConnect(false)">Join Voice Only</button>
-                    </div>
-
-                    <!-- Live Controls (when in VC / streaming) -->
-                    <div class="sleep-card" id="phone-discord-live" style="display: none; flex-direction: column; gap: 10px;">
-                        <div class="res-row-2">
-                            <button class="sub-primary-btn" id="phone-discord-toggle-stream" style="background: #5865F2; color: #fff; padding: 11px; border-radius: 12px;" onclick="phoneDiscordToggleStream()">Stop Stream</button>
-                            <button class="pill-btn" id="phone-discord-flyout" style="padding: 11px; border-radius: 12px;" onclick="phoneDiscordAct('flyout')">Cameras Flyout</button>
-                        </div>
-                        <div class="res-row-2">
-                            <button class="pill-btn" id="phone-discord-mute" style="padding: 10px;" onclick="phoneDiscordAct('mute')">Mute</button>
-                            <button class="pill-btn" id="phone-discord-cam" style="padding: 10px;" onclick="phoneDiscordAct('camera')">Camera</button>
-                        </div>
-                        <div class="res-row-2">
-                            <button class="pill-btn" id="phone-discord-deafen" style="padding: 10px;" onclick="phoneDiscordAct('deafen')">Deafen</button>
-                            <button class="pill-btn" style="padding: 10px; border-color: rgba(248, 113, 113, 0.45); color: #f87171;" onclick="phoneDiscordAct('disconnect')">✕ Leave VC</button>
-                        </div>
+                    <div class="sleep-card" style="display: flex; flex-direction: column; gap: 10px;">
+                        <button class="sub-primary-btn" id="phone-discord-open-btn" style="background: #5865F2; color: #fff; padding: 12px; border-radius: 12px; width: 100%;" onclick="phoneDiscordAct('open')">Open Discord on TV</button>
+                        <button class="pill-btn" id="phone-discord-tv-btn" style="display: none; padding: 10px; width: 100%;" onclick="phoneDiscordAct('focus-tv')">Back to TV Home (Keep Running)</button>
+                        <button class="pill-btn" id="phone-discord-quit-btn" style="display: none; padding: 10px; width: 100%; border-color: rgba(248, 113, 113, 0.45); color: #f87171;" onclick="phoneDiscordAct('quit')">✕ Quit Discord</button>
                     </div>
 
                     <div id="phone-discord-msg" style="font-size: 0.8rem; color: var(--muted); text-align: center; display: none;"></div>
@@ -2935,10 +2906,8 @@
             rail.addEventListener('touchcancel', endScroll);
         }
 
-        // === DISCORD STREAM (IF INSTALLED) ===
+        // === DISCORD STREAM (IF INSTALLED — VESKTOP DESKTOP EDITION) ===
         let phoneDiscordState = null;
-        let phoneDiscordGuilds = [];
-        let phoneDiscordChannels = [];
         let phoneDiscordPoll = null;
 
         function setPhoneDiscordMsg(msg) {
@@ -2954,39 +2923,27 @@
             const summary = document.getElementById('more-discord-summary');
             const title = document.getElementById('phone-discord-title');
             const sub = document.getElementById('phone-discord-sub');
-            const picker = document.getElementById('phone-discord-picker');
-            const live = document.getElementById('phone-discord-live');
-
+            const openBtn = document.getElementById('phone-discord-open-btn');
+            const tvBtn = document.getElementById('phone-discord-tv-btn');
+            const quitBtn = document.getElementById('phone-discord-quit-btn');
             if (!st) return;
-            const inCall = Boolean(st.inVoice || st.streaming);
+
             if (summary) {
-                summary.textContent = st.streaming
-                    ? `LIVE • ${st.channelName ? '#' + st.channelName : 'Streaming'}`
-                    : (st.inVoice ? `In VC • ${st.channelName ? '#' + st.channelName : 'Connected'}` : 'Stream TV interface to a Discord VC');
+                summary.textContent = st.running ? 'Running on TV' : 'Launch Discord desktop on TV';
             }
             if (title) {
-                title.textContent = st.streaming
-                    ? `● LIVE • ${st.channelName ? '#' + st.channelName : 'Voice Channel'}`
-                    : (st.inVoice ? `In VC • ${st.channelName ? '#' + st.channelName : 'Voice Channel'}` : (st.loggedIn ? 'Ready to Stream' : 'Sign In on TV First'));
+                title.textContent = st.running ? '● Discord Running' : (st.installed ? 'Discord Ready' : 'Vesktop Not Installed');
             }
             if (sub) {
-                sub.textContent = inCall
-                    ? (st.guildName || 'Connected on TV')
-                    : (st.loggedIn ? 'Pick a server & voice channel below.' : 'Tap "Open on TV" to scan the Discord QR code once.');
+                sub.textContent = st.running
+                    ? `${st.clientLabel || 'Vesktop'}${st.popoutOpen ? ' • Popout Cameras Active' : ''}`
+                    : (st.installed ? `${st.clientLabel || 'Vesktop'} • Tap below to open on TV` : 'Open Discord Stream on TV to install Vesktop.');
             }
-            if (picker) picker.style.display = (st.loggedIn && !inCall) ? 'flex' : 'none';
-            if (live) live.style.display = inCall ? 'flex' : 'none';
-
-            if (inCall) {
-                const sBtn = document.getElementById('phone-discord-toggle-stream');
-                const mBtn = document.getElementById('phone-discord-mute');
-                const cBtn = document.getElementById('phone-discord-cam');
-                const dBtn = document.getElementById('phone-discord-deafen');
-                if (sBtn) sBtn.textContent = st.streaming ? '■ Stop Stream' : '▶ Start Stream';
-                if (mBtn) mBtn.textContent = st.muted ? 'Unmute' : 'Mute';
-                if (cBtn) cBtn.textContent = st.cameraOn ? 'Camera On' : 'Camera Off';
-                if (dBtn) dBtn.textContent = st.deafened ? 'Undeafen' : 'Deafen';
+            if (openBtn) {
+                openBtn.textContent = st.running ? 'Bring Discord to Front' : 'Open Discord on TV';
             }
+            if (tvBtn) tvBtn.style.display = st.running ? '' : 'none';
+            if (quitBtn) quitBtn.style.display = st.running ? '' : 'none';
         }
 
         async function checkPhoneDiscordInstalled() {
@@ -3002,83 +2959,13 @@
             }
         }
 
-        async function loadPhoneDiscord(forceRefresh = false) {
+        async function loadPhoneDiscord() {
             setPhoneDiscordMsg('');
-            const installed = await checkPhoneDiscordInstalled();
-            if (!installed) return;
-
-            // Ensure Discord is running in the background on the TV
-            const ens = await fetch('/api/discord/action', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action: 'ensure-bg' })
-            }).then(r => r.json()).catch(() => null);
-            if (ens && ens.state) renderPhoneDiscordState(ens.state);
-
-            if (forceRefresh || phoneDiscordGuilds.length === 0) {
-                const gRes = await fetch('/api/discord/action', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ action: 'list-guilds' })
-                }).then(r => r.json()).catch(() => null);
-                if (gRes && gRes.state) renderPhoneDiscordState(gRes.state);
-                if (gRes && Array.isArray(gRes.guilds)) {
-                    phoneDiscordGuilds = gRes.guilds;
-                    const sel = document.getElementById('phone-discord-guild');
-                    if (sel) {
-                        sel.innerHTML = phoneDiscordGuilds.length > 0
-                            ? phoneDiscordGuilds.map(g => `<option value="${g.id}">${g.name.replace(/</g, '&lt;')}</option>`).join('')
-                            : '<option value="">No servers loaded yet</option>';
-                        const savedG = phoneDiscordState && phoneDiscordState.config && phoneDiscordState.config.lastGuildId;
-                        if (savedG && phoneDiscordGuilds.some(g => g.id === savedG)) sel.value = savedG;
-                        if (sel.value) await onPhoneDiscordGuildChange(sel.value);
-                    }
-                }
-            }
-        }
-
-        async function onPhoneDiscordGuildChange(guildId) {
-            const sel = document.getElementById('phone-discord-channel');
-            if (!sel || !guildId) return;
-            sel.innerHTML = '<option value="">Loading channels...</option>';
-            const cRes = await fetch('/api/discord/action', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action: 'list-channels', guildId })
-            }).then(r => r.json()).catch(() => null);
-            phoneDiscordChannels = (cRes && Array.isArray(cRes.channels)) ? cRes.channels : [];
-            sel.innerHTML = phoneDiscordChannels.length > 0
-                ? phoneDiscordChannels.map(c => `<option value="${c.id}">${c.name.replace(/</g, '&lt;')}</option>`).join('')
-                : '<option value="">No voice channels</option>';
-            const savedC = phoneDiscordState && phoneDiscordState.config && phoneDiscordState.config.lastChannelId;
-            if (savedC && phoneDiscordChannels.some(c => c.id === savedC)) sel.value = savedC;
-        }
-
-        async function phoneDiscordConnect(autoStream) {
-            const guildId = document.getElementById('phone-discord-guild')?.value || '';
-            const chSel = document.getElementById('phone-discord-channel');
-            const channelId = chSel?.value || '';
-            const channelName = chSel && chSel.selectedIndex >= 0 ? chSel.options[chSel.selectedIndex].text : '';
-            if (!guildId || !channelId) {
-                setPhoneDiscordMsg('Select a server and voice channel first.');
-                return;
-            }
-            setPhoneDiscordMsg(autoStream ? `Connecting to #${channelName} & starting stream...` : `Joining #${channelName}...`);
-            const res = await fetch('/api/discord/action', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action: 'connect', guildId, channelId, channelName, autoStream })
-            }).then(r => r.json()).catch(() => null);
-            if (res && res.state) renderPhoneDiscordState(res.state);
-            setPhoneDiscordMsg(res && res.ok ? '' : ((res && (res.message || res.error)) || 'Could not connect.'));
-        }
-
-        async function phoneDiscordToggleStream() {
-            const act = (phoneDiscordState && phoneDiscordState.streaming) ? 'stop-stream' : 'go-live';
-            await phoneDiscordAct(act);
+            await checkPhoneDiscordInstalled();
         }
 
         async function phoneDiscordAct(action) {
+            setPhoneDiscordMsg('');
             const res = await fetch('/api/discord/action', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -3086,7 +2973,6 @@
             }).then(r => r.json()).catch(() => null);
             if (res && res.state) renderPhoneDiscordState(res.state);
             if (res && !res.ok && (res.message || res.error)) setPhoneDiscordMsg(res.message || res.error);
-            else setPhoneDiscordMsg('');
         }
 
         bindRepeatButtons();
