@@ -920,12 +920,23 @@ function createPhoneRemoteServer(options = {}) {
             readJsonBody(req).then(async (body) => {
                 const action = String(body.action || '').trim().toLowerCase();
                 let result = { ok: false, error: 'Unknown Discord action' };
-                if (action === 'open' || action === 'open-page') result = await invokePlugin('discord-stream-open');
-                else if (action === 'focus-tv') result = await invokePlugin('discord-stream-focus-tv');
-                else if (action === 'toggle-focus') result = await invokePlugin('discord-stream-toggle-focus');
-                else if (action === 'pin-popout') result = await invokePlugin('discord-stream-pin-popout');
-                else if (action === 'quit' || action === 'disconnect') result = await invokePlugin('discord-stream-quit');
-                else if (action === 'install') result = await invokePlugin('discord-stream-install');
+                if (action === 'ensure-bg') result = await invokePlugin('discord-stream-ensure-bg');
+                else if (action === 'list-guilds') result = await invokePlugin('discord-stream-list-guilds');
+                else if (action === 'list-channels') result = await invokePlugin('discord-stream-list-channels', String(body.guildId || ''));
+                else if (action === 'connect') result = await invokePlugin('discord-stream-connect-channel', {
+                    guildId: String(body.guildId || ''),
+                    channelId: String(body.channelId || ''),
+                    channelName: String(body.channelName || ''),
+                    autoStream: Boolean(body.autoStream)
+                });
+                else if (action === 'go-live') result = await invokePlugin('discord-stream-go-live');
+                else if (action === 'stop-stream') result = await invokePlugin('discord-stream-stop-stream');
+                else if (action === 'mute') result = await invokePlugin('discord-stream-toggle-mute');
+                else if (action === 'camera') result = await invokePlugin('discord-stream-toggle-camera');
+                else if (action === 'deafen') result = await invokePlugin('discord-stream-toggle-deafen');
+                else if (action === 'flyout') result = await invokePlugin('discord-stream-toggle-flyout', typeof body.expanded === 'boolean' ? body.expanded : undefined);
+                else if (action === 'disconnect') result = await invokePlugin('discord-stream-disconnect');
+                else if (action === 'open-page') result = await invokePlugin('discord-stream-open-page');
 
                 const state = await invokePlugin('discord-stream-get-state').catch(() => null);
                 res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
