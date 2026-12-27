@@ -1398,6 +1398,10 @@
             </div>
             <div class="modal-body">
                 <div class="power-options">
+                    <button class="power-option-btn" onclick="executeHomePower('reboot')">
+                        <span>Restart</span>
+                        <span class="power-option-sub">Reboot device</span>
+                    </button>
                     <button class="power-option-btn danger" onclick="executeHomePower('shutdown')">
                         <span>Shut Down</span>
                         <span class="power-option-sub">Power off device</span>
@@ -2081,7 +2085,13 @@
                     });
                 });
 
-                if (action === 'shutdown') {
+                if (action === 'reboot' || action === 'restart') {
+                    showToast('Restarting', 'Rebooting device...');
+                    let res = await runCmd('systemctl', ['reboot']);
+                    if (!res.ok) res = await runCmd('sudo', ['-n', 'systemctl', 'reboot']);
+                    if (!res.ok) res = await runCmd('reboot', []);
+                    if (!res.ok) showToast('Restart Failed', res.stderr.trim() || 'Permission required.');
+                } else if (action === 'shutdown') {
                     showToast('Shutting Down', 'Powering off device...');
                     let res = await runCmd('systemctl', ['poweroff']);
                     if (!res.ok) res = await runCmd('sudo', ['-n', 'systemctl', 'poweroff']);

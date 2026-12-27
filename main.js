@@ -2250,6 +2250,15 @@ app.whenReady().then(async () => {
       });
     });
 
+    if (action === 'reboot' || action === 'restart') {
+      setTimeout(async () => {
+        let res = await runPowerCmd('systemctl', ['reboot']);
+        if (!res.ok) res = await runPowerCmd('sudo', ['-n', 'systemctl', 'reboot']);
+        if (!res.ok) await runPowerCmd('reboot', []);
+      }, 250);
+      return { ok: true };
+    }
+
     if (action === 'shutdown') {
       setTimeout(async () => {
         let res = await runPowerCmd('systemctl', ['poweroff']);
