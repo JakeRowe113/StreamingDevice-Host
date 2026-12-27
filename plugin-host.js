@@ -15,6 +15,19 @@ class PluginHost {
   constructor(hostApiFactory) {
     this.hostApiFactory = hostApiFactory;
     this.loaded = new Map(); // pluginId -> { handles, listeners, cleanups }
+    this.handlers = new Map(); // channel -> handler fn (for main-process / mobile remote calls)
+  }
+
+  isLoaded(pluginId) {
+    return this.loaded.has(pluginId);
+  }
+
+  async invoke(channel, payload) {
+    const fn = this.handlers.get(channel);
+    if (typeof fn !== 'function') {
+      return { ok: false, error: 'Plugin action unavailable' };
+    }
+    return await fn(null, payload);
   }
 
   _readInstalledList() {
@@ -38,12 +51,14 @@ class PluginHost {
 
   _buildScopedApi(pluginId, pluginDir, record) {
     const base = this.hostApiFactory(pluginId, pluginDir);
+    const handlers = this.handlers;
     return Object.assign({}, base, {
       pluginId,
       pluginDir,
       handle(channel, handler) {
         try { base.ipcMain.removeHandler(channel); } catch (e) {}
         base.ipcMain.handle(channel, handler);
+        handlers.set(channel, handler);
         record.handles.push(channel);
       },
       on(channel, listener) {
@@ -67,6 +82,7 @@ class PluginHost {
     const base = this.hostApiFactory(pluginId, rec.pluginDir);
     for (const ch of rec.handles) {
       try { base.ipcMain.removeHandler(ch); } catch (e) {}
+      this.handlers.delete(ch);
     }
     for (const { channel, listener } of rec.listeners) {
       try { base.ipcMain.removeListener(channel, listener); } catch (e) {}

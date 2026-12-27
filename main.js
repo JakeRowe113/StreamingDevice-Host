@@ -2345,6 +2345,8 @@ app.whenReady().then(async () => {
     getSleepTimerState: getTvSleepTimerState,
     setSleepTimer: setTvSleepTimer,
     isLoggedIn: () => !isOnLoginScreen(),
+    isPluginLoaded: (id) => Boolean(pluginHost && pluginHost.isLoaded(id)),
+    invokePlugin: (ch, payload) => pluginHost ? pluginHost.invoke(ch, payload) : Promise.resolve({ ok: false, error: 'Plugin host unavailable' }),
     onNetworkContextUpdate: (ctx) => {
       syncWanFirewall(ctx).catch(() => {});
     }
