@@ -2143,6 +2143,7 @@ app.whenReady().then(async () => {
   // Generic Plugin Backend Host — dynamically loads mainModule for any installed plugin
   pluginHost = new PluginHost(() => ({
     ipcMain,
+    getMainWindow: () => mainWindow,
     sendToMain: (channel, payload) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
         try { mainWindow.webContents.send(channel, payload); } catch (e) {}
