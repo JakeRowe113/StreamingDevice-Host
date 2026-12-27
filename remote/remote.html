@@ -1682,23 +1682,16 @@
                             <select id="phone-discord-channel" class="res-select"></select>
                         </div>
                         <button class="sub-primary-btn" id="phone-discord-stream-btn" style="background: #5865F2; color: #fff; padding: 12px; border-radius: 12px; width: 100%;" onclick="phoneDiscordConnect(true)">▶ Stream TV to Channel</button>
-                        <button class="pill-btn" style="padding: 9px; width: 100%;" onclick="phoneDiscordConnect(false)">Join Voice Only</button>
+                        <button class="pill-btn" style="padding: 9px; width: 100%;" onclick="phoneDiscordConnect(false)">Connect Display Only</button>
                     </div>
 
-                    <!-- Live Controls (when in VC / streaming) -->
+                    <!-- Live Controls (display-only) -->
                     <div class="sleep-card" id="phone-discord-live" style="display: none; flex-direction: column; gap: 10px;">
                         <div class="res-row-2">
                             <button class="sub-primary-btn" id="phone-discord-toggle-stream" style="background: #5865F2; color: #fff; padding: 11px; border-radius: 12px;" onclick="phoneDiscordToggleStream()">Stop Stream</button>
-                            <button class="pill-btn" id="phone-discord-flyout" style="padding: 11px; border-radius: 12px;" onclick="phoneDiscordAct('flyout')">Cameras Flyout</button>
+                            <button class="pill-btn" id="phone-discord-flyout" style="padding: 11px; border-radius: 12px;" onclick="phoneDiscordAct('flyout')">Cameras Popup</button>
                         </div>
-                        <div class="res-row-2">
-                            <button class="pill-btn" id="phone-discord-mute" style="padding: 10px;" onclick="phoneDiscordAct('mute')">Mute</button>
-                            <button class="pill-btn" id="phone-discord-cam" style="padding: 10px;" onclick="phoneDiscordAct('camera')">Camera</button>
-                        </div>
-                        <div class="res-row-2">
-                            <button class="pill-btn" id="phone-discord-deafen" style="padding: 10px;" onclick="phoneDiscordAct('deafen')">Deafen</button>
-                            <button class="pill-btn" style="padding: 10px; border-color: rgba(248, 113, 113, 0.45); color: #f87171;" onclick="phoneDiscordAct('disconnect')">✕ Leave VC</button>
-                        </div>
+                        <button class="pill-btn" style="padding: 10px; width: 100%; border-color: rgba(248, 113, 113, 0.45); color: #f87171;" onclick="phoneDiscordAct('disconnect')">✕ Leave Channel</button>
                     </div>
 
                     <div id="phone-discord-msg" style="font-size: 0.8rem; color: var(--muted); text-align: center; display: none;"></div>
@@ -2979,13 +2972,7 @@
 
             if (inCall) {
                 const sBtn = document.getElementById('phone-discord-toggle-stream');
-                const mBtn = document.getElementById('phone-discord-mute');
-                const cBtn = document.getElementById('phone-discord-cam');
-                const dBtn = document.getElementById('phone-discord-deafen');
                 if (sBtn) sBtn.textContent = st.streaming ? '■ Stop Stream' : '▶ Start Stream';
-                if (mBtn) mBtn.textContent = st.muted ? 'Unmute' : 'Mute';
-                if (cBtn) cBtn.textContent = st.cameraOn ? 'Camera On' : 'Camera Off';
-                if (dBtn) dBtn.textContent = st.deafened ? 'Undeafen' : 'Deafen';
             }
         }
 

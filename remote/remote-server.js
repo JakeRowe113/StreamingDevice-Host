@@ -931,9 +931,6 @@ function createPhoneRemoteServer(options = {}) {
                 });
                 else if (action === 'go-live') result = await invokePlugin('discord-stream-go-live');
                 else if (action === 'stop-stream') result = await invokePlugin('discord-stream-stop-stream');
-                else if (action === 'mute') result = await invokePlugin('discord-stream-toggle-mute');
-                else if (action === 'camera') result = await invokePlugin('discord-stream-toggle-camera');
-                else if (action === 'deafen') result = await invokePlugin('discord-stream-toggle-deafen');
                 else if (action === 'flyout') result = await invokePlugin('discord-stream-toggle-flyout', typeof body.expanded === 'boolean' ? body.expanded : undefined);
                 else if (action === 'disconnect') result = await invokePlugin('discord-stream-disconnect');
                 else if (action === 'open-page') result = await invokePlugin('discord-stream-open-page');
